@@ -1,0 +1,20 @@
+{% macro lineup(events, featured=none) %}
+{% if events %}
+<ul class="lineup">
+  {% for event in events %}
+  {% set date, time = (event.start|when).split(' · ') %}
+  <li><a href="/events/{{event.id}}">
+    <time datetime="{{event.start}}" class="lineup-date">
+      <span>{{date.split(' ')[0]}}</span><b>{{event.start[8:10]}}</b>
+    </time>
+    <div class="lineup-title">
+      {% if featured and featured.id == event.id %}<small>Featured event</small>{% endif %}
+      <h3>{{event.title}}</h3>
+    </div>
+    <span class="lineup-time">{{event.start[:4]}} · {{time}} PT</span>
+    <span class="lineup-arrow" aria-hidden="true">↗</span>
+  </a></li>
+  {% endfor %}
+</ul>
+{% else %}<p>Check back for upcoming events.</p>{% endif %}
+{% endmacro %}

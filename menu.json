@@ -1,0 +1,182 @@
+{
+  "Happy Hour": [
+    [
+      "Well Drinks & Shots",
+      7
+    ],
+    [
+      "Imported Beer",
+      6
+    ],
+    [
+      "Domestic Beer",
+      5
+    ],
+    [
+      "All Wine",
+      "$2 off"
+    ]
+  ],
+  "Cocktails": [
+    [
+      "Trunks Bull",
+      17
+    ],
+    [
+      "Casamigos Paloma",
+      17
+    ],
+    [
+      "Trunks Mule",
+      17
+    ],
+    [
+      "Absolut Mule",
+      16
+    ],
+    [
+      "Trunks Cadillac",
+      16
+    ],
+    [
+      "Trunks Pineapple Fashioned",
+      15
+    ],
+    [
+      "Sex on the Beach",
+      13
+    ],
+    [
+      "Cosmopolitan",
+      13
+    ]
+  ],
+  "Beer & Seltzers": [
+    [
+      "Michelob Ultra",
+      6
+    ],
+    [
+      "Budweiser",
+      6
+    ],
+    [
+      "Bud Light",
+      6
+    ],
+    [
+      "Dos Equis XX",
+      8
+    ],
+    [
+      "Modelo Especial",
+      8
+    ],
+    [
+      "Heineken",
+      8
+    ],
+    [
+      "Corona",
+      8
+    ],
+    [
+      "Heineken 0.0",
+      8
+    ],
+    [
+      "Nutrl",
+      8
+    ],
+    [
+      "White Claw",
+      10
+    ]
+  ],
+  "Wine": [
+    [
+      "Chandon Champagne",
+      14
+    ],
+    [
+      "Freixenet Champagne",
+      11
+    ],
+    [
+      "The Beach Rosé",
+      9
+    ],
+    [
+      "CK Mondavi Merlot / Cab / Chardonnay",
+      8
+    ],
+    [
+      "Clous du Bois Merlot / Cab",
+      10
+    ]
+  ],
+  "Tequila": [
+    [
+      "Don Julio 1942",
+      35
+    ],
+    [
+      "Clase Azul Reposado",
+      35
+    ],
+    [
+      "Don Julio Rosado",
+      25
+    ],
+    [
+      "Casamigos Añejo / Mezcal",
+      19
+    ],
+    [
+      "Don Julio Añejo",
+      19
+    ],
+    [
+      "Casamigos / Don Julio Reposado",
+      18
+    ],
+    [
+      "Casamigos / Don Julio Blanco",
+      17
+    ],
+    [
+      "Ilegal Mezcal",
+      15
+    ],
+    [
+      "Cazadores Reposado",
+      14
+    ],
+    [
+      "Cazadores Blanco",
+      13
+    ]
+  ],
+  "Vodka": [
+    [
+      "Grey Goose",
+      15
+    ],
+    [
+      "Ketel One",
+      14
+    ],
+    [
+      "Tito's",
+      13
+    ],
+    [
+      "Absolut",
+      13
+    ],
+    [
+      "Svedka House Vodka",
+      11
+    ]
+  ]
+}
