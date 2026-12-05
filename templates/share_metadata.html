@@ -1,0 +1,11 @@
+{% macro share_metadata(title, description, canonical, image, image_alt) %}
+<link rel="canonical" href="{{canonical}}">
+<meta name="description" content="{{description}}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Trunks Bar">
+<meta property="og:title" content="{{title}}">
+<meta property="og:description" content="{{description}}">
+<meta property="og:url" content="{{canonical}}">
+<meta property="og:image" content="{{image}}">
+<meta property="og:image:alt" content="{{image_alt}}">
+{% endmacro %}

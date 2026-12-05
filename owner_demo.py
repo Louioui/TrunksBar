@@ -12,13 +12,16 @@ demo_state = Path(os.environ['TRUNKS_STATE']).resolve()
 if not (demo_state / '.owner-demo').is_file():
     raise SystemExit('Use a separate, initialized owner demo directory.')
 
-from server import app
+from server import PUBLIC_URL, app
+
+if not PUBLIC_URL:
+    raise SystemExit('Set TRUNKS_PUBLIC_URL to the owner demo origin.')
 
 viewer_password = (demo_state / 'viewer-password').read_text().strip().encode()
 if len(viewer_password) < 8:
     raise SystemExit('Set a viewer password of at least eight characters.')
 
-public_host = urlsplit(os.environ['TRUNKS_PUBLIC_URL']).hostname
+public_host = urlsplit(PUBLIC_URL).hostname
 app.config.update(TRUSTED_HOSTS=[public_host, '127.0.0.1'], SESSION_COOKIE_SECURE=True,
                   SESSION_COOKIE_NAME='trunks_owner_demo')
 app.jinja_env.globals['owner_demo'] = True

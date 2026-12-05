@@ -1,10 +1,40 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#09090d"><title>Trunks Bar | West Hollywood</title><meta name="description" content="Explore drink prices, daily happy hour, events and directions to Trunks Bar at 8809 Santa Monica Boulevard in West Hollywood."><meta property="og:title" content="Trunks Bar · West Hollywood"><meta property="og:description" content="Where the spirits are high and the prices are low! Explore the drink menu, daily happy hour and events."><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50'%3E%3Crect width='50' height='50' rx='9' fill='%2309090d'/%3E%3Cpath d='M7 9H43V17H30V42H20V17H7Z' fill='none' stroke='orange' stroke-width='2'/%3E%3C/svg%3E"><link rel="stylesheet" href="style.css"><script>document.documentElement.classList.add('js')</script><script defer src="app.js"></script><script defer src="neon.js"></script>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#09090d"><title>Trunks Bar | West Hollywood</title><meta name="description" content="Explore drink prices, daily happy hour, events and directions to Trunks Bar at 8809 Santa Monica Boulevard in West Hollywood."><meta property="og:title" content="Trunks Bar · West Hollywood"><meta property="og:description" content="Where the spirits are high and the prices are low! Explore the drink menu, daily happy hour and events."><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50'%3E%3Crect width='50' height='50' rx='9' fill='%2309090d'/%3E%3Cpath d='M7 9H43V17H30V42H20V17H7Z' fill='none' stroke='orange' stroke-width='2'/%3E%3C/svg%3E"><link rel="stylesheet" href="style.css"><link rel="preload" as="image" type="image/webp" href="assets/bar-hero-preview.webp" fetchpriority="high">
+<link rel="preload" as="image" type="image/webp" href="assets/bar-hero-mobile.webp" media="(max-width:750px)">
+<link rel="preload" as="image" type="image/webp" href="assets/bar-hero.webp" media="(width > 750px)"><script>
+{
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const root = document.documentElement;
+  if (!location.hash && !motion.matches) {
+    root.classList.add('js', 'intro-void');
+    const reveal = () => {
+      cleanup();
+      root.classList.remove('js', 'intro-void');
+      const curtain = document.getElementById('curtain');
+      if (curtain) curtain.hidden = true;
+    };
+    const skipWithKey = event => {
+      if (event.key === 'Escape' || event.key === 'Tab') reveal();
+    };
+    const skipWithMotionPreference = () => { if (motion.matches) reveal(); };
+    const timeout = setTimeout(reveal, 5000);
+    const cleanup = () => {
+      clearTimeout(timeout);
+      window.removeEventListener('keydown', skipWithKey);
+      motion.removeEventListener('change', skipWithMotionPreference);
+      delete window.trunksIntroCleanup;
+    };
+    window.trunksIntroCleanup = cleanup;
+    window.addEventListener('keydown', skipWithKey);
+    motion.addEventListener('change', skipWithMotionPreference);
+  }
+}
+</script><script defer src="venue-clock.js"></script><script defer src="menu-refresh.js"></script><script defer src="app.js"></script><script defer src="neon.js"></script>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"BarOrPub","name":"Trunks Bar","telephone":"+13106521015","address":{"@type":"PostalAddress","streetAddress":"8809 Santa Monica Blvd","addressLocality":"West Hollywood","addressRegion":"CA","postalCode":"90069","addressCountry":"US"},"openingHoursSpecification":[{"@type":"OpeningHoursSpecification","dayOfWeek":["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"],"opens":"13:00","closes":"02:00"},{"@type":"OpeningHoursSpecification","dayOfWeek":"Sunday","opens":"12:00","closes":"02:00"}]}</script></head>
 <body><div id="curtain"></div><a class="skip" href="#main">Skip to content</a><header><div class="wrap nav"><a class="brand" href="#main" aria-label="Trunks Bar home"><span id="logo"></span></a><nav aria-label="Main navigation"><a href="#menu">Drink Menu</a><a href="#vibe">The Vibe</a><a href="#events">Events</a><a href="#visit">Visit Us</a></nav><button class="replay"><i data-icon="replay"></i> Replay Intro</button></div></header>
-<main id="main"><section class="hero"><div class="photo"></div><div class="wrap hero-content"><div class="status"><b></b><span id="status">Daily happy hour</span><em></em><span>West Hollywood, CA</span></div><h1>Where the spirits<br>are high and the<br><strong>prices are low!</strong></h1><p class="motto">“Gay, straight, curious – who gives a hell”</p><div class="actions"><a class="btn primary directions" href="#visit"><i data-icon="pin"></i>Get Directions<i data-icon="arrow"></i></a><a class="btn" href="tel:+13106521015"><i data-icon="phone"></i>Call the Bar</a></div></div></section>
+<main id="main" tabindex="-1"><section class="hero"><div class="photo"></div><div class="wrap hero-content"><div class="status"><b></b><span id="status">Daily happy hour</span><em></em><span>West Hollywood, CA</span></div><h1>Where the spirits<br>are high and the<br><strong>prices are low!</strong></h1><p class="motto">“Gay, straight, curious – who gives a hell”</p><div class="actions"><a class="btn primary directions" href="https://www.google.com/maps/search/?api=1&amp;query=Trunks+Bar+8809+Santa+Monica+Blvd+West+Hollywood+CA+90069"><i data-icon="pin"></i>Get Directions<i data-icon="arrow"></i></a><a class="btn" href="tel:+13106521015"><i data-icon="phone"></i>Call the Bar</a></div></div></section>
 <div class="facts"><div class="wrap fact-grid"><div><i data-icon="clock"></i><span><small>Happy Hour</small>Daily · 1 PM – 8 PM</span></div><div><i data-icon="pin"></i><span><small>Find Us</small>8809 Santa Monica Blvd</span></div><div><i data-icon="door"></i><span><small>Bar Hours</small>Mon–Sat 1 PM–2 AM · Sun noon–2 AM</span></div></div></div>
-<section class="wrap section" id="menu"><div class="section-head"><h2>Drink Menu<span>.</span></h2><label class="search"><i data-icon="search"></i><input type="search" aria-label="Search drinks" placeholder="Search drinks…"></label></div><div class="tabs" aria-label="Drink categories"></div><div id="results" aria-live="polite"></div></section>
+<section class="wrap section" id="menu"><div class="section-head"><h2>Drink Menu<span>.</span></h2><label class="search"><i data-icon="search"></i><input type="search" aria-label="Search drinks" placeholder="Search drinks…" enterkeyhint="search" autocapitalize="none" autocorrect="off" spellcheck="false"></label></div><div class="tabs" role="group" aria-label="Drink categories"></div><p id="menu-results-status" class="visually-hidden" role="status" aria-atomic="true"></p><div id="results"></div></section>
 <section class="band" id="vibe"><div class="wrap section"><h2>The Vibe<span>.</span></h2><div class="vibe-list"><article><h3>Pool & sports</h3><p>Rack up on the restored pool table or catch the game on screens around the bar.</p></article><article><h3>On the speakers</h3><p>Hip-hop, R&B and throwback pop from the ’90s and 2000s.</p></article><article><h3>Out on the patio</h3><p>Grab a sidewalk seat in the OUT Zone. Vending machine snacks are available. There’s no kitchen.</p></article><article><h3>On the walls</h3><p>See Danté Marshall’s indoor mural, <em>With Liberty and Justice for All</em>.</p></article></div></div></section>
 <section class="wrap section" id="events"><h2>Events<span>.</span></h2><div class="event-grid"></div><h3 class="annual">Around WeHo</h3><p>WeHo Pride &nbsp; / &nbsp; Red Dress Party &nbsp; / &nbsp; Halloween Carnaval</p></section>
-<footer id="visit"><div class="wrap section"><h2>Visit Us<span>.</span></h2><div class="visit"><div><address>8809 Santa Monica Blvd<br>West Hollywood, CA 90069</address><a class="directions" href="#visit">Get directions ↗</a></div><div>Mon–Sat · 1 PM – 2 AM<br>Sunday · 12 PM – 2 AM<br><a href="tel:+13106521015">(310) 652-1015</a></div><button class="replay"><i data-icon="replay"></i> Replay Intro</button></div></div></footer></main></body></html>
+<footer id="visit"><div class="wrap section"><h2>Visit Us<span>.</span></h2><div class="visit"><div><address>8809 Santa Monica Blvd<br>West Hollywood, CA 90069</address><a class="directions" href="https://www.google.com/maps/search/?api=1&amp;query=Trunks+Bar+8809+Santa+Monica+Blvd+West+Hollywood+CA+90069">Get directions ↗</a></div><div>Mon–Sat · 1 PM – 2 AM<br>Sunday · 12 PM – 2 AM<br><a href="tel:+13106521015">(310) 652-1015</a></div><button class="replay"><i data-icon="replay"></i> Replay Intro</button></div></div></footer></main></body></html>

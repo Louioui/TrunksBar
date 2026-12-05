@@ -17,9 +17,11 @@ function svgEl(tag,attrs,parent){
   return el;
 }
 const slot=document.querySelector('#logo'), curtain=document.querySelector('#curtain');
+const root=document.documentElement;
 const sign=svgEl('svg',{viewBox:'0 0 310 100',class:'sign','aria-hidden':'true'},slot);
 const letters = contours.map((d, i) => {
-  const tube = svgEl('g', {class:'glass-letter', style:'color:'+hues[i]}, sign);
+  const tube = svgEl('g', {class:'glass-letter'}, sign);
+  tube.style.color = hues[i];
   const body = svgEl('path', {d, class:'glass-body'}, tube);
   svgEl('path', {d, class:'glass-core'}, tube);
   return body;
@@ -32,7 +34,7 @@ svgEl('path', {
 }, caption);
 svgEl('text',{x:155,y:99,'text-anchor':'middle','font-family':'Arial,sans-serif','font-weight':600,'font-size':5.7,'letter-spacing':2.1},caption).textContent='WEST HOLLYWOOD';
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
-let running=false, frame=0, sound;
+let running=false, frame=0, watchdog, sound, replayTrigger;
 function buzz(){
   if(sound?.state!=='running')return;
   const oscillator=sound.createOscillator(), gain=sound.createGain(), t=sound.currentTime;
@@ -41,18 +43,26 @@ function buzz(){
   oscillator.connect(gain).connect(sound.destination);oscillator.start(t);oscillator.stop(t+.2);
 }
 function finish(){
+  clearTimeout(watchdog);
   running=false;cancelAnimationFrame(frame);
+  root.classList.remove('intro-void');
   letters.forEach(path=>{const tube=path.parentNode;tube.removeAttribute('stroke-dasharray');tube.removeAttribute('stroke-dashoffset');tube.classList.remove('lit','flicker')});
   sign.querySelectorAll('.flight').forEach(p=>p.remove());
   caption.style.opacity='';sign.removeAttribute('style');sign.classList.remove('flying');
   slot.append(sign);curtain.hidden=true;curtain.style.opacity='';
   document.querySelector('main').inert=false;document.querySelector('header').inert=false;
+  const trigger=replayTrigger;
+  replayTrigger=null;
+  trigger?.focus();
 }
 const smooth=t=>t*t*(3-2*t);
 const clamp=t=>Math.max(0,Math.min(1,t));
-function play(){
+function play(trigger=null){
   if(running)finish();
   if(reduce.matches || document.body.classList.contains("compact")){finish();return}
+  replayTrigger=trigger;
+  watchdog=setTimeout(finish,7000);
+  root.classList.add('js','intro-void');
   window.scrollTo({top:0,behavior:'instant'});running=true;curtain.hidden=false;
   document.querySelector('main').inert=true;document.querySelector('header').inert=true;
   const width=Math.min(innerWidth*.77,620), scale=width/310, height=100*scale;
@@ -63,38 +73,59 @@ function play(){
   const spread=innerWidth/scale, rise=innerHeight/scale;
   const starts=[[-spread,-rise*.3],[60,-rise],[spread+155,-rise*.3],[-spread,rise*.7],[spread+155,rise*.5],[180,rise+50]];
   const tracks=letters.map((letter,i)=>{
+    const length=letter.getTotalLength(), tube=letter.parentNode;
     const origin=letter.getPointAtLength(0),[sx,sy]=starts[i],x=origin.x,y=origin.y;
-    const path=svgEl('path',{class:'flight tubes',style:'color:'+hues[i],d:'M'+sx+' '+sy+' C'+(sx*.4+130)+' '+(sy*1.3)+' '+(x+(i%2?105:-130))+' '+(-sy*.27)+' '+(x-48)+' '+(y+(i%2?46:-50))+' S'+(x-28)+' '+y+' '+x+' '+y},sign);
-    const tip=svgEl('circle',{class:'flight',r:1.75,fill:'white',style:'filter:drop-shadow(0 0 2px '+hues[i]+')'},sign);
-    const length=letter.getTotalLength(), flight=path.getTotalLength();
-    letter.parentNode.setAttribute('stroke-dasharray',length+' '+(length+1));letter.parentNode.setAttribute('stroke-dashoffset',length);
+    const leading=letter.getPointAtLength(1);
+    const dx=leading.x-x, dy=leading.y-y;
+    const tangent=28/Math.hypot(dx,dy);
+    const path=svgEl('path',{class:'flight tubes',d:'M'+sx+' '+sy+' C'+(sx*.4+130)+' '+(sy*1.3)+' '+(x+(i%2?105:-130))+' '+(-sy*.27)+' '+(x-48)+' '+(y+(i%2?46:-50))+' S'+(x-dx*tangent)+' '+(y-dy*tangent)+' '+x+' '+y},sign);
+    path.style.color=hues[i];
+    const tip=svgEl('circle',{class:'flight',r:1.75,fill:'white'},sign);
+    tip.style.filter='drop-shadow(0 0 2px '+hues[i]+')';
+    const flight=path.getTotalLength();
+    tube.setAttribute('stroke-dasharray',length+' '+(length+1));tube.setAttribute('stroke-dashoffset',length);
     path.style.visibility='hidden';tip.style.visibility='hidden';
-    return {letter,path,tip,length,flight};
+    return {letter,tube,path,tip,length,flight,done:false,tailVisible:false};
   });
-  const start=performance.now();let ignited=false;
-  const dock=slot.getBoundingClientRect();
+  const start=performance.now();
+  let ignited=false, dock;
   function animate(now){
     const t=now-start;
-    if(!ignited)tracks.forEach(({letter,path,tip,length,flight},i)=>{
+    if(!ignited)tracks.forEach((track,i)=>{
       const age=t-100-i*40;
-      if(age<0)return;
+      if(age<0 || track.done)return;
+      const {letter,tube,path,tip,length,flight}=track;
       const flightTime=980+i*18, ft=clamp(age/flightTime);
-      const distance=flight*(1-Math.pow(1-ft,1.5));
-      const trace=clamp((age-flightTime)/950);
+      const trace=smooth(clamp((age-flightTime)/950));
+      if(trace===1){
+        track.done=true;path.style.visibility='hidden';tip.style.visibility='hidden';
+        tube.setAttribute('stroke-dashoffset',0);
+        return;
+      }
       const tail=Math.min(110,flight*.38)*(1-clamp(trace*2));
+      const distance=flight*(1-Math.pow(1-ft,1.5));
       const show=Math.min(tail,distance);
-      path.setAttribute('stroke-dasharray',show+' '+(flight+1));
-      path.setAttribute('stroke-dashoffset',-(distance-show));
-      path.style.visibility=show>.1?'visible':'hidden';
-      letter.parentNode.setAttribute('stroke-dashoffset',length*(1-trace));
+      const tailVisible=show>.1;
+      if(tailVisible!==track.tailVisible){
+        track.tailVisible=tailVisible;path.style.visibility=tailVisible?'visible':'hidden';
+      }
+      if(tailVisible){
+        path.setAttribute('stroke-dasharray',show+' '+(flight+1));
+        path.setAttribute('stroke-dashoffset',-(distance-show));
+      }
+      if(trace>0)tube.setAttribute('stroke-dashoffset',length*(1-trace));
       const pos=trace?letter.getPointAtLength(length*trace):path.getPointAtLength(distance);
-      tip.setAttribute('cx',pos.x);tip.setAttribute('cy',pos.y);tip.style.visibility=trace===1?'hidden':'visible';
+      tip.setAttribute('cx',pos.x);tip.setAttribute('cy',pos.y);tip.style.visibility='visible';
     });
     if(t>=2320&&!ignited){
       ignited=true;letters.forEach((path,i)=>{const p=path.parentNode;p.removeAttribute('stroke-dasharray');p.removeAttribute('stroke-dashoffset');p.classList.add('lit');if(i>=4)p.classList.add('flicker')});buzz();
     }
     if(ignited)caption.style.opacity=clamp((t-2320)/150);
     if(t>=2820){
+      if(!dock){
+        dock=slot.getBoundingClientRect();
+        root.classList.remove('intro-void');
+      }
       const f=smooth(clamp((t-2820)/740));
       sign.style.transform='translate('+((dock.left-left)*f)+'px,'+((dock.top-top)*f)+'px) scale('+(1+(dock.width/width-1)*f)+')';
       curtain.style.opacity=1-f;
@@ -106,12 +137,13 @@ function play(){
 }
 document.querySelectorAll('.replay').forEach(btn=>btn.onclick=()=>{
   if(!reduce.matches)try{sound??=new AudioContext();sound.resume().catch(()=>{})}catch{}
-  play();
+  play(btn);
 });
 window.addEventListener('resize',()=>{if(running)finish()});
-reduce.addEventListener('change',()=>{if(reduce.matches)finish()});
-window.addEventListener('keydown',e=>{if(running&&e.key==='Escape')finish()});
+reduce.addEventListener('change',()=>{if(running&&reduce.matches)finish()});
+window.addEventListener('keydown',e=>{if(running&&(e.key==='Escape'||e.key==='Tab'))finish()});
 if(curtain) {
-  if(location.hash) finish();
+  window.trunksIntroCleanup?.();
+  if(!root.classList.contains('intro-void') || location.hash || curtain.hidden) finish();
   else play();
 }

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>{{title}} | Trunks Bar</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/neon.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header><nav class="wrap subnav" aria-label="Main navigation">
+    <a class="brand" href="/" aria-label="Trunks Bar West Hollywood home"><span id="logo"></span></a>
+    <a href="/menu">Drink menu</a><a href="/events">Events</a>
+  </nav></header>
+  <main class="wrap section desk" id="main" tabindex="-1">
+    <h1>{{title}}<strong>.</strong></h1>
+    <p>{{message}}</p>
+    <div class="actions error-actions">
+      {% if staff_recovery %}
+      <a class="btn primary" href="/staff">Return to staff desk</a>
+      {% else %}
+      <a class="btn primary" href="/events">See current events</a>
+      {% endif %}
+      <a class="btn" href="/menu">Open the drink menu</a>
+    </div>
+  </main>
+</body>
+</html>

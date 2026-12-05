@@ -1,0 +1,43 @@
+{
+  "status": "in_progress",
+  "generation_blocker": "Canva monthly AI limit reached; tequila generation refused with no offered alternatives. Do not retry generation without user-confirmed resolution.",
+  "verified": "Three local scenes: authenticated staff choices, GIF/PNG/MP4 routes, multiple distinct frames and indefinite GIF looping verified in an isolated Flask test client. Browser rendering remains unverified.",
+  "direction": "Animate subjects and their environment coherently; no unrelated overlays.",
+  "christmas": {
+    "asset": "assets/christmas-living-scene.mp4",
+    "canva_id": "VAHco8nD2co",
+    "view_url": "https://www.canva.com/V/VAHco8nD2co?utm_source=OC-AaBlKrqBJJNF&utm_medium=referral&utm_campaign=agent_connector_create_video_asset_opened&utm_term=667ea7ee-85a5-4a38-9b41-1cd44f1db018",
+    "status": "sampled_frames_reviewed_gif_and_library_entry_added_browser_verification_pending"
+  },
+  "new_year": {
+    "asset": "assets/midnight-skyline-living-scene.mp4",
+    "canva_id": "VAHcpIfcqNM",
+    "view_url": "https://www.canva.com/V/VAHcpIfcqNM",
+    "status": "sampled_frames_reviewed_gif_and_library_entry_added_browser_verification_pending"
+  },
+  "halloween": {
+    "canva_id": "VAHcpIay2Bs",
+    "view_url": "https://www.canva.com/V/VAHcpIay2Bs",
+    "status": "generated_download_expired_recover_saved_asset_before_integration"
+  },
+  "margarita": {
+    "asset": "assets/lime-swirl-living-scene.mp4",
+    "canva_id": "VAHcrSZ2UDs",
+    "view_url": "https://www.canva.com/V/VAHcrSZ2UDs",
+    "status": "sampled_frames_reviewed_gif_and_library_entry_added_browser_verification_pending"
+  },
+  "remaining": [
+    "Christmas variations",
+    "New Year's Eve",
+    "Halloween",
+    "Margarita",
+    "Tequila",
+    "Pride",
+    "Red Dress",
+    "DJ and Disco",
+    "Drag",
+    "Throwbacks",
+    "Latin Night",
+    "Pool"
+  ]
+}

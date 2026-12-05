@@ -1,5 +1,11 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{title}} | Trunks West Hollywood</title><link rel="stylesheet" href="/style.css">{% if page=='staff' %}<meta name="robots" content="noindex">{% endif %}{% if schema %}<script type="application/ld+json">{{schema|tojson}}</script>{% endif %}{% if canonical %}<link rel="canonical" href="{{canonical}}"><meta property="og:image" content="{{canonical ~ '/poster.jpg' if e and e.has_image else url_for('asset',name='bar.jpg',_external=true)}}"><meta property="og:url" content="{{canonical}}"><meta property="og:title" content="{{title}} | Trunks Bar"><meta name="description" content="{{description or (title ~ ' at Trunks Bar in West Hollywood.')}}"><meta property="og:description" content="{{description or (title ~ ' at Trunks Bar in West Hollywood.')}}">{% endif %}<script defer src="/neon.js"></script><script defer src="/site.js"></script></head><body>
-<header><div class="wrap subnav"><a class="brand" href="/" aria-label="Trunks Bar home"><span id="logo"></span></a><a href="/menu">Drink menu</a><a href="/events">Events</a><a href="/groups">Groups</a></div></header><main class="wrap section desk"><h1{% if e %} class="event-art art-{{e.art}}"{% endif %}>{{title}}<strong>.</strong></h1>
+<!doctype html><html lang="en"{% if page == "event" %} data-venue-now="{{venue_time_ms()}}"{% endif %}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{title}} | Trunks West Hollywood</title><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="stylesheet" href="/style.css">{% if page=='staff' %}<meta name="robots" content="noindex">{% endif %}{% if schema %}<script type="application/ld+json" nonce="{{script_nonce()}}">{{schema|tojson}}</script>{% endif %}{% if canonical %}
+{% from 'share_metadata.html' import share_metadata %}
+{% set share_image = schema.image if e and e.has_image else public_link(url_for('asset',name='bar.jpg')) %}
+{% set image_alt = e.title ~ ' event artwork' if e and e.has_image else 'Rainbow Trunks Bar neon sign' %}
+{{share_metadata(title ~ ' | Trunks Bar', description or (title ~ ' at Trunks Bar in West Hollywood.'), canonical, share_image, image_alt)}}
+{% endif %}<script defer src="/neon.js"></script>{% if page == "event" %}<script defer src="/venue-clock.js"></script>{% elif page == "happy" %}<script defer src="/menu-refresh.js"></script>{% endif %}<script defer src="/site.js"></script></head><body>
+<a class="skip" href="#main">Skip to content</a><header><nav class="wrap subnav" aria-label="Main navigation"><a class="brand" href="/" aria-label="Trunks Bar West Hollywood home"><span id="logo"></span></a><a href="/menu">Drink menu</a><a href="/events">Events</a><a href="/groups">Groups</a></nav></header><main id="main" class="wrap section desk" tabindex="-1"><h1{% if e %} class="event-art art-amber {{ e.art_scene }}"{% if e.art_loop %} data-artwork-loop{% endif %}{% endif %}>{{title}}<strong>.</strong></h1>
+{% if page == 'event' and e.art_loop %}<label class="artwork-loop-toggle"><input type="checkbox"> Use still artwork</label>{% endif %}
 {% macro token() %}<input type="hidden" name="csrf" value="{{session.csrf}}">{% endmacro %}
 {% if owner_demo and page in ('groups', 'staff') %}
 <p class="menu-note">Owner preview. Please use sample names and contact details for this demo.</p>
@@ -10,33 +16,154 @@
 {% if past %}<h2>Past events</h2>{{lineup(past)}}{% endif %}
 <h2>Around West Hollywood</h2><p>WeHo Pride · Red Dress Party · Halloween Carnaval</p>
 {% elif page=='happy' %}
-<p>Daily from <strong>{{hours.opens|clock}} to {{hours.ends|clock}} Pacific</strong> at 8809 Santa Monica Blvd.</p>
-<div class="items">{% for item in specials %}<div class="item"><span>{{item.name}}</span><strong>{{item.price}}</strong></div>{% else %}<p>Check back for happy-hour specials.</p>{% endfor %}</div>
+<p>Daily from <strong id="happy-hour-times" aria-live="polite">{{hours.opens|clock}} to {{hours.ends|clock}} Pacific</strong> at 8809 Santa Monica Blvd.</p>
+<div aria-live="polite">
+  <div class="items" data-happy-specials="{{specials|tojson|forceescape}}">{% for name, price in specials %}<div class="item"><span>{{name}}</span><strong>{{price}}</strong></div>{% endfor %}</div>
+  <p id="happy-hour-empty"{% if specials %} hidden{% endif %}>Check back for happy-hour specials.</p>
+</div>
 <div class="actions"><a class="btn primary" href="/menu">See all drinks</a><a class="btn" href="/#visit">Plan your visit</a></div>
 <h2>Frequently asked questions</h2>
-<details><summary>Is there food?</summary><p>Vending machine snacks are available. There’s no kitchen.</p></details>
-<details><summary>Can we sit outdoors?</summary><p>Trunks has a sidewalk OUT Zone patio.</p></details>
-{% elif page=='event' %}<p class="event-date">{{e.start|when}} – {{e.end|when}} · Pacific time</p>{% if e.has_image %}<img class="event-poster" src="/events/{{e.id}}/poster.jpg" alt="{{e.title}} event artwork">{% endif %}<p class="countdown" data-start="{{start_iso}}" data-end="{{schema.endDate}}"></p><p>{{e.description}}</p><address>8809 Santa Monica Blvd, West Hollywood, CA 90069</address><div class="actions"><a class="btn primary" href="/events/{{e.id}}/calendar.ics">Apple / Outlook ↓</a><a class="btn" href="{{google}}">Google Calendar</a><a class="btn" href="/groups">Group inquiries</a><button type="button" class="btn" data-share="{{canonical}}" hidden>Copy event link</button></div><p id="share-status" role="status"></p>
-{% elif page=='groups' %}{% if received %}<p role="status">Your inquiry reached the Trunks staff desk. Your visit is subject to staff confirmation.</p>{% else %}<p>Bring your friends to Trunks for a birthday, Pride get-together, patio meetup, or a night out with your team. Share your plans and staff can follow up about timing and availability.</p><div class="group-image" aria-hidden="true"></div><h2>Plan a group visit</h2>{% if error %}<p role="alert">{{error}}</p>{% endif %}<form method="post" data-group-form>{{token()}}<input type="hidden" name="submission_id" value="{{submission_id}}"><label>Your name<input required name="name" autocomplete="name" value="{{fields.name}}"></label><label>Email<input type="email" required name="email" autocomplete="email" value="{{fields.email}}"></label><label>Preferred date<input type="date" required name="day" min="{{today}}" value="{{fields.day}}"></label><label>Guests<input type="number" required min="1" max="1000" name="guests" value="{{fields.guests}}"></label><label>Anything else?<textarea name="note">{{fields.note}}</textarea></label><button class="btn primary">Send inquiry</button></form>{% endif %}
+<details><summary>Is there food?</summary><p>There’s no kitchen, but guests are welcome to bring their own food.</p></details>
+
+{% elif page=='event' %}<p class="event-date">{{e.start|when}} {{start_zone}} – {{e.end|when}} {{end_zone}}</p>{% if e.has_image %}<img class="event-poster" src="/events/{{e.id}}/poster.jpg" alt="{{e.title}} event artwork">{% endif %}<p class="countdown" data-start="{{start_iso}}" data-end="{{schema.endDate}}"></p><p>{{e.description}}</p><address>8809 Santa Monica Blvd, West Hollywood, CA 90069</address><div class="actions"><a class="btn primary" href="/events/{{e.id}}/calendar.ics">Apple / Outlook ↓</a><a class="btn" href="{{google}}">Google Calendar</a><a class="btn" href="/groups">Group inquiries</a><button type="button" class="btn" data-share="{{canonical}}" hidden>Copy event link</button></div><p id="share-status" role="status"></p>
+{% elif page=='groups' %}{% if received %}<p data-result-param="receipt" role="status">Your inquiry reached the Trunks staff desk. Your visit is subject to staff confirmation.</p><a class="btn" href="/groups">Send another inquiry</a>{% else %}<p>Bring your friends to Trunks for a birthday, Pride get-together, or a night out with your team. Share your plans and staff can follow up about timing and availability.</p><div class="group-image" aria-hidden="true"></div><h2>Plan a group visit</h2>{% if error %}<p id="group-inquiry-error" role="alert" tabindex="-1" autofocus>{{error}}</p>{% endif %}<form method="post" action="/groups" data-group-form>{{token()}}<input type="hidden" name="submission_id" value="{{submission_id}}"><label>Your name<input required name="name" autocomplete="name" value="{{fields.name}}"></label><label>Email<input type="email" required name="email" autocomplete="email" value="{{fields.email}}"></label><label>Preferred date<input type="date" required name="day" min="{{today}}" value="{{fields.day}}"></label><label>Guests<input type="number" required min="1" max="1000" name="guests" value="{{fields.guests}}"></label><div class="form-field"><label for="group-note">Anything else?</label><textarea id="group-note" name="note">{{fields.note}}</textarea></div><button class="btn primary">Send inquiry</button></form>{% endif %}
 {% elif not session.staff %}{% if error %}<p role="alert">{{error}}</p>{% endif %}<form method="post">{{token()}}<input type="hidden" name="action" value="login"><label>Staff password<input type="password" name="password" autocomplete="current-password" required></label><button class="btn primary">Sign in</button></form>
 {% else %}
-{% macro feedback() %}{% for category, message in get_flashed_messages(with_categories=true) %}<p role="{{'alert' if category == 'error' else 'status'}}">{{message}}</p>{% endfor %}{% endmacro %}
+{% macro feedback(section) %}{% if staff_notice and staff_notice.section == section %}<p data-result-param="notice" role="{{'alert' if staff_notice.error else 'status'}}">{{staff_notice.message}}</p>{% endif %}{% endmacro %}
 {% macro editor(kind, record={}) %}
 {% set active = draft_kind == kind and draft and draft.id == (record.id or none) %}
 {% set r = draft if active else record %}
-<details{% if active %} open{% endif %}>
-<summary>{{record.name or record.title or ('Add '+kind)}}{% if record and not record.visible %} · Hidden{% endif %}</summary>
+<details{% if active %} open{% endif %}{% if kind == 'drink' and record %} data-staff-drink data-name="{{record.name}}" data-category="{{record.category}}" data-visibility="{{ 'published' if record.visible else 'hidden' }}"{% endif %}>
+{% if kind == 'drink' and record %}
+<summary><span class="staff-drink-summary"><span class="staff-drink-name">{{record.name}}</span><span class="staff-drink-category">{{record.category}}{% if not record.visible %} · Hidden{% endif %}</span><strong class="staff-drink-price">{{record.price}}</strong></span></summary>
+{% else %}
+<summary>{{record.title or ('Add '+kind)}}{% if record and not record.visible %} · Hidden{% endif %}</summary>
+{% endif %}
 <form method="post" action="/staff#staff-{{kind}}s"{% if kind=='event' %} enctype="multipart/form-data"{% endif %}>
 {{token()}}
 <input type="hidden" name="action" value="{{kind}}">
 <input type="hidden" name="id" value="{{record.id or ''}}">
 {% if record %}<input type="hidden" name="version" value="{{r.version if r.version is not none else record.version}}">
 {% else %}<input type="hidden" name="creation_id" value="{{r.creation_id or (drink_key if kind == 'drink' else event_key)}}">{% endif %}
-{% if active %}<p role="alert">{{editor_error}}{% if kind == 'event' %} Choose the image again if you were uploading one.{% endif %}</p>{% endif %}
+{% if active %}
+  <p role="alert" tabindex="-1" data-editor-error>{{editor_error}}{% if editor_reselect_poster %} Select your image again before saving.{% endif %}</p>
+  {% if editor_saved_details %}
+    <div class="editor-current"><strong>Currently saved</strong>
+      <dl>{% for label, value in editor_saved_details %}<dt>{{label}}</dt><dd>{{value}}</dd>{% endfor %}</dl>
+    </div>
+  {% endif %}
+{% endif %}
 {% if kind=='drink' %}<label>Category<select name="category">{% for c in cats %}<option {% if r.category==c %}selected{% endif %}>{{c}}</option>{% endfor %}</select></label><label>Drink name<input name="name" required value="{{r.name}}"></label><label>Displayed price<input name="price" required placeholder="$7" value="{{r.price}}"></label>
-{% else %}<label>Event title<input name="title" required value="{{r.title}}"></label><label>Starts · Pacific<input name="start" type="datetime-local" required value="{{r.start}}"></label><label>Ends · Pacific<input name="end" type="datetime-local" required value="{{r.end}}"></label><label>Description<textarea name="description">{{r.description}}</textarea></label><label>Event image (optional, up to 4 MB)<input type="file" name="poster" accept="image/jpeg,image/png,image/webp"></label>{% if record.has_image %}<label><input type="checkbox" name="remove_poster"> Remove current image</label>{% endif %}<label>Poster color<select name="art">{% for color in ['amber','violet','emerald'] %}<option value="{{color}}" {% if r.art==color %}selected{% endif %}>{{color|capitalize}}</option>{% endfor %}</select></label><label><input type="checkbox" name="annual" {% if r.annual %}checked{% endif %}> Repeat every year</label><label><input type="checkbox" name="featured" {% if r.featured %}checked{% endif %}> Feature on homepage</label>{% endif %}
+{% else %}<label>Event title<input name="title" required value="{{r.title}}"></label><label>Starts · Pacific<input name="start" type="datetime-local" required value="{{r.start}}"></label><label>Ends · Pacific<input name="end" type="datetime-local" required value="{{r.end}}"></label><label>Description<textarea name="description">{{r.description}}</textarea></label><label>Event image (optional, up to 4 MB)<input type="file" name="poster" data-max-bytes="{{max_poster_bytes}}" accept="image/jpeg,image/png,image/webp"></label>{% if record.has_image %}<label><input type="checkbox" name="remove_poster" {% if r.remove_poster %}checked{% endif %}> Remove current image</label>{% endif %}
+<fieldset class="poster-palette" data-artwork-picker>
+  <legend>Event theme</legend>
+  {% set selected_art = r.art if r.art in poster_themes else 'amber' %}
+  {% set current_name, current_image = poster_themes[selected_art] %}
+  <div class="artwork-current">
+    <span class="artwork-thumb artwork-default" aria-hidden="true">
+      <img alt="" data-artwork-preview{% if current_image %} src="{{ url_for('asset', name=current_image) }}"{% else %} hidden{% endif %}>
+    </span>
+    <div>
+      <small>Selected artwork</small>
+      <strong data-artwork-name aria-live="polite">{{ current_name }}</strong>
+      <button type="button" data-play-art hidden>Play preview</button>
+      <p data-artwork-pending hidden>Click Save event to apply this change.</p>
+    </div>
+  </div>
+  <details class="artwork-library" open>
+    <summary>Change artwork</summary>
+    <p class="artwork-library-tools"><a class="btn" href="/downloads/trunks-canva-artwork-library.zip">Download Canva artwork pack</a><small>Includes the six Canva scenes as MP4, GIF, and PNG files.</small></p>
+    <div class="artwork-filters" data-artwork-filters hidden>
+      <label>Browse<select data-artwork-view>
+        <option value="picks" selected>Trunks Essentials</option>
+        <option value="all">All themes</option>
+        <option value="motion">Animated artwork</option>
+      </select></label>
+      <label>Search artwork<input type="search" data-artwork-search placeholder="e.g. Pride or snowglobe"></label>
+      <label>Category<select data-artwork-category>
+        <option value="">All categories</option>
+        {% for category in artwork_library %}<option>{{ category }}</option>{% endfor %}
+      </select></label>
+    </div>
+    <p class="artwork-count" data-artwork-count role="status" hidden></p>
+    {% for category, families in artwork_library.items() %}
+    <section class="artwork-category" data-artwork-group="{{ category }}">
+      <h3>{{ category }}</h3>
+      {% for family, designs in families.items() %}
+      <div class="artwork-family" data-artwork-family="{{ family }}">
+        {% if category not in ('Defaults', 'Pool') %}<h4>{{ family }}</h4>{% endif %}
+        <div class="poster-colors">
+          {% for key, name, image in designs %}
+          <label class="poster-option" data-artwork-option{% if family in ('Happy Hour', 'Pride', 'Margarita', 'Christmas', "New Year's Eve", 'Halloween', 'Red Dress Party') or key == selected_art %} data-pick{% endif %}{% if key in motion_artwork %} data-motion{% endif %}>
+            <input type="radio" name="art" value="{{ key }}"{% if key in gif_artwork %} data-loop="{{ url_for('asset', name=key ~ ('.webp' if key in ('christmas-living-scene','midnight-skyline-living-scene','lime-swirl-living-scene','satin-breeze-local','agave-breeze-local') else '.gif')) }}"{% endif %}{% if selected_art == key %} checked{% endif %}>
+            <span><span data-artwork-label>{{ name }}</span>{% if key in motion_artwork %}<small class="artwork-motion-label">{{ 'Animated GIF' if key in gif_artwork else 'Animated' }}</small>{% endif %}</span>
+            {% if image %}
+              <img class="artwork-thumb" src="{{ url_for('asset', name=image) }}" alt="" loading="lazy" decoding="async">
+            {% else %}
+              <span class="artwork-thumb artwork-default" aria-hidden="true"></span>
+              {% if key == 'amber' %}<small>Matches Christmas, New Year’s Eve, and National Margarita Day by title.</small>{% endif %}
+            {% endif %}
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </section>
+    {% endfor %}
+  </details>
+</fieldset>
+<label><input type="checkbox" name="annual" {% if r.annual %}checked{% endif %}> Repeat every year</label><label><input type="checkbox" name="featured" {% if r.featured %}checked{% endif %}> Feature on homepage</label>{% endif %}
 <label><input type="checkbox" name="visible" {% if not r or r.visible %}checked{% endif %}> Published</label><button class="btn primary">Save {{kind}}</button></form></details>{% endmacro %}
-<h2>Group inquiries</h2>{% for q in inquiries %}<details><summary>{{q.day}} · {{q.name}} · {{q.guests}} guests</summary><p>{{q.email}}<br>{{q.note}}</p></details>{% else %}<p>New group inquiries will appear here.</p>{% endfor %}
-<h2 id="staff-events">Events</h2>{% if request.form.action == "event" or staff_notice == "event" %}{{feedback()}}{% endif %}{{editor('event')}}{% for e in events %}{{editor('event',e)}}{% endfor %}
-<h2 id="happy-hours">Happy hour</h2>{% if staff_notice == "hours" %}{{feedback()}}{% endif %}<p>Choose when happy hour starts and ends. Guests will see the glowing green indicator during this time.</p><form method="post">{{token()}}<input type="hidden" name="action" value="hours"><label>Happy hour starts at<select name="opens" required>{% for hour in range(0,24) %}<option value="{{hour}}" {% if settings[0].opens == hour %}selected{% endif %}>{{hour|clock}}</option>{% endfor %}</select></label><label>Happy hour ends at<select name="ends" required>{% for hour in range(1,25) %}<option value="{{hour}}" {% if settings[0].ends == hour %}selected{% endif %}>{{hour|clock}}</option>{% endfor %}</select></label><button class="btn primary">Save happy-hour time</button></form>
-<h2 id="staff-drinks">Drink menu</h2>{% if request.form.action == "drink" or staff_notice == "drink" %}{{feedback()}}{% endif %}{{editor('drink')}}{% for d in drinks %}{{editor('drink',d)}}{% endfor %}<form method="post">{{token()}}<button name="action" value="logout" class="btn">Sign out</button></form>{% endif %}</main></body></html>
+<nav class="staff-jumps" aria-label="Staff Desk sections"><a href="#staff-drinks">Drinks</a><a href="#happy-hours">Happy Hour</a><a href="#staff-events">Events</a><a href="#staff-inquiries">Group inquiries</a></nav>
+<h2 id="staff-inquiries">Group inquiries</h2>{% for q in inquiries %}<details><summary>{{q.day}} · {{q.name}} · {{q.guests}} guests</summary><p>{{q.email}}<br>{{q.note}}</p></details>{% else %}<p>New group inquiries will appear here.</p>{% endfor %}
+<h2 id="staff-events">Events</h2>{{feedback('staff-events')}}{{editor('event')}}{% for e in events %}{{editor('event',e)}}{% endfor %}
+<h2 id="happy-hours" tabindex="-1">Happy hour</h2>
+{% set schedule = settings[0] %}
+{% set mode = happy_override or 'schedule' %}
+{{feedback('happy-hours')}}
+<div class="staff-happy-summary">
+  <div>
+    <span class="staff-setting-label">Current setting</span>
+    <strong id="happy-mode">{{ {'on':'On until closing','off':'Off until closing','schedule':'Using the daily schedule'}[mode] }}</strong>
+    {% if happy_override_close %}<p>Returns to the daily schedule at <time datetime="{{happy_override_close.isoformat()}}">{{happy_override_close.strftime('%-I:%M %p %Z on %a, %b %-d')}}</time>.</p>{% endif %}
+  </div>
+  <div>
+    <span class="staff-setting-label">Saved daily hours</span>
+    <strong>{{schedule.opens|clock}}–{{schedule.ends|clock}}</strong>
+    <p>Every day · Pacific time</p>
+  </div>
+</div>
+<form method="post" action="/staff#happy-hours" class="happy-controls" aria-label="Happy Hour controls">
+  {{token()}}<input type="hidden" name="action" value="happy-mode">
+  {% if happy_mode_error %}<p role="alert" tabindex="-1" data-editor-error>{{happy_mode_error}}</p>{% endif %}
+  <fieldset class="happy-mode-options">
+    <legend>Change Happy Hour setting</legend>
+    <label><input type="radio" name="mode" value="schedule" {% if mode == 'schedule' %}checked{% endif %}><span><strong>Follow daily hours</strong><small>Show Happy Hour during the saved daily times.</small></span></label>
+    <label><input type="radio" name="mode" value="on" {% if mode == 'on' %}checked{% endif %}><span><strong>On until closing</strong><small>Show Happy Hour whenever the bar is open until it closes.</small></span></label>
+    <label><input type="radio" name="mode" value="off" {% if mode == 'off' %}checked{% endif %}><span><strong>Off until closing</strong><small>Pause Happy Hour until the bar closes.</small></span></label>
+  </fieldset>
+  <button class="btn primary">Apply setting</button>
+</form>
+<h3 class="staff-section-label">Edit daily hours</h3>
+{% set hours = hours_draft or schedule %}
+<form method="post" action="/staff#happy-hours" aria-label="Daily happy-hour schedule">
+  {{token()}}
+  <input type="hidden" name="action" value="hours">
+  <input type="hidden" name="schedule_version" value="{{hours.schedule_version if hours.schedule_version is defined else schedule.schedule_version}}">
+  {% if hours_error %}<p role="alert" tabindex="-1" data-editor-error>{{hours_error}}</p>{% endif %}
+  {% if hours_conflict %}<p><strong>Currently saved</strong> · {{schedule.opens|clock}}–{{schedule.ends|clock}} Pacific</p>{% endif %}
+  <label>Happy hour starts at<select name="opens" required>{% for hour in range(0,24) %}<option value="{{hour}}" {% if hours.opens == hour %}selected{% endif %}>{{hour|clock}}</option>{% endfor %}</select></label>
+  <label>Happy hour ends at<select name="ends" required>{% for hour in range(1,25) %}<option value="{{hour}}" {% if hours.ends == hour %}selected{% endif %}>{{hour|clock}}</option>{% endfor %}</select></label>
+  <button class="btn primary">Save happy-hour time</button>
+</form>
+<h2 id="staff-drinks">Drink menu</h2>
+{{feedback('staff-drinks')}}
+<div class="staff-drink-filters" data-staff-drink-filters hidden>
+  <label>Find a drink<input type="search" data-drink-search placeholder="e.g. Grey Goose"></label>
+  <label><span id="staff-category-label">Category</span><select data-drink-category aria-labelledby="staff-category-label"><option value="">All categories</option>{% for category in cats %}<option>{{category}}</option>{% endfor %}</select></label>
+  <label><span id="staff-visibility-label">Visibility</span><select data-drink-visibility aria-labelledby="staff-visibility-label"><option value="">All drinks</option><option value="published">Published</option><option value="hidden">Hidden</option></select></label>
+  <p class="staff-drink-count" data-drink-count role="status"></p>
+</div>
+{{editor('drink')}}
+{% for d in drinks %}{{editor('drink',d)}}{% endfor %}
+<form method="post" action="/staff">{{token()}}<button name="action" value="logout" class="btn">Sign out</button></form>{% endif %}</main></body></html>
