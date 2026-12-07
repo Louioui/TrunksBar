@@ -101,6 +101,8 @@
 @keyframes holiday-drift{from{background-position:center,49% center}to{background-position:center,53% center}}
 @media(prefers-reduced-motion:reduce){.new-year-scene::after,.christmas-scene{animation:none}}
 .next-event>*{position:relative;z-index:1}
+.next-event>div{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.item,.desk summary,.inquiry-detail p{overflow-wrap:anywhere}
 .featured-event strong{display:block;font:clamp(32px,6vw,72px)/1 Display;color:var(--art);margin:8px 0}
 .event-art{position:relative;isolation:isolate;overflow:hidden;overflow-wrap:anywhere}.event-art::after{z-index:-1}.countdown{color:#90ebbb}
 @media(prefers-reduced-motion:reduce){.status.happy b{animation:none}}
@@ -117,7 +119,7 @@
 .next-event{justify-content:space-between}
 .next-event time{color:#fff5df;font-size:clamp(15px,1.8vw,20px);font-weight:700;letter-spacing:.01em;text-shadow:0 2px 10px #050507cc}
 .next-event .btn{flex-shrink:0}
-.next-event time{background:#09090ddb;border-inline-start:3px solid var(--artwork-accent,var(--amber));padding:8px 12px;border-radius:2px}
+.next-event time{background:transparent;border-inline-start:3px solid var(--artwork-accent,var(--amber));padding:8px 12px;border-radius:2px}
 .lineup{list-style:none;margin:24px 0 0;padding:0;border-top:1px solid var(--border)}
 .lineup li{border-bottom:1px solid var(--border)}
 .lineup a{display:grid;grid-template-columns:64px minmax(0,1fr) auto 28px;align-items:center;gap:24px;padding:17px 0}
@@ -191,6 +193,22 @@
   .staff-drink-summary{grid-template-columns:minmax(0,1fr) max-content;gap:2px 8px}
   .staff-drink-category{grid-column:1;grid-row:2}
   .staff-drink-price{grid-column:2;grid-row:1}
+}
+html:not(.neon-ready) #logo:empty::before{
+  content:"TRUNKS BAR";
+  display:flex;
+  align-items:center;
+  height:100%;
+  color:var(--ivory);
+  font:700 clamp(19px,2vw,24px)/1 Display,sans-serif;
+  letter-spacing:.035em;
+  white-space:nowrap;
+}
+.compact #logo:empty::before{justify-content:center}
+html:not(.neon-ready) .replay{visibility:hidden}
+@media (scripting:none){
+  #menu .search,#menu .tabs{display:none}
+  #results{margin-top:20px}
 }
 .intro-void body > :is(header,main){visibility:hidden}
 .js #curtain:not([hidden]){will-change:opacity}
@@ -289,10 +307,11 @@
 .pride-chrome-scene{--artwork-still:url('/assets/pride-chrome.webp');--artwork-loop:url('/assets/pride-chrome.gif');--artwork-accent:#e7a3ff}
 .rouge-sequins-scene{--artwork-still:url('/assets/rouge-sequins.webp');--artwork-loop:url('/assets/rouge-sequins.gif');--artwork-accent:#ff7593}
 
-/* Looping themes use their still image unless the visitor enables motion. */
+/* Keep the still image visible while the motion layer loads or fails. */
 :is(.event-art,.next-event)[data-artwork-loop] {
   background:linear-gradient(90deg,#080810eb 0%,#08081099 36%,#08081012 72%),
-    var(--artwork-image,var(--artwork-still)) 68% center/cover!important;
+    var(--artwork-image,none) 68% center/cover,
+    var(--artwork-still) 68% center/cover var(--panel)!important;
   border-top-color:var(--artwork-accent)!important;
   min-height:220px;
 }
@@ -301,13 +320,13 @@
 .valentine-glass-orbit-scene{--artwork-still:url('/assets/valentine-glass-orbit.png');--artwork-loop:url('/assets/valentine-glass-orbit.gif');--artwork-accent:#ff7896}
 .papel-picado-pulse-scene{--artwork-still:url('/assets/papel-picado-pulse.png');--artwork-loop:url('/assets/papel-picado-pulse.gif');--artwork-accent:#f2ad58}
 .pride-prism-dance-floor-scene{--artwork-still:url('/assets/pride-prism-dance-floor.png');--artwork-loop:url('/assets/pride-prism-dance-floor.gif');--artwork-accent:#ff78c8}
-.artwork-loop-toggle{display:none;font-size:13px;line-height:1.2}
+.artwork-loop-toggle,.desk>label.artwork-loop-toggle{display:none;font-size:13px;line-height:1.2}
 @media (prefers-reduced-motion: no-preference) {
   .next-event[data-artwork-loop]:not(:has(.artwork-loop-toggle input:checked)),
   main:not(:has(> .artwork-loop-toggle input:checked)) > .event-art[data-artwork-loop] {
     --artwork-image:var(--artwork-loop);
   }
-  .artwork-loop-toggle{display:inline-flex;align-items:center;gap:7px;min-height:36px}
+  .artwork-loop-toggle,.desk>label.artwork-loop-toggle{display:inline-flex;align-items:center;gap:7px;min-height:36px}
   .artwork-loop-toggle input{accent-color:var(--amber)}
 .artwork-library-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0 16px;color:var(--muted)}
 .artwork-library-tools small{font-size:12px}
@@ -365,6 +384,10 @@
     background:linear-gradient(0deg,transparent 43%,#96ffbc55 50%,transparent 57%) 0 100%/100% 240%;
     animation:artwork-scan 4.8s linear;
   }
+  .next-event[data-artwork-loop]:has(.artwork-loop-toggle input:checked)::after,
+  main:has(> .artwork-loop-toggle input:checked) > .event-art[data-artwork-loop]::after {
+    animation:none;
+  }
 }
 @keyframes artwork-snow {
   0%{opacity:0;background-position:0 -40px,18px -20px}
@@ -414,3 +437,58 @@
 .fathers-day-vinyl-lounge-scene{--artwork-still:url('/assets/fathers-day-vinyl-lounge.svg');--artwork-accent:#d58c55}
 .happy-hour-amber-glass-scene{background:linear-gradient(90deg,#08081099 0%,#08081033 50%,transparent 80%),url('/assets/happy-hour-amber-glass.png') center/cover!important;border-top-color:#efb16c!important;min-height:220px}
 .happy-hour-illustrated-lounge-scene{background:linear-gradient(90deg,#08081099 0%,#08081033 50%,transparent 80%),url('/assets/happy-hour-illustrated-lounge.png') center/cover!important;border-top-color:#da9a86!important;min-height:220px}
+.staff-inquiries{margin-block:8px 46px}.staff-section-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;border-bottom:1px solid var(--border);padding-bottom:15px}.staff-section-heading h2{margin:0}.staff-kicker{color:var(--amber);font:700 11px/1.4 Body,sans-serif;letter-spacing:1.5px;text-transform:uppercase;margin:0 0 7px}.inquiry-count{color:var(--muted);font-size:13px;padding-bottom:5px}.inquiry-list{display:grid;gap:10px;margin-top:16px}.inquiry-card{border:1px solid #ffffff22;border-radius:8px;background:linear-gradient(110deg,#17151d,#12121a);padding:0;overflow:hidden}.inquiry-card[open]{border-color:#ffbd5870;box-shadow:0 0 0 1px #ffbd581c,0 12px 28px #00000024}.inquiry-card summary{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:17px 18px;list-style:none}.inquiry-card summary::-webkit-details-marker{display:none}.inquiry-main{display:grid;gap:3px}.inquiry-main strong{font-size:17px}.inquiry-main small{color:var(--muted);font-size:13px}.inquiry-chevron{color:var(--amber);font-size:22px;line-height:1;transition:transform .2s ease}.inquiry-card[open] .inquiry-chevron{transform:rotate(180deg)}.inquiry-detail{display:grid;gap:13px;border-top:1px solid #ffffff18;padding:16px 18px 18px;color:#e6e0e7}.inquiry-detail>div{display:grid;gap:4px}.inquiry-label{color:var(--muted);font:700 10px/1.4 Body,sans-serif;letter-spacing:1.5px;text-transform:uppercase}.inquiry-detail a:not(.btn){color:#c6bdff;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}.inquiry-detail p{margin:0;color:#d0cbd3;white-space:pre-wrap}.inquiry-reply{justify-self:start;margin-top:3px;padding:9px 13px}.inquiry-empty{border:1px dashed #ffffff35;border-radius:8px;padding:23px 20px;margin-top:16px;background:#101016}.inquiry-empty strong{font-size:17px}.inquiry-empty p{margin:5px 0 0;color:var(--muted)}
+.valentine-ruby-booth-pixel-scene{background:linear-gradient(90deg,#13081777,transparent 75%),url('/assets/valentine-ruby-booth-pixel.png') center/cover!important;min-height:220px;border-top-color:#ff7896!important}
+.cinco-tile-bar-pixel-scene{background:linear-gradient(90deg,#06202166,transparent 75%),url('/assets/cinco-tile-bar-pixel.png') center/cover!important;min-height:220px;border-top-color:#e8ae46!important}
+.easter-moonlit-garden-pixel-scene{background:linear-gradient(90deg,#080e2966,transparent 75%),url('/assets/easter-moonlit-garden-pixel.png') center/cover!important;min-height:220px;border-top-color:#d6b2fa!important}
+.lunar-dragon-street-pixel-scene{background:linear-gradient(90deg,#080e2966,transparent 75%),url('/assets/lunar-dragon-street-pixel.png') center/cover!important;min-height:220px;border-top-color:#f4ac52!important}
+.thanksgiving-copper-glow-pixel-scene{background:linear-gradient(90deg,#21091a66,transparent 75%),url('/assets/thanksgiving-copper-glow-pixel.png') center/cover!important;min-height:220px;border-top-color:#ecac62!important}
+.st-patricks-emerald-pixel-scene{background:linear-gradient(90deg,#06201666,transparent 75%),url('/assets/st-patricks-emerald-pixel.png') center/cover!important;min-height:220px;border-top-color:#8dde74!important}
+.valentine-heartbeat-pop-scene{background:linear-gradient(90deg,#180c2866,transparent 75%),url('/assets/valentine-heartbeat-pop.png') center/cover!important;min-height:220px;border-top-color:#ff648b!important}
+.cinco-agave-mural-scene{background:linear-gradient(90deg,#10131888,transparent 75%),url('/assets/cinco-agave-mural.png') center/cover!important;min-height:220px;border-top-color:#46cbbd!important}
+.easter-faceted-spring-cubism-scene{background:linear-gradient(90deg,#13152b66,transparent 75%),url('/assets/easter-faceted-spring-cubism.png') center/cover!important;min-height:220px;border-top-color:#ccb6ee!important}
+.thanksgiving-golden-river-painting-scene{background:linear-gradient(90deg,#10142b66,transparent 75%),url('/assets/thanksgiving-golden-river-painting.png') center/cover!important;min-height:220px;border-top-color:#f9ad49!important}
+.lunar-metaphysical-courtyard-scene{background:linear-gradient(90deg,#080e2966,transparent 75%),url('/assets/lunar-metaphysical-courtyard.png') center/cover!important;min-height:220px;border-top-color:#d8a95e!important}
+.pride-neon-crosswalk-mural-scene{background:linear-gradient(90deg,#080810aa 0%,#08081054 42%,transparent 78%),url('/assets/pride-neon-crosswalk-mural.png') center/cover!important;min-height:220px;border-top-color:#ff79c8!important}
+.pride-spectrum-circuit-scene{background:linear-gradient(90deg,#05070daa 0%,#05070d54 42%,transparent 78%),url('/assets/pride-spectrum-circuit.png') center/cover!important;min-height:220px;border-top-color:#c29cff!important}
+.valentine-neon-signal-scene{background:linear-gradient(90deg,#160711aa 0%,#16071154 42%,transparent 78%),url('/assets/valentine-neon-signal.png') center/cover!important;min-height:220px;border-top-color:#ff6f9b!important}
+.valentine-booth-pixel-scene{background:linear-gradient(90deg,#16050baa 0%,#16050b54 42%,transparent 78%),url('/assets/valentine-booth-pixel.png') center/cover!important;min-height:220px;border-top-color:#ff7d85!important}
+.valentine-heart-mural-scene{background:linear-gradient(90deg,#18060aaa 0%,#18060a54 42%,transparent 78%),url('/assets/valentine-heart-mural.png') center/cover!important;min-height:220px;border-top-color:#ff789b!important}
+.pride-community-collage-scene{background:linear-gradient(90deg,#080d23aa 0%,#080d2354 42%,transparent 78%),url('/assets/pride-community-collage.png') center/cover!important;min-height:220px;border-top-color:#ff78c8!important}
+.easter-neon-garden-scene{background:linear-gradient(90deg,#070b22aa 0%,#070b2254 42%,transparent 78%),url('/assets/easter-neon-garden.png') center/cover!important;min-height:220px;border-top-color:#d8b3ff!important}
+.easter-bunny-mural-scene{background:linear-gradient(90deg,#0b1112aa 0%,#0b111254 42%,transparent 78%),url('/assets/easter-bunny-mural.png') center/cover!important;min-height:220px;border-top-color:#f3b4b6!important}
+.thanksgiving-golden-grid-scene{background:linear-gradient(90deg,#080a0daa 0%,#080a0d54 42%,transparent 78%),url('/assets/thanksgiving-golden-grid.png') center/cover!important;min-height:220px;border-top-color:#f0aa54!important}
+.thanksgiving-patchwork-pop-scene{background:linear-gradient(90deg,#0a0b0daa 0%,#0a0b0d54 42%,transparent 78%),url('/assets/thanksgiving-patchwork-pop.png') center/cover!important;min-height:220px;border-top-color:#f09d45!important}
+.st-patricks-lime-mural-scene{background:linear-gradient(90deg,#06100daa 0%,#06100d54 42%,transparent 78%),url('/assets/st-patricks-lime-mural.png') center/cover!important;min-height:220px;border-top-color:#94ef69!important}
+.st-patricks-pop-print-scene{background:linear-gradient(90deg,#06100daa 0%,#06100d54 42%,transparent 78%),url('/assets/st-patricks-pop-print.png') center/cover!important;min-height:220px;border-top-color:#a7eb63!important}
+.st-patricks-neon-grid-scene{background:linear-gradient(90deg,#06100daa 0%,#06100d54 42%,transparent 78%),url('/assets/st-patricks-neon-grid.png') center/cover!important;min-height:220px;border-top-color:#9df06b!important}
+.pride-rainbow-pixel-scene{background:linear-gradient(90deg,#060b21aa 0%,#060b2154 42%,transparent 78%),url('/assets/pride-rainbow-pixel.png') center/cover!important;min-height:220px;border-top-color:#c48cff!important}
+.pride-pool-night-scene{background:linear-gradient(90deg,#070b20bb 0%,#070b2055 42%,transparent 78%),url('/assets/pride-pool-night.png') center/cover!important;min-height:220px;border-top-color:#7be3c2!important}
+.pride-throwback-mixtape-scene{background:linear-gradient(90deg,#080712bb 0%,#08071255 42%,transparent 78%),url('/assets/pride-throwback-mixtape.png') center/cover!important;min-height:220px;border-top-color:#ff76d1!important}
+.pride-margarita-flight-scene{background:linear-gradient(90deg,#10082bbb 0%,#10082b55 42%,transparent 78%),url('/assets/pride-margarita-flight.png') center/cover!important;min-height:220px;border-top-color:#d09aff!important}
+.pride-friendsgiving-scene{background:linear-gradient(90deg,#160a14bb 0%,#160a1455 42%,transparent 78%),url('/assets/pride-friendsgiving.png') center/cover!important;min-height:220px;border-top-color:#ed9c60!important}
+.pride-neon-dancefloor-scene{background:linear-gradient(90deg,#050509bb 0%,#05050955 42%,transparent 78%),url('/assets/pride-neon-dancefloor.png') center/cover!important;min-height:220px;border-top-color:#e496ff!important}
+.pride-street-party-scene{background:linear-gradient(90deg,#080a20bb 0%,#080a2055 42%,transparent 78%),url('/assets/pride-street-party.png') center/cover!important;min-height:220px;border-top-color:#ff79c8!important}
+.pride-red-dress-cocktails-scene{background:linear-gradient(90deg,#1a060bbb 0%,#1a060b55 42%,transparent 78%),url('/assets/pride-red-dress-cocktails.png') center/cover!important;min-height:220px;border-top-color:#ff6f8f!important}
+.pride-latin-night-scene{background:linear-gradient(90deg,#06151abb 0%,#06151a55 42%,transparent 78%),url('/assets/pride-latin-night.png') center/cover!important;min-height:220px;border-top-color:#ffab68!important}
+.pride-tequila-tasting-scene{background:linear-gradient(90deg,#080a1bbb 0%,#080a1b55 42%,transparent 78%),url('/assets/pride-tequila-tasting.png') center/cover!important;min-height:220px;border-top-color:#c09dff!important}
+.pride-drag-show-scene{background:linear-gradient(90deg,#050509bb 0%,#05050955 42%,transparent 78%),url('/assets/pride-drag-show.png') center/cover!important;min-height:220px;border-top-color:#ff78c8!important}
+.pride-sunset-patio-scene{background:linear-gradient(90deg,#160916bb 0%,#16091655 42%,transparent 78%),url('/assets/pride-sunset-patio.png') center/cover!important;min-height:220px;border-top-color:#ff9a6c!important}
+.pride-vinyl-lounge-scene{background:linear-gradient(90deg,#080812bb 0%,#08081255 42%,transparent 78%),url('/assets/pride-vinyl-lounge.png') center/cover!important;min-height:220px;border-top-color:#ff75d6!important}
+.pride-community-quilt-scene{background:linear-gradient(90deg,#12081bbb 0%,#12081b55 42%,transparent 78%),url('/assets/pride-community-quilt.png') center/cover!important;min-height:220px;border-top-color:#ff76c8!important}
+.pride-spectrum-arcade-scene{background:linear-gradient(90deg,#080812bb 0%,#08081255 42%,transparent 78%),url('/assets/pride-spectrum-arcade.png') center/cover!important;min-height:220px;border-top-color:#b78cff!important}
+.music-jukebox-pixel-scene{background:linear-gradient(90deg,#080712aa 0%,#08071254 42%,transparent 78%),url('/assets/music-jukebox-pixel.png') center/cover!important;min-height:220px;border-top-color:#b78cff!important}
+.pool-pixel-lounge-scene{background:linear-gradient(90deg,#070b10aa 0%,#070b1054 42%,transparent 78%),url('/assets/pool-pixel-lounge.png') center/cover!important;min-height:220px;border-top-color:#7ddaa5!important}
+.pool-wall-break-scene{background:linear-gradient(90deg,#070b10aa 0%,#070b1054 42%,transparent 78%),url('/assets/pool-wall-break.png') center/cover!important;min-height:220px;border-top-color:#7ddaa5!important}
+.pool-crowd-pop-scene{background:linear-gradient(90deg,#070b10aa 0%,#070b1054 42%,transparent 78%),url('/assets/pool-crowd-pop.png') center/cover!important;min-height:220px;border-top-color:#ff9e62!important}
+.easter-pastel-screenprint-scene{background:linear-gradient(90deg,#070c1aaa 0%,#070c1a54 42%,transparent 78%),url('/assets/easter-pastel-screenprint.png') center/cover!important;min-height:220px;border-top-color:#e4b6ff!important}
+.cinco-digital-cantina-scene{background:linear-gradient(90deg,#110b32aa 0%,#110b3254 42%,transparent 78%),url('/assets/cinco-digital-cantina.png') center/cover!important;min-height:220px;border-top-color:#55e1c8!important}
+.cinco-pop-print-scene{background:linear-gradient(90deg,#110b32aa 0%,#110b3254 42%,transparent 78%),url('/assets/cinco-pop-print.png') center/cover!important;min-height:220px;border-top-color:#ff9b53!important}
+.cinco-pop-mural-scene{background:linear-gradient(90deg,#110b32aa 0%,#110b3254 42%,transparent 78%),url('/assets/cinco-pop-mural.png') center/cover!important;min-height:220px;border-top-color:#ff9b53!important}
+.thanksgiving-wheatpaste-scene{background:linear-gradient(90deg,#0d0e12aa 0%,#0d0e1254 42%,transparent 78%),url('/assets/thanksgiving-wheatpaste.png') center/cover!important;min-height:220px;border-top-color:#e99d51!important}
+.throwback-mixtape-pop-scene{background:linear-gradient(90deg,#0b0b12aa 0%,#0b0b1254 42%,transparent 78%),url('/assets/throwback-mixtape-pop.png') center/cover!important;min-height:220px;border-top-color:#ff70d2!important}
+.pool-neon-break-scene{background:linear-gradient(90deg,#070d10aa 0%,#070d1054 42%,transparent 78%),url('/assets/pool-neon-break.png') center/cover!important;min-height:220px;border-top-color:#70e3a8!important}
+.st-patricks-emerald-window-scene{background:linear-gradient(90deg,#06110daa 0%,#06110d54 42%,transparent 78%),url('/assets/st-patricks-emerald-window.png') center/cover!important;min-height:220px;border-top-color:#a0ee62!important}
+.music-turntable-street-scene{background:linear-gradient(90deg,#080810aa 0%,#08081054 42%,transparent 78%),url('/assets/music-turntable-street.png') center/cover!important;min-height:220px;border-top-color:#b78cff!important}
+.disco-prism-digital-scene{background:linear-gradient(90deg,#080810aa 0%,#08081054 42%,transparent 78%),url('/assets/disco-prism-digital.png') center/cover!important;min-height:220px;border-top-color:#ff70d2!important}
+.desk .happy-schedule{border:1px solid var(--border);padding:24px;gap:18px}.happy-help{margin:0;color:var(--muted);font-size:14px}.happy-time-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}.happy-time-grid label{font-size:13px;font-weight:700}.happy-time-grid select{min-height:48px;font-size:16px}.happy-schedule-preview{display:grid;gap:6px;padding:18px;border-left:3px solid var(--amber);background:#ffbd580a}.happy-schedule-preview>span{color:var(--muted);font-size:12px}.happy-schedule-preview strong{font-size:20px;line-height:1.4}.happy-schedule-preview small{color:var(--muted)}.happy-override-note{margin:0;padding:14px;background:#b8afff12;border:1px solid #b8afff40;border-radius:6px;font-size:14px}.happy-save-row{display:flex;flex-wrap:wrap;gap:10px}.happy-save-row button{min-height:44px}.happy-save-row button:disabled{opacity:.45;cursor:not-allowed}@media(max-width:480px){.happy-time-grid{grid-template-columns:1fr}.desk .happy-schedule{padding:18px}.happy-save-row{flex-direction:column}}

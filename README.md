@@ -1,3 +1,3 @@
 # TrunksBar
 
-Trunks Bar West Hollywood website and staff desk.
+Trunks Bar West Hollywood website, owner settings, and Team Clock.

@@ -27,7 +27,7 @@ class StaffEditorTest(unittest.TestCase):
         state = tempfile.TemporaryDirectory(prefix='trunks-editor-')
         self.addCleanup(state.cleanup)
         env = patch.dict(os.environ, {
-            'TRUNKS_STATE': state.name, 'TRUNKS_PASSWORD': 'Staff-Editor-Test-Only',
+            'TRUNKS_STATE': state.name, 'TRUNKS_OWNER_PIN': '82351670',
             'TRUNKS_PUBLIC_URL': '', 'TRUNKS_SMTP_HOST': '',
         })
         env.start()
@@ -40,7 +40,7 @@ class StaffEditorTest(unittest.TestCase):
         self.client = self.server.app.test_client()
         sign_in = self.client.get('/staff')
         self.assertEqual(self.client.post('/staff', data={
-            'action': 'login', 'csrf': csrf(sign_in), 'password': 'Staff-Editor-Test-Only',
+            'action': 'login', 'csrf': csrf(sign_in), 'password': '82351670',
         }).status_code, 303)
         self.token = csrf(self.client.get('/staff'))
 
@@ -82,7 +82,7 @@ class StaffEditorTest(unittest.TestCase):
         another_login = self.server.app.test_client()
         sign_in = another_login.get('/staff')
         self.assertEqual(another_login.post('/staff', data={
-            'action': 'login', 'csrf': csrf(sign_in), 'password': 'Staff-Editor-Test-Only',
+            'action': 'login', 'csrf': csrf(sign_in), 'password': '82351670',
         }).status_code, 303)
         self.assertNotIn(b'data-result-param="notice"', another_login.get(notice_url).data)
 
@@ -186,7 +186,7 @@ class StaffEditorTest(unittest.TestCase):
         second = self.server.app.test_client()
         sign_in = second.get('/staff')
         self.assertEqual(second.post('/staff', data={
-            'action': 'login', 'csrf': csrf(sign_in), 'password': 'Staff-Editor-Test-Only',
+            'action': 'login', 'csrf': csrf(sign_in), 'password': '82351670',
         }).status_code, 303)
         page = second.get('/staff')
         version_pattern = rb'name="schedule_version" value="(\d+)"'
@@ -267,8 +267,65 @@ class StaffEditorTest(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.headers['Retry-After'], '2')
         self.assertIn(b'Temporarily unavailable', response.data)
-        self.assertIn(b'Return to staff desk', response.data)
+        self.assertIn(b'Return to website settings', response.data)
         self.assertIn(b'Group inquiries', self.client.get('/staff').data)
+
+    def test_save_and_apply_preserves_override_draft_and_rejects_stale_writes(self):
+        previous = dict(action='happy-save', mode='off', schedule_version='0')
+        busy = self.save_while_database_busy(**previous)
+        self.assertIn(b'Could not turn Happy Hour off.', busy.data)
+        self.assertIn(b'value="off" selected', busy.data)
+        self.assertIn(b'name="schedule_version" value="0"', busy.data)
+
+        self.assertIn(b'Happy hour is on until closing.',
+                      self.save(**dict(previous, mode='on')).data)
+        conflict = self.save(**previous)
+        self.assertEqual(conflict.status_code, 409)
+        self.assertIn(b'On until closing', conflict.data)
+        self.assertIn(b'value="off" selected', conflict.data)
+        self.assertIn(b'name="schedule_version" value="1"', conflict.data)
+
+        schedule = dict(action='happy-save', mode='schedule', schedule_version='1', opens=14, ends=21)
+        self.assertIn(b'Daily hours saved and applied.', self.save(**schedule).data)
+        self.assertIn(b'Daily hours saved and applied.', self.save(**schedule).data)
+        self.assertEqual(tuple(self.rows(
+            'SELECT opens,ends,happy_override,happy_override_until,schedule_version FROM settings'
+        )[0]), (14, 21, None, None, 2))
+
+    def test_simple_event_editor_publishes_and_keeps_existing_scheduling_flags(self):
+        original = dict(action='event', title='Recurring community night', start='2030-07-20T20:00',
+                        end='2030-07-21T01:00', art='amber')
+        self.assertIn(b'Event saved.', self.save(**original, creation_id=token_urlsafe(24),
+                                               annual='on', featured='on').data)
+        event_id = self.rows('SELECT id FROM events WHERE title=?', (original['title'],))[0]['id']
+        revised = dict(original, id=event_id, version=0, event_editor='simple',
+                       art='pride-vinyl-lounge')
+        self.assertIn(b'Event saved.', self.save(**revised).data)
+        self.assertEqual(tuple(self.rows(
+            'SELECT visible,annual,featured,art FROM events WHERE id=?', (event_id,)
+        )[0]), (1, 1, 1, 'pride-vinyl-lounge'))
+        self.assertEqual(self.server.app.test_client().get(f'/events/{event_id}/calendar.ics').status_code, 200)
+
+    def test_event_with_a_time_outside_the_calendar_range_preserves_the_draft(self):
+        response = self.save(action='event', event_editor='simple', title='Invalid date QA',
+                             start='9999-12-31T15:00', end='9999-12-31T20:00',
+                             creation_id=token_urlsafe(24), art='pride-vinyl-lounge')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn(b'Choose valid start and end times in Pacific time.', response.data)
+        self.assertIn(b'value="Invalid date QA"', response.data)
+        self.assertIn(b'name="art" value="pride-vinyl-lounge"', response.data)
+        self.assertFalse(self.rows('SELECT id FROM events WHERE title=?', ('Invalid date QA',)))
+
+    def test_event_editors_share_one_artwork_library_and_keep_individual_selections(self):
+        for index, theme in enumerate(('christmas', 'new-year', 'pride-vinyl-lounge')):
+            saved = self.save(action='event', event_editor='simple', title=f'Artwork check {index}',
+                              start='2030-12-12T15:00', end='2030-12-12T20:00',
+                              creation_id=token_urlsafe(24), art=theme)
+            self.assertIn(b'Event saved.', saved.data)
+        page = self.client.get('/staff').data
+        self.assertEqual(page.count(b'id="staff-artwork-library"'), 1)
+        self.assertEqual(page.count(b'name="art_choice" value="pride-vinyl-lounge"'), 1)
+        self.assertIn(b'name="art" value="pride-vinyl-lounge"', page)
 
     def test_busy_event_editor_keeps_draft_and_prompts_to_reselect_image(self):
         draft = dict(action='event', title='Event waiting to save', start='2030-01-10T20:00',
@@ -345,6 +402,28 @@ class StaffEditorTest(unittest.TestCase):
         self.assertIn(f'UID:event-{event_id}-2031-12-15@trunksbar.local'.encode(), next_year)
         self.assertIn(b'DTSTART:20301217T030000Z', this_year)
         self.assertIn(b'DTSTART:20311217T030000Z', next_year)
+
+    def test_public_poster_uses_phone_orientation_and_drops_embedded_metadata(self):
+        upload = BytesIO()
+        with Image.new('RGB', (1700, 1000), '#ffbd58') as poster:
+            exif = poster.getexif()
+            exif[274] = 6  # Rotate clockwise, as a phone photo can specify.
+            exif[315] = 'Private test metadata'
+            poster.save(upload, 'JPEG', exif=exif)
+        upload.seek(0)
+        result = self.save(action='event', event_editor='simple', creation_id=token_urlsafe(24),
+                           title='Portrait Poster QA', start='2030-05-01T19:00', end='2030-05-02T01:00',
+                           art='amber', poster=(upload, 'phone-photo.jpg'))
+        self.assertIn(b'Event saved.', result.data)
+        event_id = self.rows('SELECT id FROM events WHERE title=?', ('Portrait Poster QA',))[0]['id']
+        guest = self.server.app.test_client()
+        response = guest.get(f'/events/{event_id}/poster.jpg')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers['Cache-Control'], 'no-cache')
+        with Image.open(BytesIO(response.data)) as published:
+            self.assertEqual(published.format, 'JPEG')
+            self.assertEqual(published.size, (847, 1440))
+            self.assertFalse(published.getexif())
 
     def test_oversized_image_and_poster_removal_review_preserve_event(self):
         poster = BytesIO()

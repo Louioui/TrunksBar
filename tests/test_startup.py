@@ -53,6 +53,34 @@ assert b'UID:event-2-2027-12-31@trunksbar.local' in next_event.data
 
 
 class StartupTest(unittest.TestCase):
+    def test_team_clock_trusts_forwarded_https_only_from_loopback_proxy(self):
+        check = """
+from server import app
+
+client = app.test_client()
+origin = 'http://team.example.test'
+headers = {'X-Forwarded-For': '192.0.2.42', 'X-Forwarded-Proto': 'https'}
+proxied = client.get('/team-clock', base_url=origin, headers=headers,
+                     environ_overrides={'REMOTE_ADDR': '127.0.0.1'})
+assert proxied.status_code == 200, proxied.status_code
+cookie = proxied.headers['Set-Cookie']
+assert 'Secure' in cookie and 'HttpOnly' in cookie and 'SameSite=Strict' in cookie, cookie
+direct = client.get('/team-clock', base_url=origin, headers=headers,
+                    environ_overrides={'REMOTE_ADDR': '192.0.2.43'})
+assert direct.status_code == 308 and direct.location == 'https://team.example.test/team-clock'
+direct_post = client.post('/team-clock', base_url=origin, headers=headers,
+                          environ_overrides={'REMOTE_ADDR': '192.0.2.43'}, data={'action': 'login'})
+assert direct_post.status_code == 403
+"""
+        with tempfile.TemporaryDirectory(prefix='trunks-https-proxy-') as state:
+            env = {
+                **os.environ, 'TRUNKS_STATE': state, 'TRUNKS_PUBLIC_URL': 'https://team.example.test',
+                'TRUNKS_PREVIEW_QR_ORIGIN': '', 'TRUNKS_TRUST_LOOPBACK_PROXY': '1', 'TRUNKS_SMTP_HOST': '',
+            }
+            result = subprocess.run([sys.executable, '-c', check], cwd=ROOT, env=env,
+                                    capture_output=True, text=True, timeout=15)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_fresh_new_year_startup_keeps_the_ongoing_overnight_event(self):
         with tempfile.TemporaryDirectory(prefix='trunks-new-year-') as state:
             env = {**os.environ, 'TRUNKS_STATE': state, 'TRUNKS_PUBLIC_URL': '', 'TRUNKS_SMTP_HOST': ''}
@@ -65,7 +93,7 @@ class StartupTest(unittest.TestCase):
             env = {
                 **os.environ,
                 'TRUNKS_STATE': state,
-                'TRUNKS_PASSWORD': '',
+                'TRUNKS_OWNER_PIN': '',
                 'TRUNKS_PUBLIC_URL': '',
                 'TRUNKS_SMTP_HOST': '',
             }

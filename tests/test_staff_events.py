@@ -26,7 +26,7 @@ class StaffAndEventsTest(unittest.TestCase):
         cls.addClassCleanup(state.cleanup)
         env = patch.dict(os.environ, {
             'TRUNKS_STATE': state.name,
-            'TRUNKS_PASSWORD': 'Local-Staff-Events-Test-Only',
+            'TRUNKS_OWNER_PIN': '30718592',
             'TRUNKS_PUBLIC_URL': '',
             'TRUNKS_SMTP_HOST': '',
         })
@@ -39,9 +39,9 @@ class StaffAndEventsTest(unittest.TestCase):
         spec.loader.exec_module(cls.server)
         cls.app = cls.server.app
 
-    def sign_in(self, client, password='Local-Staff-Events-Test-Only'):
+    def sign_in(self, client, pin='30718592'):
         csrf = form_token(client.get('/staff'))
-        response = client.post('/staff', data={'action': 'login', 'password': password, 'csrf': csrf})
+        response = client.post('/staff', data={'action': 'login', 'pin': pin, 'csrf': csrf})
         self.assertEqual(response.status_code, 303)
         desk = client.get('/staff')
         self.assertIn(b'Group inquiries', desk.data)
@@ -56,21 +56,25 @@ class StaffAndEventsTest(unittest.TestCase):
 
         signed_out = first.post('/staff', data={'action': 'logout', 'csrf': first_csrf})
         self.assertEqual(signed_out.status_code, 303)
-        self.assertIn(b'Staff password', first.get('/staff').data)
+        self.assertIn(b'Owner PIN', first.get('/staff').data)
         self.assertIn(b'Group inquiries', second.get('/staff').data)
         with self.app.app_context():
             self.assertEqual(len(self.server.rows('SELECT token_hash FROM staff_sessions')), 1)
             self.server.write('UPDATE staff_sessions SET expires=?', (0,))
 
-        self.assertIn(b'Staff password', second.get('/staff').data)
+        self.assertIn(b'Owner PIN', second.get('/staff').data)
         self.sign_in(second)
         with self.app.app_context():
             self.assertEqual(len(self.server.rows('SELECT token_hash FROM staff_sessions')), 1)
-        new_password = 'New-Local-Password-Test'
-        reset = self.app.test_cli_runner().invoke(args=['reset-password'], input=(new_password + '\n') * 2)
+        new_pin = '04920726'
+        reset = self.app.test_cli_runner().invoke(args=['reset-owner-pin'], input=(new_pin + '\n') * 2)
         self.assertEqual(reset.exit_code, 0, reset.output)
-        self.assertIn(b'Staff password', second.get('/staff').data)
-        self.sign_in(second, password=new_password)
+        self.assertIn(b'Owner PIN', second.get('/staff').data)
+        csrf = form_token(second.get('/staff'))
+        for rejected in ('Not-a-numeric-password', '30718592'):
+            response = second.post('/staff', data={'action': 'login', 'pin': rejected, 'csrf': csrf})
+            self.assertEqual(response.status_code, 403)
+        self.sign_in(second, pin=new_pin)
         backup = self.app.test_cli_runner().invoke(args=['backup'])
         self.assertEqual(backup.exit_code, 0, backup.output)
         with closing(sqlite3.connect(backup.output.strip())) as snapshot:
@@ -136,6 +140,7 @@ class StaffAndEventsTest(unittest.TestCase):
         self.assertIn(b'event-art art-amber new-year-countdown-scene', guest.get(url).data)
         changed = guest.get('/menu-data', query_string={'events_version': version}).json['events']
         self.assertIn('next-event art-amber new-year-countdown-scene', changed['spotlight'])
+        self.assertIn(f'data-event-id="{event["id"]}"', changed['spotlight'])
         form.pop('creation_id')
         form.update(id=event['id'], version=event['version'], art='pride-street')
         self.assertEqual(staff.post('/staff', data=form).status_code, 303)
@@ -144,6 +149,7 @@ class StaffAndEventsTest(unittest.TestCase):
         self.assertNotIn(b'new-year-countdown-scene', detail)
         changed = guest.get('/menu-data', query_string={'events_version': changed['version']}).json['events']
         self.assertIn('next-event art-amber pride-street-scene', changed['spotlight'])
+        self.assertIn(f'data-event-id="{event["id"]}"', changed['spotlight'])
         self.assertEqual(staff.post('/staff', data={'action': 'logout', 'csrf': csrf}).status_code, 303)
 
     def test_happy_hour_override_ends_at_the_current_shift_closing(self):

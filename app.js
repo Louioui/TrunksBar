@@ -85,11 +85,26 @@ const menuUpdateStatus = $('#menu-update-status');
 const nextEvents = $('#next-events');
 const eventLineup = $('#home-lineup');
 const statusClock = window.venueClock || { now: Date.now, sync() {} };
+const menuDateFormat = new Intl.DateTimeFormat('en-US', {dateStyle: 'long', timeZone: 'UTC'});
 
-function focusedEventLink() {
-  const link = document.activeElement?.closest('a');
-  const area = link?.closest('#next-events, #home-lineup');
-  return area ? { link, area } : null;
+const stillArtworkInput = '.artwork-loop-toggle input';
+
+function focusedEventControl() {
+  const control = document.activeElement?.closest('a, ' + stillArtworkInput);
+  const area = control?.closest('#next-events, #home-lineup');
+  return area ? { control, area } : null;
+}
+
+function refreshEventMarkup(events) {
+  const stillEvents = new Set([...nextEvents.querySelectorAll(stillArtworkInput + ':checked')]
+    .map(input => input.closest('[data-event-id]').dataset.eventId));
+  nextEvents.innerHTML = events.spotlight;
+  eventLineup.innerHTML = events.lineup;
+  nextEvents.dataset.version = events.version;
+  window.specialDates = events.starts;
+  for (const input of nextEvents.querySelectorAll(stillArtworkInput)) {
+    input.checked = stillEvents.has(input.closest('[data-event-id]').dataset.eventId);
+  }
 }
 
 function applyMenu(latest) {
@@ -113,7 +128,9 @@ function applyMenu(latest) {
   }
   if (menuChanged || scheduleChanged) renderMenu(true);
   if (menuUpdateStatus) {
-    $('#menu-updated-date').textContent = hours.menu_updated ? 'Last updated ' + hours.menu_updated + ' · ' : '';
+    const updated = Date.parse(hours.menu_updated);
+    $('#menu-updated-date').textContent = Number.isFinite(updated)
+      ? 'Last updated ' + menuDateFormat.format(updated) + ' · ' : '';
     if (menuChanged || scheduleChanged) menuUpdateStatus.textContent = 'Menu updated';
   }
 }
@@ -128,17 +145,12 @@ if (window.barMenu) {
       return;
     }
     const scrollPosition = window.scrollY;
-    const eventFocus = focusedEventLink();
+    const eventFocus = focusedEventControl();
     if (nextVersion !== version) {
       applyMenu(latest);
       version = nextVersion;
     }
-    if (nextEvents && latest.events) {
-      nextEvents.innerHTML = latest.events.spotlight;
-      eventLineup.innerHTML = latest.events.lineup;
-      nextEvents.dataset.version = latest.events.version;
-      window.specialDates = latest.events.starts;
-    }
+    if (nextEvents && latest.events) refreshEventMarkup(latest.events);
     refreshLiveSections(eventFocus, scrollPosition);
   }, () => nextEvents?.dataset.version);
 }
@@ -213,18 +225,27 @@ function renderEvents(now=new Date()){
   }
 }
 let liveTimer;
-function refreshLiveSections(eventFocus = focusedEventLink(), scrollPosition) {
+function refreshLiveSections(eventFocus = focusedEventControl(), scrollPosition) {
   clearTimeout(liveTimer);
   const now = new Date(statusClock.now());
   updateStatus(now);
   renderEvents(now);
   if (scrollPosition !== undefined) window.scrollTo({top: scrollPosition, behavior: 'instant'});
   if (eventFocus) {
-    const { link, area } = eventFocus;
-    if (!link.isConnected || link.closest('[hidden]')) {
-      const replacement = Array.from(area.querySelectorAll('a')).find(candidate =>
-        candidate.href === link.href && candidate.className === link.className && !candidate.closest('[hidden]'));
-      (replacement || $('#events-heading')).focus();
+    const { control, area } = eventFocus;
+    if (!control.isConnected || control.closest('[hidden]')) {
+      let replacement;
+      if (control.matches(stillArtworkInput)) {
+        const eventId = control.closest('[data-event-id]').dataset.eventId;
+        const card = [...area.querySelectorAll('.next-event:not([hidden])')]
+          .find(candidate => candidate.dataset.eventId === eventId);
+        replacement = card?.querySelector(stillArtworkInput) || card?.querySelector('h2 a');
+      } else {
+        replacement = [...area.querySelectorAll('a')].find(candidate =>
+          candidate.href === control.href && candidate.className === control.className && !candidate.closest('[hidden]'));
+      }
+      if (replacement) replacement.focus({preventScroll: true});
+      else $('#events-heading')?.focus();
     }
   }
   liveTimer = setTimeout(refreshLiveSections, 60000 - now.getTime() % 60000);

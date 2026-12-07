@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audit history | Trunks Bar</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/team-clock.css">
+</head>
+<body class="team-page">
+<main class="wrap section">
+<header class="team-heading">
+<h1>Audit history</h1>
+<a href="{{ url_for('team.owner') }}">Back to Owner Console</a>
+{% if employee or policy %} · <a href="{{ url_for('team.audit_history') }}">Show all employees</a>{% endif %}
+{% if not policy %} · <a href="{{ url_for('team.audit_history', scope='settings') }}">Settings activity</a>{% endif %}
+</header>
+{% if policy %}<h2>Settings activity</h2>{% endif %}
+{% for entry in entries %}
+<article class="team-record">
+{% if not policy %}<h2>{{ entry.name }} · TB-{{ '%04d'|format(entry.member) }}</h2>{% endif %}
+<p>{{ timestamp(entry.at) }} · {{ labels.get(entry.action, entry.action) }}</p>
+</article>
+{% else %}
+<p>No activity recorded.</p>
+{% endfor %}
+{% if more %}
+<a class="btn" href="{{ url_for('team.audit_history', before=entries[-1].event_id, employee=employee, scope='settings' if policy else none) }}">Older activity</a>
+{% endif %}
+</main>
+</body>
+</html>

@@ -41,15 +41,31 @@ ARTWORK_LIBRARY = {
     },
     "Holidays": {
         "Cinco de Mayo": (
+            ("cinco-agave-mural", "Agave After Hours · Street Art", "cinco-agave-mural.png"),
+            ("cinco-tile-bar-pixel", "Turquoise Cantina · Pixel Art", "cinco-tile-bar-pixel.png"),
+            ("cinco-digital-cantina", "Lime Signal Cantina · Digital Art", "cinco-digital-cantina.png"),
+            ("cinco-pop-mural", "Citrus Wall · Pop Art", "cinco-pop-mural.png"),
             ("papel-picado-pulse", "Papel Picado Pulse", "papel-picado-pulse.png"),
         ),
         "Valentine's Day": (
+            ("valentine-heartbeat-pop", "Heartbeat Toast · Pop Art", "valentine-heartbeat-pop.png"),
+            ("valentine-ruby-booth-pixel", "Ruby Booth · Pixel Art", "valentine-ruby-booth-pixel.png"),
+            ("valentine-neon-signal", "Neon Signal · Digital Art", "valentine-neon-signal.png"),
+            ("valentine-booth-pixel", "Ruby Booth After Dark · Pixel Art", "valentine-booth-pixel.png"),
+            ("valentine-heart-mural", "Heart Mural · Street Art", "valentine-heart-mural.png"),
             ("valentine-glass-orbit", "Valentine Glass Orbit", "valentine-glass-orbit.png"),
         ),
         "Easter": (
+            ("easter-faceted-spring-cubism", "Faceted Spring · Cubism", "easter-faceted-spring-cubism.png"),
+            ("easter-moonlit-garden-pixel", "Moonlit Easter Garden · Pixel Art", "easter-moonlit-garden-pixel.png"),
+            ("easter-pastel-screenprint", "Pastel Egg Screenprint · Pop Art", "easter-pastel-screenprint.png"),
+            ("easter-neon-garden", "Holographic Spring · Digital Art", "easter-neon-garden.png"),
+            ("easter-bunny-mural", "Bunny Wall · Street Art", "easter-bunny-mural.png"),
             ("easter-glasshouse-bloom", "Glasshouse Easter Bloom", "easter-glasshouse-bloom.png"),
         ),
         "Lunar New Year": (
+            ("lunar-metaphysical-courtyard", "Moon Gate Stillness · Metaphysical Art", "lunar-metaphysical-courtyard.png"),
+            ("lunar-dragon-street-pixel", "Dragon Lantern Street · Pixel Art", "lunar-dragon-street-pixel.png"),
             ("lunar-lantern-theatre", "Lunar Lantern Theatre", "lunar-lantern-theatre.png"),
         ),
         "Christmas": (
@@ -70,12 +86,11 @@ ARTWORK_LIBRARY = {
             ("new-year", "New Year's Eve", "new-year-pixel-scene.png"),
             ("new-year-countdown", "New Year Countdown Bar", "new-year-countdown-bar-pixel-scene.png"),
             ("midnight-confetti", "Midnight Confetti", "midnight-confetti.webp"),
-            ("last-second", "The Last Second", "last-second.webp"),
             ("rooftop-rocket", "Rooftop Rockets", "rooftop-rocket.webp"),
             ("midnight-kiss", "Midnight Kiss", "midnight-kiss.webp"),
             ("champagne-foam", "Champagne Foam", "champagne-foam.webp"),
-            ("silver-streamers", "Silver Streamers", "silver-streamers.webp"),
             ("gold-rain-countdown", "Gold Rain Countdown", "gold-rain-countdown.webp"),
+            ("independence-motion", "Independence Day · Moving Artwork", "independence-motion.png"),
         ),
         "Halloween": (
             ("halloween", "Halloween Night", "halloween-pixel-scene.png"),
@@ -91,19 +106,20 @@ ARTWORK_LIBRARY = {
             ("witchlight-window", "Witchlight Window", "witchlight-window.webp"),
         ),
         "Thanksgiving": (
+            ("thanksgiving-golden-river-painting", "Golden River · Post-impressionism", "thanksgiving-golden-river-painting.png"),
+            ("thanksgiving-copper-glow-pixel", "Copper Harvest Glow · Pixel Art", "thanksgiving-copper-glow-pixel.png"),
+            ("thanksgiving-wheatpaste", "Shared Harvest · Street Art", "thanksgiving-wheatpaste.png"),
+            ("thanksgiving-golden-grid", "Golden Table · Digital Art", "thanksgiving-golden-grid.png"),
+            ("thanksgiving-patchwork-pop", "Harvest Print · Pop Art", "thanksgiving-patchwork-pop.png"),
             ("thanksgiving-motion", "Thanksgiving · Moving Artwork", "thanksgiving-motion.png"),
         ),
         "St. Patrick's Day": (
+            ("st-patricks-emerald-pixel", "Emerald Stained Glass · Pixel Art", "st-patricks-emerald-pixel.png"),
+            ("st-patricks-emerald-window", "Emerald Window · Digital Pixel Art", "st-patricks-emerald-window.png"),
+            ("st-patricks-lime-mural", "Lime Door · Street Art", "st-patricks-lime-mural.png"),
+            ("st-patricks-pop-print", "Shamrock Print · Pop Art", "st-patricks-pop-print.png"),
+            ("st-patricks-neon-grid", "Shamrock Constellation · Digital Art", "st-patricks-neon-grid.png"),
             ("st-patricks-motion", "St. Patrick's Day · Moving Artwork", "st-patricks-motion.png"),
-        ),
-        "Independence Day": (
-            ("independence-motion", "Independence Day · Moving Artwork", "independence-motion.png"),
-        ),
-        "Mother's Day": (
-            ("mothers-day-paper-bloom", "Mother's Day Paper Bloom", "mothers-day-paper-bloom.png"),
-        ),
-        "Father's Day": (
-            ("fathers-day-vinyl-lounge", "Father's Day Vinyl Lounge", "fathers-day-vinyl-lounge.svg"),
         ),
     },
     "Cocktails": {
@@ -123,13 +139,11 @@ ARTWORK_LIBRARY = {
             ("tequila-oak", "Reposado in Oak", "tequila-oak.webp"),
             ("agave-mosaic", "Agave Mosaic", "agave-mosaic.webp"),
             ("tequila-moon", "Tequila Moon", "tequila-moon.webp"),
-            ("blanco-cut-glass", "Blanco Cut Glass", "blanco-cut-glass.webp"),
         ),
     },
     "Pride & Community": {
         "Pride": (
             ("pride", "Pride Night", "pride-pixel-scene.png"),
-            ("pride-prism-dance-floor", "Pride Prism Dance Floor", "pride-prism-dance-floor.png"),
             ("pride-street", "Pride Street Party", "pride-street-pixel-scene.png"),
             ("pride-prism", "Pride Prism", "pride-prism.webp"),
             ("pride-quilt", "Pride Patchwork", "pride-quilt.webp"),
@@ -139,41 +153,56 @@ ARTWORK_LIBRARY = {
             ("pride-stencil", "Pride Stencil", "pride-stencil.webp"),
             ("pride-beaded", "Pride in Beads", "pride-beaded.webp"),
             ("spectrum-tide", "Spectrum Tide", "spectrum-tide.webp"),
+            ("pride-neon-crosswalk-mural", "Crosswalk Mural · Street Art", "pride-neon-crosswalk-mural.png"),
+            ("pride-spectrum-circuit", "Spectrum Circuit · Digital Art", "pride-spectrum-circuit.png"),
+            ("pride-community-collage", "Community Cutouts · Pop Art", "pride-community-collage.png"),
+            ("pride-rainbow-pixel", "Rainbow Block Party · Pixel Art", "pride-rainbow-pixel.png"),
+            ("pride-pool-night", "Pool Night · Digital Art", "pride-pool-night.png"),
+            ("pride-throwback-mixtape", "90s Mixtape · Pop Art", "pride-throwback-mixtape.png"),
+            ("pride-margarita-flight", "Margarita Flight · Street Art", "pride-margarita-flight.png"),
+            ("pride-friendsgiving", "Friendsgiving · Street Art", "pride-friendsgiving.png"),
+            ("pride-neon-dancefloor", "Neon Dance Floor · Digital Art", "pride-neon-dancefloor.png"),
+            ("pride-street-party", "Street Party · Street Art", "pride-street-party.png"),
+            ("pride-red-dress-cocktails", "Red Dress Cocktails · Pop Art", "pride-red-dress-cocktails.png"),
+            ("pride-latin-night", "Latin Night · Linocut Art", "pride-latin-night.png"),
+            ("pride-tequila-tasting", "Tequila Tasting · Digital Art", "pride-tequila-tasting.png"),
+            ("pride-drag-show", "Drag Show · Pop Art", "pride-drag-show.png"),
+            ("pride-sunset-patio", "Sunset Patio · Digital Art", "pride-sunset-patio.png"),
+            ("pride-vinyl-lounge", "Vinyl Lounge · Pop Art", "pride-vinyl-lounge.png"),
+            ("pride-community-quilt", "Community Quilt · Street Art", "pride-community-quilt.png"),
+            ("pride-spectrum-arcade", "Spectrum Arcade · Pixel Art", "pride-spectrum-arcade.png"),
         ),
         "Red Dress Party": (
             ("satin-breeze-local", "Satin Breeze · Moving Artwork", "red-dress-satin.webp"),
             ("red-dress", "Red Dress Party", "red-dress-pixel-scene.png"),
-            ("red-dress-satin", "Red Dress in Satin", "red-dress-satin.webp"),
             ("ruby-feathers", "Ruby Feathers", "ruby-feathers.webp"),
             ("red-dress-sketch", "Red Dress Atelier", "red-dress-sketch.webp"),
-            ("red-shoes", "Red Shoes at Midnight", "red-shoes.webp"),
-            ("rouge-sequins", "Rouge Sequins", "rouge-sequins.webp"),
         ),
     },
-    "Music & Shows": {
+    "Music": {
         "DJ & Disco": (
             ("dj-strobe-motion", "DJ Strobe · Moving Artwork", "dj-strobe-motion.png"),
             ("dj", "DJ Night", "dj-night-pixel-scene.png"),
             ("disco", "Disco Dance Night", "disco-dance-pixel-scene.png"),
             ("disco-starlight", "Disco Starlight", "disco-starlight.webp"),
-            ("dj-strobe-contact", "DJ Contact Sheet", "dj-strobe-contact.webp"),
             ("disco-silk", "Disco in Silk", "disco-silk.webp"),
-            ("bass-oscilloscope", "Bass Oscilloscope", "bass-oscilloscope.webp"),
             ("headphones-wire", "Headphones & Wire", "headphones-wire.webp"),
             ("laser-cathedral", "Laser Cathedral", "laser-cathedral.webp"),
+            ("music-turntable-street", "Turntable Wall · Street Art", "music-turntable-street.png"),
+            ("disco-prism-digital", "Prism Floor · Digital Art", "disco-prism-digital.png"),
+            ("music-jukebox-pixel", "Jukebox Glow · Pixel Art", "music-jukebox-pixel.png"),
         ),
         "Drag": (
             ("drag-spotlight-motion", "Drag Spotlight · Moving Artwork", "drag-spotlight-motion.png"),
             ("drag", "Drag Show", "drag-show-pixel-scene.png"),
             ("drag-dressing-room", "Drag Dressing Room", "drag-dressing-room.webp"),
-            ("drag-spotlight", "Drag in the Spotlight", "drag-spotlight.webp"),
             ("drag-paper-crown", "Drag Paper Crown", "drag-paper-crown.webp"),
         ),
         "Throwbacks": (
             ("throwback", "90s Throwback", "90s-throwback-pixel-scene.png"),
-            ("vhs-night", "VHS Night", "vhs-night.webp"),
             ("mixtape-magnet", "Mixtape Magnet", "mixtape-magnet.webp"),
             ("boombox-block", "Boombox Block Party", "boombox-block.webp"),
+            ("throwback-mixtape-pop", "Mixtape Floor · Pop Art", "throwback-mixtape-pop.png"),
         ),
         "Latin Night": (
             ("latin-rhythm-local", "Latin Rhythm · Moving Artwork", "latin-pressed-vinyl.webp"),
@@ -189,9 +218,12 @@ ARTWORK_LIBRARY = {
         "Pool": (
             ("pool-eight-ball-motion", "Pool Eight Ball · Moving Artwork", "pool-eight-ball-motion.png"),
             ("pool", "Pool Tournament", "pool-tournament-pixel-scene.png"),
-            ("pool-eight-ball", "Pool After Dark", "pool-eight-ball.webp"),
             ("break-shot", "The Break Shot", "break-shot.webp"),
             ("bank-shot", "Bank Shot Blueprint", "bank-shot.webp"),
+            ("pool-neon-break", "Neon Break · Digital Art", "pool-neon-break.png"),
+            ("pool-pixel-lounge", "Pixel Lounge Break · Pixel Art", "pool-pixel-lounge.png"),
+            ("pool-wall-break", "Wall Break · Street Art", "pool-wall-break.png"),
+            ("pool-crowd-pop", "Table Talk · Pop Art", "pool-crowd-pop.png"),
         ),
     },
 }
@@ -203,8 +235,6 @@ GIF_ARTWORK = {
     "dj-strobe-motion",
     "drag-spotlight-motion",
     "pool-eight-ball-motion",
-    "mothers-day-paper-bloom",
-    "pride-prism-dance-floor",
     "papel-picado-pulse",
     "valentine-glass-orbit",
     "easter-glasshouse-bloom",
@@ -224,7 +254,6 @@ GIF_ARTWORK = {
     "winter-window",
     "lime-dive",
     "pride-chrome",
-    "rouge-sequins",
 }
 MOTION_ARTWORK = GIF_ARTWORK | {
     "winter-window",
@@ -233,10 +262,6 @@ MOTION_ARTWORK = GIF_ARTWORK | {
     "phantom-coupe",
     "lime-dive",
     "pride-chrome",
-    "rouge-sequins",
-    "bass-oscilloscope",
-    "drag-spotlight",
-    "vhs-night",
 }
 POSTER_THEMES = {
     key: (name, image)
@@ -283,29 +308,39 @@ VENUE_ADDRESS = {
 }
 STATE = Path(os.environ.get('TRUNKS_STATE', Path.home() / '.local/share/trunks-preview'))
 STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
-def secret(name):
+def secret(name, generate=lambda: secrets.token_urlsafe(24)):
     path = STATE / name
     with open(path, 'a+', opener=lambda p, flags: os.open(p, flags, 0o600)) as file:
         fcntl.flock(file, fcntl.LOCK_EX)
         file.seek(0)
         value = file.read().strip()
         if not value:
-            value = secrets.token_urlsafe(24)
+            value = generate()
             file.write(value)
             file.flush()
         return value
 
 app = Flask(__name__, static_folder=None)
 app.secret_key = secret('session-key')
-PASSWORD = os.environ.get('TRUNKS_PASSWORD') or secret('staff-password')
+OWNER_PIN_PATTERN = re.compile(r'[0-9]{8,12}')
+configured_owner_pin = os.environ.get('TRUNKS_OWNER_PIN')
+if configured_owner_pin and not OWNER_PIN_PATTERN.fullmatch(configured_owner_pin):
+    raise ValueError('TRUNKS_OWNER_PIN must be 8–12 digits.')
+legacy_pin = os.environ.get('TRUNKS_PASSWORD', '')
+OWNER_PIN = configured_owner_pin or (legacy_pin if OWNER_PIN_PATTERN.fullmatch(legacy_pin) else
+                                    secret('owner-pin', lambda: f'{secrets.randbelow(10**10):010d}'))
+OWNER_PIN_HASH_FILE = STATE/'owner-pin-hash'
+OWNER_PIN_INITIAL_VERSION = -1
 MAX_POSTER_BYTES = 4 * 1024 * 1024
 GROUP_SUBMISSION_ID = re.compile(r'[A-Za-z0-9_-]{32}')
+# Keep the URL-encoded browser form within the request limit, including Unicode text.
+GROUP_FIELD_LIMITS = {'name': 120, 'email': 254, 'note': 1200}
 app.config.update(MAX_CONTENT_LENGTH=16384, SESSION_COOKIE_SAMESITE='Strict')
 app.config.update(SESSION_COOKIE_SECURE=PUBLIC_URL.startswith('https://'),
                   PERMANENT_SESSION_LIFETIME=timedelta(hours=8), TEMPLATES_AUTO_RELOAD=True)
 if os.environ.get('TRUNKS_TRUST_LOOPBACK_PROXY') == '1':
     direct_app = app.wsgi_app
-    proxied_app = ProxyFix(direct_app, x_for=1, x_proto=0)
+    proxied_app = ProxyFix(direct_app, x_for=1, x_proto=1)
 
     def behind_loopback_proxy(environ, start_response):
         handler = proxied_app if environ.get('REMOTE_ADDR') in ('127.0.0.1', '::1') else direct_app
@@ -412,11 +447,11 @@ def script_nonce():
         g.script_nonce = secrets.token_urlsafe(24)
     return g.script_nonce
 
-def staff_password_version():
+def staff_pin_version():
     try:
-        return (STATE/'staff-password-hash').stat().st_mtime_ns
+        return OWNER_PIN_HASH_FILE.stat().st_mtime_ns
     except FileNotFoundError:
-        return 0
+        return OWNER_PIN_INITIAL_VERSION
 
 def staff_token_hash():
     token = session.get('staff_token')
@@ -427,7 +462,7 @@ def require_current_staff_session():
         return
     active = rows(
         'SELECT 1 FROM staff_sessions WHERE token_hash=? AND expires>? AND password_version=?',
-        (staff_token_hash(), datetime.now(timezone.utc).timestamp(), staff_password_version()),
+        (staff_token_hash(), datetime.now(timezone.utc).timestamp(), staff_pin_version()),
     )
     if not active:
         session.pop('staff', None)
@@ -453,21 +488,23 @@ def staff_notice_redirect(section, message, error=False):
     notice = signer.dumps({'section': section, 'message': message, 'error': error})
     return redirect(url_for('staff', notice=notice, _anchor=section), 303)
 
-@app.cli.command('reset-password')
-def reset_password():
-    password = click.prompt('New staff password', hide_input=True, confirmation_prompt=True)
-    if len(password) < 12:
-        raise click.ClickException('Use at least 12 characters.')
-    hashed = generate_password_hash(password)
+@app.cli.command('reset-owner-pin')
+def reset_owner_pin():
+    pin = click.prompt('New owner PIN', hide_input=True, confirmation_prompt=True)
+    if not OWNER_PIN_PATTERN.fullmatch(pin):
+        raise click.ClickException('Use 8–12 digits.')
+    hashed = generate_password_hash(pin)
     fd, temp_path = tempfile.mkstemp(dir=STATE)
     pending = Path(temp_path)
     try:
         with os.fdopen(fd, 'w') as target:
             target.write(hashed)
-        pending.replace(STATE/'staff-password-hash')
+        pending.replace(OWNER_PIN_HASH_FILE)
     finally:
         pending.unlink(missing_ok=True)
-    click.echo('Staff password updated. Existing staff sessions will ask for the new password.')
+    click.echo('Owner PIN updated. Existing owner sessions will ask for the new PIN.')
+
+app.cli.add_command(reset_owner_pin, 'reset-password')
 
 @app.cli.command('backup')
 def backup():
@@ -483,6 +520,9 @@ def backup():
             with destination:
                 destination.execute('DELETE FROM staff_sessions')
                 destination.execute('DELETE FROM login_attempts')
+                destination.execute('DELETE FROM team_sessions')
+                destination.execute('DELETE FROM team_invitations')
+                destination.execute('DELETE FROM team_attempts')
                 destination.execute('UPDATE settings SET happy_override=NULL,happy_override_until=NULL')
                 destination.execute('UPDATE inquiries SET notification_due=NULL WHERE notification_due IS NOT NULL')
             if destination.execute('PRAGMA integrity_check(1)').fetchone() != ('ok',):
@@ -495,6 +535,9 @@ def backup():
     click.echo(target)
 
 def inquiry_mail_config():
+    # The state marker also protects demo data when a scheduler uses server:app.
+    if (STATE / '.owner-demo').is_file():
+        return None
     config = tuple(os.environ.get(key) for key in ('TRUNKS_SMTP_HOST', 'TRUNKS_MAIL_FROM', 'TRUNKS_MAIL_TO'))
     return config if all(config) else None
 
@@ -524,7 +567,7 @@ def deliver_inquiry_notification(inquiry_id):
         message['From'], message['To'] = sender, recipient
         message['Message-ID'] = f'<inquiry-{submission_id}@trunksbar.local>'
         staff_url = (PUBLIC_URL or 'http://127.0.0.1:4180') + '/staff'
-        message.set_content(f'{name}\n{email}\nPreferred date: {day}\nGuests: {guests}\n\n{note}\n\nStaff desk: {staff_url}')
+        message.set_content(f'{name}\n{email}\nPreferred date: {day}\nGuests: {guests}\n\n{note}\n\nWebsite settings: {staff_url}')
         with smtplib.SMTP(host, int(os.environ.get('TRUNKS_SMTP_PORT', '587')), timeout=5) as smtp:
             smtp.starttls(context=ssl.create_default_context())
             if os.environ.get('TRUNKS_SMTP_USER'):
@@ -569,15 +612,25 @@ def retry_inquiry_mail(limit):
 
 @app.before_request
 def protect():
-    if PREVIEW_QR_ORIGIN and request.remote_addr not in ('127.0.0.1', '::1'):
+    if request.blueprint == 'team' and app.config['SESSION_COOKIE_SECURE'] and not request.is_secure:
+        if request.method in ('GET', 'HEAD'):
+            return redirect(public_link(request.full_path.rstrip('?')), 308)
+        abort(403)
+    if PREVIEW_QR_ORIGIN and not app.config.get('OWNER_DEMO') and request.remote_addr not in ('127.0.0.1', '::1'):
         public_routes = {
             'home', 'asset', 'static_file', 'menu_data', 'venue_time', 'qr',
             'event', 'event_index', 'event_poster', 'happy_hour',
         }
         if request.method not in ('GET', 'HEAD') or request.endpoint not in public_routes:
             abort(404)
+    if request.blueprint == 'team' and not app.config['SESSION_COOKIE_SECURE']:
+        if (request.remote_addr not in ('127.0.0.1', '::1')
+                or urlsplit(request.host_url).hostname not in ('localhost', '127.0.0.1', '::1')):
+            abort(403)
     if request.path == '/staff' and request.method == 'POST':
         request.max_content_length = MAX_POSTER_BYTES + 64 * 1024
+    if request.endpoint in ('team.employee_photo', 'team.owner') and request.method == 'POST' and session.get('staff'):
+        request.max_content_length = 2 * 1024 * 1024 + 64 * 1024
     session.setdefault('csrf',secrets.token_urlsafe(24))
     if request.endpoint == 'staff':
         require_current_staff_session()
@@ -644,14 +697,12 @@ def database_error(error):
 
 @app.get('/assets/<path:name>')
 def asset(name): return send_from_directory(ROOT/'assets',name)
-@app.get('/downloads/trunks-canva-artwork-library.zip')
-def canva_artwork_download():
-    return send_from_directory(ROOT, 'trunks-canva-artwork-library.zip', as_attachment=True,
-                               download_name='trunks-canva-artwork-library.zip')
-@app.get('/<any(app.js,neon.js,site.js,style.css,"venue-clock.js","menu-refresh.js"):name>')
+@app.get('/<any(app.js,neon.js,site.js,style.css,"venue-clock.js","menu-refresh.js","team-clock.css","team-clock.js"):name>')
 def static_file(name): return send_from_directory(ROOT,name)
 @app.template_filter('when')
 def when(s): return datetime.fromisoformat(s).strftime('%b %-d, %Y · %-I:%M %p')
+@app.template_filter('date')
+def date_label(s): return datetime.fromisoformat(str(s)).strftime('%B %-d, %Y')
 @app.template_filter('clock')
 def clock(hour, show_minutes=True):
     hour = int(hour) % 24
@@ -661,7 +712,11 @@ def clock(hour, show_minutes=True):
 def event_form_time(value):
     local = datetime.strptime(value, '%Y-%m-%dT%H:%M')
     aware = local.replace(tzinfo=LA)
-    if aware.astimezone(timezone.utc).astimezone(LA).replace(tzinfo=None) != local:
+    try:
+        round_trip = aware.astimezone(timezone.utc).astimezone(LA).replace(tzinfo=None)
+    except OverflowError as error:
+        raise ValueError('This local time is outside the supported calendar range.') from error
+    if round_trip != local:
         raise ValueError('This local time does not exist.')
     return local
 
@@ -692,7 +747,10 @@ def public_events(now=None):
                     candidate = start.replace(year=year)
                 except ValueError:
                     continue
-                candidate_first, candidate_last = event_instants(candidate, candidate + duration)
+                try:
+                    candidate_first, candidate_last = event_instants(candidate, candidate + duration)
+                except OverflowError:
+                    break
                 if candidate_last > now:
                     first, last = candidate_first, candidate_last
                     break
@@ -817,7 +875,8 @@ def qr():
     out = io.BytesIO()
     is_homepage = request.path == '/qr.png'
     path = '/' if is_homepage else '/menu'
-    target = PREVIEW_QR_ORIGIN + path if PREVIEW_QR_ORIGIN else public_link(path)
+    preview_origin = PREVIEW_QR_ORIGIN if not app.config.get('OWNER_DEMO') else ''
+    target = preview_origin + path if preview_origin else public_link(path)
     filename = 'trunks-homepage.png' if is_homepage else 'trunks-drink-menu.png'
     qrcode.make(target).save(out, format='PNG')
     out.seek(0)
@@ -913,7 +972,7 @@ def render_group_form(*, fields=None, submission_id=None, error=None, received=F
     return render_template(
         'page.html', page='groups', title='Group visits', canonical=public_link('/groups'),
         today=datetime.now(LA).date(), fields=fields or {}, submission_id=submission_id or secrets.token_urlsafe(24),
-        error=error, received=received,
+        error=error, received=received, limits=GROUP_FIELD_LIMITS,
     )
 
 @app.route('/groups',methods=['GET','POST'])
@@ -924,6 +983,14 @@ def groups():
         submission_id = f.get('submission_id') or secrets.token_urlsafe(24)
         if not GROUP_SUBMISSION_ID.fullmatch(submission_id):
             abort(400)
+        for key, label in (('name', 'your name'), ('email', 'your email address'), ('note', 'the note')):
+            limit = GROUP_FIELD_LIMITS[key]
+            # Browser maxlength counts UTF-16 units.
+            if len(fields[key].encode('utf-16-le')) // 2 > limit:
+                return render_group_form(
+                    fields=fields, submission_id=submission_id,
+                    error=f'Keep {label} to {limit:,} characters or fewer, then try again.',
+                ), 400
         try:
             guests = int(fields['guests'])
             visit_day = datetime.strptime(fields['day'], '%Y-%m-%d').date()
@@ -979,27 +1046,27 @@ def staff():
             with db() as conn:
                 conn.execute('delete from login_attempts where at<?',(now-900,))
                 if conn.execute('select count(*) from login_attempts where ip=?',(ip,)).fetchone()[0] >= 8:
-                    return render_template('page.html',page='staff',title='Staff desk',error='Too many attempts. Try again in 15 minutes.'),429
+                    return render_template('page.html',page='staff',title='Owner sign-in',error='Too many attempts. Try again in 15 minutes.'),429
                 conn.execute('insert into login_attempts values(?,?)',(ip,now))
-            password = f.get('password','')
-            try:
-                with (STATE/'staff-password-hash').open() as stored:
-                    version = os.fstat(stored.fileno()).st_mtime_ns
-                    hashed = stored.read()
-            except FileNotFoundError:
-                version = 0
-                valid = secrets.compare_digest(password.encode(), PASSWORD.encode())
-            else:
-                valid = check_password_hash(hashed, password)
+            pin = f.get('pin', f.get('password', ''))
+            valid = False
+            if OWNER_PIN_PATTERN.fullmatch(pin):
+                try:
+                    with OWNER_PIN_HASH_FILE.open() as stored:
+                        version = os.fstat(stored.fileno()).st_mtime_ns
+                        valid = check_password_hash(stored.read(), pin)
+                except FileNotFoundError:
+                    version = OWNER_PIN_INITIAL_VERSION
+                    valid = secrets.compare_digest(pin, OWNER_PIN)
             if not valid:
-                return render_template('page.html',page='staff',title='Staff desk',error='That password didn’t match. Try again.'),403
+                return render_template('page.html',page='staff',title='Owner sign-in',error='That PIN didn’t match. Try again.'),403
             token = secrets.token_urlsafe(32)
             new_hash = hashlib.sha256(token.encode()).hexdigest()
             expires = now + app.permanent_session_lifetime.total_seconds()
             with db() as conn:
                 conn.execute('DELETE FROM login_attempts WHERE ip=?', (ip,))
                 conn.execute(
-                    'DELETE FROM staff_sessions WHERE expires<=? OR password_version<? OR token_hash=?',
+                    'DELETE FROM staff_sessions WHERE expires<=? OR password_version!=? OR token_hash=?',
                     (now, version, staff_token_hash()),
                 )
                 conn.execute('INSERT INTO staff_sessions VALUES (?,?,?)', (new_hash, expires, version))
@@ -1012,25 +1079,20 @@ def staff():
         elif f['action']=='logout':
             write('DELETE FROM staff_sessions WHERE token_hash=?', (staff_token_hash(),))
             session.clear()
+        elif f['action']=='happy-save':
+            mode = f.get('mode')
+            if mode == 'schedule':
+                return save_happy_hours(f)
+            if mode not in ('on', 'off'):
+                abort(400)
+            return save_happy_override(mode, f.get('schedule_version', ''))
         elif f['action']=='hours':
             return save_happy_hours(f)
         elif f['action']=='happy-mode':
             mode = f.get('mode')
             if mode not in ('on', 'off', 'schedule'):
                 abort(400)
-            override = None if mode == 'schedule' else mode
-            expiry = next_closing_timestamp() if override else None
-            try:
-                write('UPDATE settings SET happy_override=?,happy_override_until=?', (override, expiry))
-            except sqlite3.OperationalError as error:
-                if not database_is_busy(error):
-                    raise
-                change = {'on': 'turn Happy Hour on', 'off': 'turn Happy Hour off',
-                          'schedule': 'switch to the daily schedule'}[mode]
-                return render_staff(happy_mode_error=f'Could not {change}. Wait a moment, then try again.'), 503, {'Retry-After': '2'}
-            messages = {'on': 'Happy hour is on until closing.', 'off': 'Happy hour is off until closing.',
-                        'schedule': 'Happy hour is back on the daily schedule.'}
-            return staff_notice_redirect('happy-hours', messages[mode])
+            return save_happy_override(mode)
         elif f['action'] in ('drink','event'):
             return save_staff_item(f['action'])
         return redirect('/staff',303)
@@ -1048,40 +1110,78 @@ def render_staff(**context):
         if (hours['happy_override_until'] or 0) > datetime.now(timezone.utc).timestamp():
             data['happy_override'] = hours['happy_override']
             data['happy_override_close'] = datetime.fromtimestamp(hours['happy_override_until'], LA)
-    return render_template('page.html',page='staff',title='Staff desk',cats=seed,
+    return render_template('page.html',page='staff',title='Website settings' if session.get('staff') else 'Owner sign-in',cats=seed,
                            drink_key=secrets.token_urlsafe(24), event_key=secrets.token_urlsafe(24),
                            max_poster_bytes=MAX_POSTER_BYTES, artwork_library=ARTWORK_LIBRARY,
                            motion_artwork=MOTION_ARTWORK, gif_artwork=GIF_ARTWORK,
                            poster_themes=POSTER_THEMES, **data, **context)
+
+def save_happy_override(mode, version=None):
+    override = None if mode == 'schedule' else mode
+    expiry = next_closing_timestamp() if override else None
+    draft = {'mode': mode}
+    try:
+        with db() as conn:
+            saved = conn.execute('''UPDATE settings SET happy_override=?,happy_override_until=?,
+                                    schedule_version=schedule_version+1
+                                    WHERE id=1 AND (? IS NULL OR schedule_version=?)''',
+                                 (override, expiry, version, version))
+            current = conn.execute('SELECT happy_override,happy_override_until FROM settings WHERE id=1').fetchone()
+    except sqlite3.OperationalError as error:
+        if not database_is_busy(error):
+            raise
+        if version is not None:
+            draft['schedule_version'] = version
+        change = {'on': 'turn Happy Hour on', 'off': 'turn Happy Hour off',
+                  'schedule': 'switch to the daily schedule'}[mode]
+        return render_staff(hours_draft=draft,
+                            hours_error=f'Could not {change}. Wait a moment, then try again.'), 503, {'Retry-After': '2'}
+    if not saved.rowcount and tuple(current) != (override, expiry):
+        return render_staff(hours_draft=draft,
+                            hours_error='Settings changed in another tab. Review the saved setting before applying your choice.'), 409
+    messages = {'on': 'Happy hour is on until closing.', 'off': 'Happy hour is off until closing.',
+                'schedule': 'Happy hour is back on the daily schedule.'}
+    return staff_notice_redirect('happy-hours', messages[mode])
 
 def save_happy_hours(form):
     opens = form.get('opens', type=int)
     ends = form.get('ends', type=int)
     if opens not in range(24) or ends not in range(1, 25):
         abort(400)
-    draft = {'opens': opens, 'ends': ends}
+    version = form.get('schedule_version', '')
+    draft = {'mode': 'schedule', 'opens': opens, 'ends': ends}
     if opens >= ends:
+        draft['schedule_version'] = version
         return render_staff(hours_draft=draft, hours_error='Choose an end time after the start time.'), 400
 
-    # Compare and update under the same write transaction so two tabs cannot silently overwrite each other.
-    version = form.get('schedule_version', '')
+    apply_schedule = form.get('action') == 'happy-save'
     try:
         with db() as conn:
-            saved = conn.execute('''UPDATE settings SET opens=?,ends=?,schedule_version=schedule_version+1
-                                    WHERE id=1 AND schedule_version=? AND (opens!=? OR ends!=?)''',
-                                 (opens, ends, version, opens, ends))
-            current = conn.execute('SELECT opens,ends FROM settings WHERE id=1').fetchone()
+            if apply_schedule:
+                saved = conn.execute('''UPDATE settings SET opens=?,ends=?,happy_override=NULL,
+                                        happy_override_until=NULL,schedule_version=schedule_version+1
+                                        WHERE id=1 AND schedule_version=?
+                                        AND (opens!=? OR ends!=? OR happy_override IS NOT NULL)''',
+                                     (opens, ends, version, opens, ends))
+            else:
+                saved = conn.execute('''UPDATE settings SET opens=?,ends=?,schedule_version=schedule_version+1
+                                        WHERE id=1 AND schedule_version=? AND (opens!=? OR ends!=?)''',
+                                     (opens, ends, version, opens, ends))
+            current = conn.execute('SELECT opens,ends,happy_override FROM settings WHERE id=1').fetchone()
     except sqlite3.OperationalError as error:
         if not database_is_busy(error):
             raise
         draft['schedule_version'] = version
         return render_staff(hours_draft=draft,
                             hours_error='The times could not be saved just now. Your choices are still here. Wait a moment, then save again.'), 503, {'Retry-After': '2'}
-    if not saved.rowcount and tuple(current) != (opens, ends):
-        return render_staff(hours_draft=draft, hours_conflict=True,
+    already_applied = (current['opens'], current['ends']) == (opens, ends) and (
+        not apply_schedule or current['happy_override'] is None
+    )
+    if not saved.rowcount and not already_applied:
+        return render_staff(hours_draft=draft,
                             hours_error='This form is out of date. Review the saved times and your choices before saving again.'), 409
 
-    return staff_notice_redirect('happy-hours', 'Happy-hour times saved.')
+    return staff_notice_redirect('happy-hours', 'Daily hours saved and applied.' if apply_schedule else 'Happy-hour times saved.')
 
 def save_staff_item(kind):
     form = request.form
@@ -1089,7 +1189,9 @@ def save_staff_item(kind):
     item_id = form.get('id', type=int)
     version = form.get('version', type=int)
     creation_id = form.get('creation_id', '')
-    visible = int('visible' in form)
+    # The simplified editor publishes on save and leaves existing scheduling flags intact.
+    simple_event = kind == 'event' and form.get('event_editor') == 'simple'
+    visible = int(simple_event or 'visible' in form)
     max_row_id = (1 << 63) - 1
     if kind == 'drink':
         table = 'drinks'
@@ -1097,7 +1199,9 @@ def save_staff_item(kind):
     else:
         table = 'events'
         fields = {key: form.get(key, '').strip() for key in ('title', 'start', 'end', 'description')}
-        fields.update(annual=int('annual' in form), featured=int('featured' in form), art=form.get('art', 'amber'))
+        fields['art'] = form.get('art', 'amber')
+        if not simple_event:
+            fields.update(annual=int('annual' in form), featured=int('featured' in form))
     fields['visible'] = visible
     poster = request.files.get('poster') if kind == 'event' else None
     selecting_poster = bool(poster and poster.filename)
@@ -1224,6 +1328,10 @@ def save_staff_item(kind):
         return finish_save(f'This {kind} was already saved.')
     creation_id = ''
     return invalid(f'This form already added a {kind}. Review the draft and save it again to add a new one.', 409)
+
+from team_clock import install as install_team_clock
+
+install_team_clock(app, db, require_current_staff_session, public_link)
 
 if __name__ == '__main__':
     app.run(port=int(os.environ.get('PORT', '4180')),

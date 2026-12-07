@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Employee badge | Trunks Bar</title>
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/team-clock.css">
+<script defer src="/team-clock.js"></script>
+</head>
+<body class="team-page team-badge-page">
+<main class="wrap section">
+<div class="team-controls">
+<h1>Print employee badge</h1>
+<p>Print at actual size. Keep the QR code and its white border intact.</p>
+<p>Badge destination: {{ clock_address }}</p>
+<button class="btn primary" type="button" data-team-print>Print badge or save PDF</button>
+<a class="btn" href="{{ url_for('team.card_image', member_id=badge.member) }}" download="Trunks-TB-{{ '%04d'|format(badge.member) }}-QR.png">Download QR image</a>
+<a class="btn" href="{{ url_for('team.owner') }}">Back to Owner Console</a>
+</div>
+<article class="team-badge" aria-label="Employee badge">
+<div>
+<p class="team-badge-brand">Trunks Bar</p>
+<h2>{{ badge.name }}</h2>
+<p>{{ badge.role }}</p>
+<p class="team-badge-id">TB-{{ '%04d'|format(badge.member) }}</p>
+</div>
+<img width="140" height="140" alt="Team Clock sign-in QR code" src="{{ url_for('team.card_image', member_id=badge.member) }}">
+</article>
+</main>
+</body>
+</html>

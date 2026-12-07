@@ -26,8 +26,31 @@
 <details><summary>Is there food?</summary><p>There’s no kitchen, but guests are welcome to bring their own food.</p></details>
 
 {% elif page=='event' %}<p class="event-date">{{e.start|when}} {{start_zone}} – {{e.end|when}} {{end_zone}}</p>{% if e.has_image %}<img class="event-poster" src="/events/{{e.id}}/poster.jpg" alt="{{e.title}} event artwork">{% endif %}<p class="countdown" data-start="{{start_iso}}" data-end="{{schema.endDate}}"></p><p>{{e.description}}</p><address>8809 Santa Monica Blvd, West Hollywood, CA 90069</address><div class="actions"><a class="btn primary" href="/events/{{e.id}}/calendar.ics">Apple / Outlook ↓</a><a class="btn" href="{{google}}">Google Calendar</a><a class="btn" href="/groups">Group inquiries</a><button type="button" class="btn" data-share="{{canonical}}" hidden>Copy event link</button></div><p id="share-status" role="status"></p>
-{% elif page=='groups' %}{% if received %}<p data-result-param="receipt" role="status">Your inquiry reached the Trunks staff desk. Your visit is subject to staff confirmation.</p><a class="btn" href="/groups">Send another inquiry</a>{% else %}<p>Bring your friends to Trunks for a birthday, Pride get-together, or a night out with your team. Share your plans and staff can follow up about timing and availability.</p><div class="group-image" aria-hidden="true"></div><h2>Plan a group visit</h2>{% if error %}<p id="group-inquiry-error" role="alert" tabindex="-1" autofocus>{{error}}</p>{% endif %}<form method="post" action="/groups" data-group-form>{{token()}}<input type="hidden" name="submission_id" value="{{submission_id}}"><label>Your name<input required name="name" autocomplete="name" value="{{fields.name}}"></label><label>Email<input type="email" required name="email" autocomplete="email" value="{{fields.email}}"></label><label>Preferred date<input type="date" required name="day" min="{{today}}" value="{{fields.day}}"></label><label>Guests<input type="number" required min="1" max="1000" name="guests" value="{{fields.guests}}"></label><div class="form-field"><label for="group-note">Anything else?</label><textarea id="group-note" name="note">{{fields.note}}</textarea></div><button class="btn primary">Send inquiry</button></form>{% endif %}
-{% elif not session.staff %}{% if error %}<p role="alert">{{error}}</p>{% endif %}<form method="post">{{token()}}<input type="hidden" name="action" value="login"><label>Staff password<input type="password" name="password" autocomplete="current-password" required></label><button class="btn primary">Sign in</button></form>
+{% elif page=='groups' %}
+  {% if received %}
+  <p data-result-param="receipt" role="status">Your inquiry reached the Trunks team. Your visit is subject to staff confirmation.</p>
+  <a class="btn" href="/groups">Send another inquiry</a>
+  {% else %}
+  <p>Bring your friends to Trunks for a birthday, Pride get-together, or a night out with your team. Share your plans and staff can follow up about timing and availability.</p>
+  <div class="group-image" aria-hidden="true"></div>
+  <h2>Plan a group visit</h2>
+  {% if error %}<p id="group-inquiry-error" role="alert" tabindex="-1" autofocus>{{error}}</p>{% endif %}
+  <form method="post" action="/groups" data-group-form>
+    {{token()}}
+    <input type="hidden" name="submission_id" value="{{submission_id}}">
+    <label>Your name<input required name="name" autocomplete="name" maxlength="{{limits.name}}" value="{{fields.name}}"></label>
+    <label>Email<input type="email" required name="email" autocomplete="email" maxlength="{{limits.email}}" value="{{fields.email}}"></label>
+    <label>Preferred date<input type="date" required name="day" min="{{today}}" value="{{fields.day}}"></label>
+    <label>Guests<input type="number" required min="1" max="1000" name="guests" value="{{fields.guests}}"></label>
+    <div class="form-field">
+      <label for="group-note">Anything else?</label>
+      <small id="group-note-limit">Up to {{ '{:,}'.format(limits.note) }} characters.</small>
+      <textarea id="group-note" name="note" maxlength="{{limits.note}}" aria-describedby="group-note-limit">{{fields.note}}</textarea>
+    </div>
+    <button class="btn primary">Send inquiry</button>
+  </form>
+  {% endif %}
+{% elif not session.staff %}{% if error %}<p role="alert">{{error}}</p>{% endif %}<form method="post">{{token()}}<input type="hidden" name="action" value="login"><label>Owner PIN<input type="password" name="pin" inputmode="numeric" pattern="[0-9]{8,12}" minlength="8" maxlength="12" autocomplete="current-password" required></label><button class="btn primary">Sign in</button></form>
 {% else %}
 {% macro feedback(section) %}{% if staff_notice and staff_notice.section == section %}<p data-result-param="notice" role="{{'alert' if staff_notice.error else 'status'}}">{{staff_notice.message}}</p>{% endif %}{% endmacro %}
 {% macro editor(kind, record={}) %}
@@ -42,6 +65,7 @@
 <form method="post" action="/staff#staff-{{kind}}s"{% if kind=='event' %} enctype="multipart/form-data"{% endif %}>
 {{token()}}
 <input type="hidden" name="action" value="{{kind}}">
+{% if kind == 'event' %}<input type="hidden" name="event_editor" value="simple">{% endif %}
 <input type="hidden" name="id" value="{{record.id or ''}}">
 {% if record %}<input type="hidden" name="version" value="{{r.version if r.version is not none else record.version}}">
 {% else %}<input type="hidden" name="creation_id" value="{{r.creation_id or (drink_key if kind == 'drink' else event_key)}}">{% endif %}
@@ -59,20 +83,25 @@
   <legend>Event theme</legend>
   {% set selected_art = r.art if r.art in poster_themes else 'amber' %}
   {% set current_name, current_image = poster_themes[selected_art] %}
+  <input type="hidden" name="art" value="{{ selected_art }}">
   <div class="artwork-current">
     <span class="artwork-thumb artwork-default" aria-hidden="true">
-      <img alt="" data-artwork-preview{% if current_image %} src="{{ url_for('asset', name=current_image) }}"{% else %} hidden{% endif %}>
+      <img alt="" loading="lazy" data-artwork-preview{% if current_image %} src="{{ url_for('asset', name=current_image) }}"{% else %} hidden{% endif %}>
     </span>
     <div>
       <small>Selected artwork</small>
       <strong data-artwork-name aria-live="polite">{{ current_name }}</strong>
       <button type="button" data-play-art hidden>Play preview</button>
+      <p data-artwork-playback-status role="status" hidden></p>
       <p data-artwork-pending hidden>Click Save event to apply this change.</p>
     </div>
   </div>
+  <noscript><p>Enable JavaScript to browse and change artwork. Saving keeps the selected theme.</p></noscript>
+</fieldset>
+{% endif %}{% if kind == 'drink' %}<label><input type="checkbox" name="visible" {% if not r or r.visible %}checked{% endif %}> Published</label>{% endif %}<button class="btn primary">Save {{kind}}</button></form></details>{% endmacro %}
+<template id="staff-artwork-library">
   <details class="artwork-library" open>
     <summary>Change artwork</summary>
-    <p class="artwork-library-tools"><a class="btn" href="/downloads/trunks-canva-artwork-library.zip">Download Canva artwork pack</a><small>Includes the six Canva scenes as MP4, GIF, and PNG files.</small></p>
     <div class="artwork-filters" data-artwork-filters hidden>
       <label>Browse<select data-artwork-view>
         <option value="picks" selected>Trunks Essentials</option>
@@ -94,8 +123,8 @@
         {% if category not in ('Defaults', 'Pool') %}<h4>{{ family }}</h4>{% endif %}
         <div class="poster-colors">
           {% for key, name, image in designs %}
-          <label class="poster-option" data-artwork-option{% if family in ('Happy Hour', 'Pride', 'Margarita', 'Christmas', "New Year's Eve", 'Halloween', 'Red Dress Party') or key == selected_art %} data-pick{% endif %}{% if key in motion_artwork %} data-motion{% endif %}>
-            <input type="radio" name="art" value="{{ key }}"{% if key in gif_artwork %} data-loop="{{ url_for('asset', name=key ~ ('.webp' if key in ('christmas-living-scene','midnight-skyline-living-scene','lime-swirl-living-scene','satin-breeze-local','agave-breeze-local') else '.gif')) }}"{% endif %}{% if selected_art == key %} checked{% endif %}>
+          <label class="poster-option" data-artwork-option{% if loop.index <= 2 %} data-pick{% endif %}{% if key in motion_artwork %} data-motion{% endif %}>
+            <input type="radio" name="art_choice" value="{{ key }}"{% if key in gif_artwork %} data-loop="{{ url_for('asset', name=key ~ ('.webp' if key in ('christmas-living-scene','midnight-skyline-living-scene','lime-swirl-living-scene','satin-breeze-local','agave-breeze-local') else '.gif')) }}"{% endif %}>
             <span><span data-artwork-label>{{ name }}</span>{% if key in motion_artwork %}<small class="artwork-motion-label">{{ 'Animated GIF' if key in gif_artwork else 'Animated' }}</small>{% endif %}</span>
             {% if image %}
               <img class="artwork-thumb" src="{{ url_for('asset', name=image) }}" alt="" loading="lazy" decoding="async">
@@ -111,50 +140,59 @@
     </section>
     {% endfor %}
   </details>
-</fieldset>
-<label><input type="checkbox" name="annual" {% if r.annual %}checked{% endif %}> Repeat every year</label><label><input type="checkbox" name="featured" {% if r.featured %}checked{% endif %}> Feature on homepage</label>{% endif %}
-<label><input type="checkbox" name="visible" {% if not r or r.visible %}checked{% endif %}> Published</label><button class="btn primary">Save {{kind}}</button></form></details>{% endmacro %}
-<nav class="staff-jumps" aria-label="Staff Desk sections"><a href="#staff-drinks">Drinks</a><a href="#happy-hours">Happy Hour</a><a href="#staff-events">Events</a><a href="#staff-inquiries">Group inquiries</a></nav>
-<h2 id="staff-inquiries">Group inquiries</h2>{% for q in inquiries %}<details><summary>{{q.day}} · {{q.name}} · {{q.guests}} guests</summary><p>{{q.email}}<br>{{q.note}}</p></details>{% else %}<p>New group inquiries will appear here.</p>{% endfor %}
+</template>
+<nav class="staff-jumps" aria-label="Website settings sections"><a href="#staff-drinks">Drinks</a><a href="#happy-hours">Happy Hour</a><a href="#staff-events">Events</a><a href="#staff-inquiries">Group inquiries</a><a href="{{ url_for('team.owner') }}">Team Clock Owner Console</a></nav>
+<section class="staff-inquiries" aria-labelledby="staff-inquiries">
+  <div class="staff-section-heading">
+    <div><p class="staff-kicker">Follow up with guests</p><h2 id="staff-inquiries">Group inquiries</h2></div>
+    <span class="inquiry-count">{{ inquiries|length }} {{ 'request' if inquiries|length == 1 else 'requests' }}</span>
+  </div>
+  {% if inquiries %}
+    <div class="inquiry-list">
+      {% for q in inquiries %}
+      <details class="inquiry-card">
+        <summary>
+          <span class="inquiry-main"><strong>{{q.name}}</strong><small>{{q.day|date}} · {{q.guests}} {{ 'guest' if q.guests == 1 else 'guests' }}</small></span>
+          <span class="inquiry-chevron" aria-hidden="true">⌄</span>
+        </summary>
+        <div class="inquiry-detail">
+          <div><span class="inquiry-label">Contact</span><a href="mailto:{{q.email}}">{{q.email}}</a></div>
+          <div><span class="inquiry-label">Guest note</span><p>{{q.note or 'No additional notes.'}}</p></div>
+        </div>
+      </details>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="inquiry-empty"><strong>No group inquiries yet</strong><p>New requests will appear here as soon as a guest submits the group visit form.</p></div>
+  {% endif %}
+</section>
 <h2 id="staff-events">Events</h2>{{feedback('staff-events')}}{{editor('event')}}{% for e in events %}{{editor('event',e)}}{% endfor %}
 <h2 id="happy-hours" tabindex="-1">Happy hour</h2>
 {% set schedule = settings[0] %}
 {% set mode = happy_override or 'schedule' %}
+{% set selected_mode = hours_draft.mode if hours_draft else mode %}
 {{feedback('happy-hours')}}
-<div class="staff-happy-summary">
-  <div>
-    <span class="staff-setting-label">Current setting</span>
-    <strong id="happy-mode">{{ {'on':'On until closing','off':'Off until closing','schedule':'Using the daily schedule'}[mode] }}</strong>
-    {% if happy_override_close %}<p>Returns to the daily schedule at <time datetime="{{happy_override_close.isoformat()}}">{{happy_override_close.strftime('%-I:%M %p %Z on %a, %b %-d')}}</time>.</p>{% endif %}
-  </div>
-  <div>
-    <span class="staff-setting-label">Saved daily hours</span>
-    <strong>{{schedule.opens|clock}}–{{schedule.ends|clock}}</strong>
-    <p>Every day · Pacific time</p>
-  </div>
-</div>
-<form method="post" action="/staff#happy-hours" class="happy-controls" aria-label="Happy Hour controls">
-  {{token()}}<input type="hidden" name="action" value="happy-mode">
-  {% if happy_mode_error %}<p role="alert" tabindex="-1" data-editor-error>{{happy_mode_error}}</p>{% endif %}
-  <fieldset class="happy-mode-options">
-    <legend>Change Happy Hour setting</legend>
-    <label><input type="radio" name="mode" value="schedule" {% if mode == 'schedule' %}checked{% endif %}><span><strong>Follow daily hours</strong><small>Show Happy Hour during the saved daily times.</small></span></label>
-    <label><input type="radio" name="mode" value="on" {% if mode == 'on' %}checked{% endif %}><span><strong>On until closing</strong><small>Show Happy Hour whenever the bar is open until it closes.</small></span></label>
-    <label><input type="radio" name="mode" value="off" {% if mode == 'off' %}checked{% endif %}><span><strong>Off until closing</strong><small>Pause Happy Hour until the bar closes.</small></span></label>
-  </fieldset>
-  <button class="btn primary">Apply setting</button>
-</form>
-<h3 class="staff-section-label">Edit daily hours</h3>
-{% set hours = hours_draft or schedule %}
-<form method="post" action="/staff#happy-hours" aria-label="Daily happy-hour schedule">
+{% set hours = hours_draft if hours_draft and hours_draft.opens is defined else schedule %}
+<p class="happy-help">Currently saved <strong>{{ {'on':'On until closing','off':'Off until closing','schedule':'Using the daily schedule'}[mode] }}</strong> · {{schedule.opens|clock}}–{{schedule.ends|clock}} Pacific</p>
+{% if happy_override_close %}<p class="happy-help">Daily hours resume at <time datetime="{{happy_override_close.isoformat()}}">{{happy_override_close.strftime('%-I:%M %p %Z on %A, %B %-d')}}</time>.</p>{% endif %}
+<form method="post" action="/staff#happy-hours" class="happy-schedule" data-happy-schedule aria-label="Daily happy-hour schedule">
   {{token()}}
-  <input type="hidden" name="action" value="hours">
-  <input type="hidden" name="schedule_version" value="{{hours.schedule_version if hours.schedule_version is defined else schedule.schedule_version}}">
+  <input type="hidden" name="action" value="happy-save">
+  <input type="hidden" name="schedule_version" value="{{hours_draft.schedule_version if hours_draft and hours_draft.schedule_version is defined else schedule.schedule_version}}">
   {% if hours_error %}<p role="alert" tabindex="-1" data-editor-error>{{hours_error}}</p>{% endif %}
-  {% if hours_conflict %}<p><strong>Currently saved</strong> · {{schedule.opens|clock}}–{{schedule.ends|clock}} Pacific</p>{% endif %}
-  <label>Happy hour starts at<select name="opens" required>{% for hour in range(0,24) %}<option value="{{hour}}" {% if hours.opens == hour %}selected{% endif %}>{{hour|clock}}</option>{% endfor %}</select></label>
-  <label>Happy hour ends at<select name="ends" required>{% for hour in range(1,25) %}<option value="{{hour}}" {% if hours.ends == hour %}selected{% endif %}>{{hour|clock}}</option>{% endfor %}</select></label>
-  <button class="btn primary">Save happy-hour time</button>
+  <label>How should Happy Hour work?
+    <select name="mode">
+      <option value="schedule" {% if selected_mode == 'schedule' %}selected{% endif %}>Automatically every day</option>
+      <option value="on" {% if selected_mode == 'on' %}selected{% endif %}>Turn on now until closing</option>
+      <option value="off" {% if selected_mode == 'off' %}selected{% endif %}>Turn off now until closing</option>
+    </select>
+  </label>
+  <div class="happy-time-grid" data-schedule-times>
+    <label>Starts at<select name="opens" required>{% for hour in range(0,24) %}<option value="{{hour}}" {% if hours.opens == hour %}selected{% endif %}>{{hour|clock}}</option>{% endfor %}</select></label>
+    <label>Ends at<select name="ends" required>{% for hour in range(1,25) %}<option value="{{hour}}" {% if hours.ends == hour %}selected{% endif %}>{{hour|clock}}{{ ' · end of day' if hour == 24 else '' }}</option>{% endfor %}</select></label>
+  </div>
+  <p class="happy-help" data-hours-preview role="status">Choose your hours, then save to apply them.</p>
+  <button class="btn primary" data-hours-save>Save &amp; apply</button>
 </form>
 <h2 id="staff-drinks">Drink menu</h2>
 {{feedback('staff-drinks')}}

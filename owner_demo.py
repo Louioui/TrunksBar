@@ -23,7 +23,7 @@ if len(viewer_password) < 8:
 
 public_host = urlsplit(PUBLIC_URL).hostname
 app.config.update(TRUSTED_HOSTS=[public_host, '127.0.0.1'], SESSION_COOKIE_SECURE=True,
-                  SESSION_COOKIE_NAME='trunks_owner_demo')
+                  SESSION_COOKIE_NAME='trunks_owner_demo', OWNER_DEMO=True)
 app.jinja_env.globals['owner_demo'] = True
 
 @app.before_request

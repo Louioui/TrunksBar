@@ -21,7 +21,7 @@
 
 {% macro next_events(events) %}
 {% for event in events %}
-  <section class="wrap next-event art-amber {{ event.art_scene }}"{% if event.art_loop %} data-artwork-loop{% endif %} data-start="{{ event.start_instant.isoformat() }}" data-end="{{ event.end_instant.isoformat() }}" hidden>
+  <section class="wrap next-event art-amber {{ event.art_scene }}" data-event-id="{{ event.id }}"{% if event.art_loop %} data-artwork-loop{% endif %} data-start="{{ event.start_instant.isoformat() }}" data-end="{{ event.end_instant.isoformat() }}" hidden>
   <div>
     <small class="event-label">Up next</small><h2><a href="/events/{{ event.id }}">{{ event.title }}</a></h2>
     {% if event.art_loop %}<label class="artwork-loop-toggle"><input type="checkbox"> Use still artwork</label>{% endif %}

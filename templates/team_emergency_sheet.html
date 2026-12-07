@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emergency time sheet | Trunks Bar</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/team-clock.css">
+<script defer src="/team-clock.js"></script>
+</head>
+<body class="team-page">
+<main class="wrap section">
+<header class="team-heading">
+<p>Trunks Bar · 8809 Santa Monica Blvd · West Hollywood, CA 90069</p>
+<h1>Emergency time sheet</h1>
+<div class="team-controls">
+<button class="btn primary" type="button" data-team-print>Print time sheet</button>
+<a href="{{ url_for('team.owner') }}">Back to Owner Console</a>
+</div>
+</header>
+<p>Use one sheet per employee shift. Write the date and time of each punch in Pacific time, including AM or PM. For shifts after midnight, enter the new date beside the punch.</p>
+<dl class="team-paper-fields">
+{% for label in ('Employee name', 'Employee ID', 'Role', 'Clock-in date and time', 'Clock-out date and time', 'Why the paper sheet was used') %}
+<dt>{{ label }}</dt><dd></dd>
+{% endfor %}
+</dl>
+<table class="team-paper-table">
+<caption>Breaks</caption>
+<thead><tr><th scope="col">Start date and time</th><th scope="col">End date and time</th></tr></thead>
+<tbody>{% for _ in range(3) %}<tr><td>&nbsp;</td><td>&nbsp;</td></tr>{% endfor %}</tbody>
+</table>
+<dl class="team-paper-fields">
+<dt>Reported POS tip total (bartenders only)</dt><dd></dd>
+<dt>Employee signature</dt><dd></dd>
+<dt>Owner review</dt><dd></dd>
+</dl>
+<p>When Team Clock is available, check whether the last punch saved. Use <strong>Record a missed shift</strong> if both punches are missing. If a shift already exists, resolve any open break before correcting the clock-out. Add missing breaks and use <strong>Record missing tips</strong> for a bartender’s POS total. Use the paper sheet as the source for each correction and keep it with the reviewed timecard.</p>
+</main>
+</body>
+</html>

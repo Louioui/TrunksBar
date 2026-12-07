@@ -5,6 +5,10 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const script = readFileSync(path.join(__dirname, '..', 'menu-refresh.js'), 'utf8');
+const snapshot = (price = '$6') => ({
+  menu: { 'Happy Hour': [['Imported Beer', price]] },
+  hours: { opens: 13, ends: 20 },
+});
 
 function element() {
   return {
@@ -64,7 +68,7 @@ function fixture(fetch) {
 }
 
 test('a 401 keeps the current menu, displays a sign-in link, and clears on success', async () => {
-  const fresh = { menu: { 'Happy Hour': [['Imported Beer', '$6']] } };
+  const fresh = snapshot();
   const responses = [{ ok: false, status: 401 }, { ok: true, json: async () => fresh }];
   const guest = fixture(async () => responses.shift());
 
@@ -88,13 +92,17 @@ test('an offline or invalid-data response warns once and recovers on valid menu 
     () => { throw new TypeError('offline'); },
     () => ({ ok: false, status: 503 }),
     () => ({ ok: true, json: async () => { throw new SyntaxError('HTML sign-in page'); } }),
-    () => ({ ok: true, json: async () => ({ menu: {} }) }),
+    () => ({ ok: true, json: async () => ({ ...snapshot(), menu: { 'Happy Hour': null } }) }),
+    () => ({ ok: true, json: async () => ({ ...snapshot(), events: { starts: [null] } }) }),
+    () => ({ ok: true, json: async () => snapshot() }),
   ];
   const guest = fixture(async () => outcomes.shift()());
   await guest.refresh();
   const [warning] = guest.notice.children;
   assert.match(warning.textContent, /Menu updates paused/);
   assert.equal(warning.children.length, 0);
+  await guest.refresh();
+  await guest.refresh();
   await guest.refresh();
   await guest.refresh();
   assert.equal(guest.notice.children[0], warning);
@@ -107,7 +115,7 @@ test('an offline or invalid-data response warns once and recovers on valid menu 
 test('a canceled pre-wake response cannot override menu data after the tab returns', async () => {
   let completeOld;
   const pending = new Promise(resolve => { completeOld = resolve; });
-  const fresh = { menu: { 'Happy Hour': [['Imported Beer', '$14']] } };
+  const fresh = snapshot('$14');
   const responses = [pending, { ok: true, json: async () => fresh }];
   const signals = [];
   const guest = fixture(async (url, { signal }) => {

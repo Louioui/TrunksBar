@@ -1,6 +1,21 @@
 const clockHour = (hour, showMinutes = false) =>
   (hour % 12 || 12) + (showMinutes ? ':00' : '') + (hour % 24 < 12 ? ' AM' : ' PM');
 
+function isMenuSnapshot(snapshot) {
+  if (!snapshot || typeof snapshot !== 'object') return false;
+  const {menu, hours, events} = snapshot;
+  if (!Array.isArray(menu?.['Happy Hour']) || !Number.isInteger(hours?.opens) ||
+      !Number.isInteger(hours.ends) || hours.opens < 0 || hours.ends > 24 || hours.opens >= hours.ends) {
+    return false;
+  }
+  if (!Object.values(menu).every(items => Array.isArray(items) && items.every(item =>
+    Array.isArray(item) && item.length === 2 && typeof item[0] === 'string' && typeof item[1] === 'string'
+  ))) return false;
+  return events === undefined || Boolean(events && typeof events.version === 'string' &&
+    typeof events.spotlight === 'string' && typeof events.lineup === 'string' &&
+    Array.isArray(events.starts) && events.starts.every(start => typeof start === 'string'));
+}
+
 function watchDrinkMenu(applySnapshot, getEventsVersion) {
   let activeRefresh;
   let lastNotice;
@@ -60,6 +75,10 @@ function watchDrinkMenu(applySnapshot, getEventsVersion) {
       }
       const snapshot = await response.json();
       if (controller.signal.aborted || !isCurrent()) return;
+      if (!isMenuSnapshot(snapshot)) {
+        showNotice('paused');
+        return;
+      }
       applySnapshot(snapshot, requestStartedAt);
       showNotice(undefined);
     } catch {

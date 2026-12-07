@@ -142,6 +142,7 @@ document.querySelectorAll('.replay').forEach(btn=>btn.onclick=()=>{
 window.addEventListener('resize',()=>{if(running)finish()});
 reduce.addEventListener('change',()=>{if(running&&reduce.matches)finish()});
 window.addEventListener('keydown',e=>{if(running&&(e.key==='Escape'||e.key==='Tab'))finish()});
+root.classList.add('neon-ready');
 if(curtain) {
   window.trunksIntroCleanup?.();
   if(!root.classList.contains('intro-void') || location.hash || curtain.hidden) finish();

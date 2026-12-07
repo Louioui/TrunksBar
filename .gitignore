@@ -8,5 +8,6 @@ __pycache__/
 *.sqlite-wal
 *.sqlite-shm
 staff-password*
+owner-pin*
 viewer-password
 session-key

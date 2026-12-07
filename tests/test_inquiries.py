@@ -57,6 +57,23 @@ class GroupInquiriesTest(unittest.TestCase):
         with self.app.app_context():
             return self.server.rows('SELECT * FROM inquiries ORDER BY id')
 
+    def test_group_note_limits_keep_the_draft_and_allow_retry(self):
+        page = self.guest.get('/groups')
+        self.assertIn(b'maxlength="1200" aria-describedby="group-note-limit"', page.data)
+        self.assertIn(b'Up to 1,200 characters.', page.data)
+        # One emoji uses two of the character units counted by the browser.
+        note = '🎉' * 600
+        entry = dict(self.form(), note=note + 'a')
+        review = self.guest.post('/groups', data=entry)
+        self.assertEqual(review.status_code, 400)
+        self.assertIn(b'Keep the note to 1,200 characters or fewer', review.data)
+        self.assertIn(entry['note'].encode(), review.data)
+        self.assertEqual(field(review, 'submission_id'), entry['submission_id'])
+        self.assertFalse(self.get_inquiries())
+        saved = self.guest.post('/groups', data=dict(entry, note=note))
+        self.assertEqual(saved.status_code, 303)
+        self.assertEqual(self.get_inquiries()[0]['note'], note)
+
     def test_group_confirmations_follow_their_redirects_across_tabs(self):
         first = self.form()
         second = dict(self.form(), name='Second guest')

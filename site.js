@@ -102,7 +102,9 @@ for (const poster of document.querySelectorAll('input[type="file"][data-max-byte
 
 const normalizeSearch = value => value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 
-for (const picker of document.querySelectorAll('[data-artwork-picker]')) {
+const artworkLibrary = document.getElementById('staff-artwork-library');
+function setupArtworkPicker(picker) {
+  picker.append(artworkLibrary.content.cloneNode(true));
   const search = picker.querySelector('[data-artwork-search]');
   const category = picker.querySelector('[data-artwork-category]');
   const view = picker.querySelector('[data-artwork-view]');
@@ -111,18 +113,38 @@ for (const picker of document.querySelectorAll('[data-artwork-picker]')) {
   const preview = picker.querySelector('[data-artwork-preview]');
   const name = picker.querySelector('[data-artwork-name]');
   const pending = picker.querySelector('[data-artwork-pending]');
-  const initial = picker.querySelector('input[name="art"]:checked').value;
+  const stored = picker.querySelector('input[name="art"]');
+  const initial = stored.value;
+  const options = [...picker.querySelectorAll('input[name="art_choice"]')];
+  const initialRadio = options.find(radio => radio.value === initial);
+  initialRadio.checked = true;
+  initialRadio.closest('[data-artwork-option]').setAttribute('data-pick', '');
   const play = picker.querySelector('[data-play-art]');
-  const selectedRadio = () => picker.querySelector('input[name="art"]:checked');
+  const playbackStatus = picker.querySelector('[data-artwork-playback-status]');
+  const selectedRadio = () => picker.querySelector('input[name="art_choice"]:checked');
+  function clearPlaybackStatus() {
+    playbackStatus.hidden = true;
+    playbackStatus.textContent = '';
+  }
   function resetPlayback() {
     play.hidden = !selectedRadio().dataset.loop;
     play.textContent = 'Play preview';
+    clearPlaybackStatus();
   }
   play.addEventListener('click', () => {
     const radio = selectedRadio();
     const playing = preview.getAttribute('src') === radio.dataset.loop;
+    clearPlaybackStatus();
     preview.src = playing ? radio.closest('label').querySelector('img').src : radio.dataset.loop;
     play.textContent = playing ? 'Play preview' : 'Stop preview';
+  });
+  preview.addEventListener('error', () => {
+    const radio = selectedRadio();
+    if (!radio.dataset.loop || preview.getAttribute('src') !== radio.dataset.loop) return;
+    preview.src = radio.closest('label').querySelector('img').src;
+    resetPlayback();
+    playbackStatus.hidden = false;
+    playbackStatus.textContent = 'Animation couldn’t load. Select Play preview to try again.';
   });
   resetPlayback();
 
@@ -149,7 +171,7 @@ for (const picker of document.querySelectorAll('[data-artwork-picker]')) {
       group.hidden = groupCount === 0;
       total += groupCount;
     }
-    const available = picker.querySelectorAll('[data-artwork-option]').length;
+    const available = options.length;
     count.textContent = total
       ? `Showing ${total} of ${available} themes${view.value === 'picks' && !category.value && !terms.length ? ' · Choose All themes to browse everything.' : ''}`
       : 'No artwork matches. Try another search or category.';
@@ -157,7 +179,8 @@ for (const picker of document.querySelectorAll('[data-artwork-picker]')) {
 
   picker.addEventListener('change', event => {
     const radio = event.target;
-    if (!radio.matches('input[name="art"]')) return;
+    if (!radio.matches('input[name="art_choice"]')) return;
+    stored.value = radio.value;
     const option = radio.closest('[data-artwork-option]');
     const image = option.querySelector('img');
     name.textContent = option.querySelector('[data-artwork-label]').textContent;
@@ -176,6 +199,19 @@ for (const picker of document.querySelectorAll('[data-artwork-picker]')) {
   picker.querySelector('[data-artwork-filters]').hidden = false;
   count.hidden = false;
   filterArtwork();
+}
+
+if (artworkLibrary) {
+  for (const picker of document.querySelectorAll('[data-artwork-picker]')) {
+    const editor = picker.closest('details');
+    function activate() {
+      if (!editor.open) return;
+      editor.removeEventListener('toggle', activate);
+      setupArtworkPicker(picker);
+    }
+    editor.addEventListener('toggle', activate);
+    activate();
+  }
 }
 
 const staffFilters = document.querySelector('[data-staff-drink-filters]');
@@ -217,4 +253,24 @@ if (pageResult) {
   const url = new URL(window.location.href);
   url.searchParams.delete(pageResult.dataset.resultParam);
   history.replaceState(history.state, '', url);
+}
+// One action saves and applies the selected happy-hour behavior.
+const scheduleForm = document.querySelector('[data-happy-schedule]');
+if (scheduleForm) {
+  const start = scheduleForm.elements.opens;
+  const end = scheduleForm.elements.ends;
+  const update = () => {
+    const mode = scheduleForm.elements.mode.value;
+    const automatic = mode === 'schedule';
+    scheduleForm.querySelector('[data-schedule-times]').hidden = !automatic;
+    start.disabled = end.disabled = !automatic;
+    const valid = !automatic || Number(end.value) > Number(start.value);
+    end.setCustomValidity(valid ? '' : 'Choose an end time later than the start.');
+    scheduleForm.querySelector('[data-hours-save]').disabled = !valid;
+    scheduleForm.querySelector('[data-hours-preview]').textContent = automatic
+      ? (valid ? 'Save to use ' + start.selectedOptions[0].textContent + '–' + end.selectedOptions[0].textContent + ' every day, Pacific time. This replaces any temporary on/off setting.' : 'Choose an end time later than the start.')
+      : (mode === 'on' ? 'Save to show Happy Hour while the bar is open until closing. ' : 'Save to turn Happy Hour off until closing. ') + 'Your daily hours resume afterward.';
+  };
+  scheduleForm.addEventListener('change', update);
+  update();
 }
