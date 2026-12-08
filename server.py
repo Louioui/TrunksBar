@@ -629,7 +629,7 @@ def protect():
             abort(403)
     if request.path == '/staff' and request.method == 'POST':
         request.max_content_length = MAX_POSTER_BYTES + 64 * 1024
-    if request.endpoint in ('team.employee_photo', 'team.owner') and request.method == 'POST' and session.get('staff'):
+    if request.endpoint == 'team.owner' and request.method == 'POST' and session.get('staff'):
         request.max_content_length = 2 * 1024 * 1024 + 64 * 1024
     session.setdefault('csrf',secrets.token_urlsafe(24))
     if request.endpoint == 'staff':

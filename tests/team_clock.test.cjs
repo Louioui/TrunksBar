@@ -6,6 +6,18 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../team-clock.js'), 'utf8');
 
+test('PIN choice clears a failed badge scan before submitting', () => {
+    let click;
+    const badge = {value: 'unknown-card', addEventListener() {}};
+    vm.runInNewContext(source, {document: {
+        querySelector: selector => selector === '[data-badge-entry]' ? badge :
+            selector === '[data-pin-submit]' ? {addEventListener(type, handler) { click = handler; }} : null,
+        querySelectorAll: () => [],
+    }});
+    click();
+    assert.equal(badge.value, '');
+});
+
 test('Mac reader bridge fake scan signs in with the registered card', async () => {
     let scan;
     let submitted = false;
@@ -30,9 +42,30 @@ test('Mac reader bridge fake scan signs in with the registered card', async () =
     assert.equal(submitted, true);
 });
 
-test('keyboard QR reader signs in without following an external QR URL', () => {
+test('Mac reader distinguishes unplugged hardware from a stopped bridge', async () => {
+    for (const [fetcher, expected] of [
+        [async () => ({ok: false, status: 503, json: async () => ({error: 'ACR122U not found'})}), /reader disconnected/],
+        [async () => { throw new TypeError('Failed to fetch'); }, /bridge not running/],
+    ]) {
+        const controls = Object.fromEntries(['[data-local-nfc-start]', '[data-local-nfc-cancel]', '[role=status]']
+            .map(selector => [selector, {addEventListener(type, handler) { this[type] = handler; }}]));
+        const panel = {querySelector: selector => controls[selector]};
+        const input = {addEventListener() {}, form: {elements: {pin: {value: ''}}, requestSubmit() {}}};
+        vm.runInNewContext(source, {
+            AbortController, setTimeout, fetch: fetcher,
+            document: {querySelector: selector => ({'[data-local-nfc]': panel, '[data-badge-entry]': input})[selector],
+                querySelectorAll: () => []},
+        });
+        await controls['[data-local-nfc-start]'].click();
+        assert.match(controls['[role=status]'].textContent, expected);
+        assert.match(controls['[role=status]'].textContent, /personal PIN/);
+    }
+});
+
+test('keyboard QR reader accepts badge tokens and ignores URLs', () => {
     let keydown;
     let submitted = false;
+    const status = {textContent: ''};
     const input = {
         addEventListener: (_, listener) => { keydown = listener; },
         form: { elements: { pin: { value: '' } }, requestSubmit() { submitted = true; } },
@@ -40,11 +73,12 @@ test('keyboard QR reader signs in without following an external QR URL', () => {
     vm.runInNewContext(source, {
         URL,
         window: { location: { origin: 'https://team.example.test' } },
-        document: { querySelector: selector => selector === '[data-badge-entry]' ? input : null, querySelectorAll: () => [] },
+        document: { querySelector: selector => selector === '[data-badge-entry]' ? input :
+            selector === '[data-badge-status]' ? status : null, querySelectorAll: () => [] },
     });
     for (const [value, expected] of [
         ['A123456', 'A123456'],
-        ['https://team.example.test/team-clock?card=A123456', 'A123456'],
+        ['https://team.example.test/team-clock?card=A123456', 'https://team.example.test/team-clock?card=A123456'],
         ['https://other.example.test/team-clock?card=A123456', 'https://other.example.test/team-clock?card=A123456'],
     ]) {
         let prevented = false;
@@ -53,8 +87,26 @@ test('keyboard QR reader signs in without following an external QR URL', () => {
         keydown({ key: 'Enter', preventDefault: () => { prevented = true; } });
         assert.equal(input.value, expected);
         assert.equal(prevented, true);
-        assert.equal(submitted, expected !== 'https://other.example.test/team-clock?card=A123456');
+        assert.equal(submitted, expected === 'A123456');
+        if (value.startsWith('https://')) assert.match(status.textContent, /QR code not recognized/);
     }
+});
+
+test('USB QR scanner submits a long credential even without an Enter suffix', async () => {
+    let inputHandler;
+    let submitted = false;
+    const input = {
+        addEventListener(type, handler) { if (type === 'input') inputHandler = handler; },
+        form: {elements: {pin: {value: ''}}, requestSubmit() { submitted = true; }},
+    };
+    vm.runInNewContext(source, {
+        URL, setTimeout, clearTimeout,
+        document: {querySelector: selector => selector === '[data-badge-entry]' ? input : null, querySelectorAll: () => []},
+    });
+    input.value = 'long-registered-qr-credential-12345';
+    inputHandler();
+    await new Promise(resolve => setTimeout(resolve, 220));
+    assert.equal(submitted, true);
 });
 
 test('Web NFC reads a text credential and signs in directly', async () => {
@@ -93,7 +145,7 @@ test('camera scans a QR badge using the local decoder without BarcodeDetector', 
     const panel = { hidden: true, querySelector: selector => controls[selector] };
     const pin = { value: '' };
     const input = { addEventListener() {}, form: { elements: { pin }, addEventListener() {}, requestSubmit() { submitted = true; } } };
-    const decoded = 'https://team.example.test/team-clock?card=sample-credential';
+    const decoded = 'sample-credential';
     vm.runInNewContext(source, {
         URL, clearTimeout, setTimeout,
         jsQR: () => ({ data: decoded }),
@@ -119,6 +171,53 @@ test('camera scans a QR badge using the local decoder without BarcodeDetector', 
     assert.equal(input.value, 'sample-credential');
     assert.equal(stopped, true);
     assert.equal(submitted, true);
+});
+
+test('camera permission wait times out and leaves PIN available', async () => {
+    let timeout;
+    const controls = Object.fromEntries(['[data-camera-start]', '[data-camera-cancel]', 'video', '[role=status]']
+        .map(selector => [selector, {addEventListener(type, handler) { this[type] = handler; }}]));
+    const panel = {hidden: true, querySelector: selector => controls[selector]};
+    const input = {addEventListener() {}, form: {addEventListener() {}}};
+    vm.runInNewContext(source, {
+        setTimeout(callback, delay) { assert.equal(delay, 30000); timeout = callback; },
+        clearTimeout() {},
+        BarcodeDetector: class { static getSupportedFormats() { return new Promise(() => {}); } },
+        navigator: {mediaDevices: {getUserMedia: () => new Promise(() => {})}},
+        document: {
+            querySelector: selector => ({'[data-badge-camera]': panel, '[data-badge-entry]': input})[selector],
+            querySelectorAll: () => [], addEventListener() {},
+        },
+        window: {addEventListener() {}},
+    });
+    controls['[data-camera-start]'].click();
+    await Promise.resolve();
+    timeout();
+    assert.equal(controls['[data-camera-start]'].disabled, false);
+    assert.match(controls['[role=status]'].textContent, /personal PIN/);
+});
+
+test('camera permission denial gives a clear PIN fallback', async () => {
+    const controls = Object.fromEntries(['[data-camera-start]', '[data-camera-cancel]', 'video', '[role=status]']
+        .map(selector => [selector, {addEventListener(type, handler) { this[type] = handler; }}]));
+    const panel = {hidden: true, querySelector: selector => controls[selector]};
+    const input = {addEventListener() {}, form: {addEventListener() {}}};
+    vm.runInNewContext(source, {
+        setTimeout, clearTimeout,
+        BarcodeDetector: class { static async getSupportedFormats() { return ['qr_code']; } },
+        navigator: {mediaDevices: {async getUserMedia() {
+            const error = new Error('Denied'); error.name = 'NotAllowedError'; throw error;
+        }}},
+        document: {
+            querySelector: selector => ({'[data-badge-camera]': panel, '[data-badge-entry]': input})[selector],
+            querySelectorAll: () => [], addEventListener() {},
+        },
+        window: {addEventListener() {}},
+    });
+    await controls['[data-camera-start]'].click();
+    assert.match(controls['[role=status]'].textContent, /Camera permission denied/);
+    assert.match(controls['[role=status]'].textContent, /personal PIN/);
+    assert.equal(controls['[data-camera-start]'].disabled, false);
 });
 
 test('a restored kiosk page hides expired records and clears the tip draft before redirecting', () => {

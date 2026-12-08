@@ -53,7 +53,10 @@
 @media print {
   .team-page, .team-page main, .team-page header { background: white !important; color: black !important; }
   .team-controls, .team-heading a { display: none !important; }
-  .team-record { break-inside: avoid; }
+  .team-record { break-inside: auto; }
+  .team-record h3 { break-after: avoid; }
+  .team-record p { break-inside: avoid; }
+  .team-record h3, .team-record p, .team-paper-table td { overflow-wrap: anywhere; }
   .team-heading-title img { display: none; }
   .team-print-signatures {
     display: grid;

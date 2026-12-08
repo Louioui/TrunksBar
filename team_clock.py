@@ -10,7 +10,6 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from flask import Blueprint, abort, redirect, render_template, request, send_file, session, url_for
-from PIL import Image, ImageOps, UnidentifiedImageError
 from werkzeug.security import check_password_hash, generate_password_hash
 
 ROLES = ('Bartender', 'Barback', 'Security', 'Manager')
@@ -479,7 +478,8 @@ def install(app, db, require_owner, public_link):
         columns = ['Bar', 'Address', 'Employee ID', 'Employee', 'Role', 'Pacific work date',
                    'Scheduled start', 'Scheduled end', 'Clock in', 'Clock out', 'Break minutes', 'Hours']
         if show_earnings:
-            columns += ['Reported bartender tips', 'Reported barback earnings', 'Earnings report status']
+            columns += ['Reported bartender tips', 'Reported POS tips', 'Reported cash tips',
+                        'Reported barback earnings', 'Earnings report status']
         columns += ['Review status', 'Correction history', 'Employee timestamp', 'Owner timestamp']
         writer.writerow(columns)
         conn = db()
@@ -518,6 +518,8 @@ def install(app, db, require_owner, public_link):
                       round((ended - row['started'] - row['breaks']) / 3600, 2) if ended is not None else '']
             if show_earnings:
                 fields += [money(row['tips']) if row['role'] == 'Bartender' and row['tips'] is not None else '',
+                           money(row['card_tips']) if row['role'] == 'Bartender' and row['card_tips'] is not None else '',
+                           money(row['cash_tips']) if row['role'] == 'Bartender' and row['cash_tips'] is not None else '',
                            money(row['tips']) if row['role'] == 'Barback' and row['tips'] is not None else '',
                            ('Reviewed' if row['tip_status'] == 'Owner reviewed' else row['tip_status'])
                            if row['role'] in ('Bartender', 'Barback') and ended else '']
@@ -580,6 +582,16 @@ def install(app, db, require_owner, public_link):
     def page(**kwargs):
         kwargs['report_date'] = timestamp(int(time.time()))
         member = kwargs.get('member')
+        if member and not kwargs.get('selected_record'):
+            now_local = datetime.now(PACIFIC)
+            today_start = datetime.combine(now_local.date(), datetime.min.time(), PACIFIC)
+            tomorrow_start = today_start + timedelta(days=1)
+            kwargs['today_schedule'] = db().execute("""SELECT role,starts,ends FROM team_scheduled_shifts
+                WHERE member=? AND canceled=0 AND starts<? AND ends>?
+                ORDER BY CASE WHEN starts<=? AND ends>? THEN 0 ELSE 1 END,
+                    ABS(starts-?) LIMIT 1""",
+                (member['id'], int(tomorrow_start.timestamp()), int(today_start.timestamp()),
+                 int(now_local.timestamp()), int(now_local.timestamp()), int(now_local.timestamp()))).fetchone()
         if member and not kwargs.get('kiosk'):
             if not kwargs.get('selected_record'):
                 kwargs['upcoming_shifts'] = db().execute("""SELECT id,role,starts,ends,version,starts>? AS can_offer FROM team_scheduled_shifts
@@ -973,6 +985,25 @@ def install(app, db, require_owner, public_link):
     def audit(conn, member, action):
         conn.execute('INSERT INTO team_audit VALUES (?,?,?)', (int(time.time()), member, action))
 
+    @team.get('/owner/team/qr/<int:member_id>.png')
+    def owner_qr_badge(member_id):
+        require_owner()
+        if not session.get('staff'):
+            abort(403)
+        row = db().execute("""SELECT qr_token FROM team_badges WHERE member=? AND kind='QR' AND status='Active'""",
+                           (member_id,)).fetchone()
+        if not row or not row['qr_token']:
+            abort(404)
+        import qrcode
+        picture = io.BytesIO()
+        qrcode.make(row['qr_token']).save(picture, format='PNG')
+        picture.seek(0)
+        response = send_file(picture, mimetype='image/png', download_name=f'trunks-employee-{member_id}-qr.png',
+                             as_attachment=True, max_age=0)
+        response.headers['Cache-Control'] = 'no-store'
+        response.headers['Referrer-Policy'] = 'no-referrer'
+        return response
+
     def audit_policy(conn, action):
         conn.execute('INSERT INTO team_policy_audit(at,action) VALUES (?,?)', (int(time.time()), action))
 
@@ -1348,6 +1379,8 @@ def install(app, db, require_owner, public_link):
                 conn.execute('DELETE FROM team_sessions WHERE digest=?', (digest,))
             session.pop('team_session', None)
             session['csrf'] = secrets.token_urlsafe(24)
+            session['team_saved'] = timestamp(now)
+            session['team_punch_label'] = 'Signed out'
             return redirect(destination, 303)
         if action == 'login' and not member:
             credential = request.form.get('credential', '').strip()
@@ -1394,7 +1427,10 @@ def install(app, db, require_owner, public_link):
                 session['team_session'] = token
                 session['csrf'] = secrets.token_urlsafe(24)
                 return redirect(destination, 303)
-            error = 'Check your PIN or card. If your card is not recognized, ask the owner to register it.'
+            error = (('QR code not recognized. Use another sign-in option or ask the owner to issue a badge.'
+                      if request.form.get('credential_kind') == 'QR' else
+                      'Card not recognized. Use another sign-in option or ask the owner to register it.')
+                     if credential and not pin else 'Check your PIN. Try again or ask the owner for help.')
         elif action in ('coverage-offer', 'coverage-accept', 'coverage-decline'):
             if not member or kiosk:
                 abort(403)
@@ -1415,33 +1451,6 @@ def install(app, db, require_owner, public_link):
             return redirect(url_for('team.clock', _anchor='my-schedule'), 303)
         elif action == 'change-pin':
             abort(404)
-            if not member or kiosk:
-                abort(403)
-            current_pin = request.form.get('current_pin', '')
-            new_pin = request.form.get('new_pin', '')
-            if not re.fullmatch(r'[0-9]{6,12}', new_pin) or new_pin != request.form.get('confirm_pin'):
-                error = 'Enter and confirm a new PIN of 6–12 digits.'
-            elif not consume_pin_attempt(conn, f'pin-change:{member["id"]}', now):
-                error = 'Too many PIN change attempts. Try again shortly.'
-                status_code = 429
-            elif not re.fullmatch(r'[0-9]{6,12}', current_pin) or not check_password_hash(member['pin'], current_pin):
-                error = 'Your current PIN did not match.'
-            else:
-                with conn:
-                    conn.execute('BEGIN IMMEDIATE')
-                    authorized = conn.execute("""SELECT 1 FROM team_sessions WHERE digest=? AND member=?
-                                              AND expires>? AND completed_key IS NULL AND kiosk=0""",
-                                              (digest, member['id'], now)).fetchone()
-                    if not authorized or not conn.execute(
-                            'SELECT 1 FROM team_members WHERE id=? AND pin=? AND active=1',
-                            (member['id'], member['pin'])).fetchone():
-                        abort(403)
-                    set_personal_pin(conn, member['id'], new_pin)
-                    conn.execute('DELETE FROM team_sessions WHERE member=? AND digest<>?', (member['id'], digest))
-                    conn.execute('DELETE FROM team_invitations WHERE member=?', (member['id'],))
-                    audit(conn, member['id'], 'Employee changed personal PIN')
-                session['team_saved'] = timestamp(now)
-                return redirect(destination, 303)
         elif action == 'resubmit-tip':
             if not member or kiosk:
                 abort(403)
@@ -1506,7 +1515,7 @@ def install(app, db, require_owner, public_link):
             key = request.form.get('submission', '')
             if key and not re.fullmatch(r'[A-Za-z0-9_-]{24,64}', key):
                 abort(400)
-            fields = ('action', 'shift', 'tips', 'use_exception')
+            fields = ('action', 'shift', 'tips', 'card_tips', 'cash_tips', 'use_exception')
             values = tuple(request.form.get(field, '') for field in fields)
             fingerprint = hashlib.sha256(repr(values).encode()).hexdigest()
             wants_json = request.accept_mimetypes.best == 'application/json'
@@ -1545,22 +1554,35 @@ def install(app, db, require_owner, public_link):
                 elif action == 'out' and shift and not shift['on_break']:
                     total = request.form.get('tips', '').strip()
                     tips = None
+                    pos_tips = cash_tips = None
                     use_exception = False
                     if shift['role'] in ('Bartender', 'Barback'):
-                        tips = parse_tips(total)
                         requested_exception = request.form.get('use_exception') == 'yes'
-                        use_exception = (not total and requested_exception
+                        pos_value = request.form.get('card_tips', '').strip()
+                        cash_value = request.form.get('cash_tips', '').strip()
+                        use_exception = (not any((total, pos_value, cash_value)) and requested_exception
                                          and shift['exception_reason'] and shift['exception_used'] is None)
                         if any(request.form.get(field, '').strip() for field in
-                               ('cash_tips', 'card_tips', 'digital_tips', 'tip_adjustment', 'tip_notes')):
-                            error = 'This clock-out form is out of date. Refresh the page and enter only the total amount.'
-                        elif total and requested_exception:
-                            error = 'Enter a tip total or select the exception. Leave the total blank when using the exception.'
-                        elif tips is None and not use_exception:
-                            error = 'Enter the reported amount in dollars, including 0 if there were none, or select an approved exception.'
+                               ('digital_tips', 'tip_adjustment', 'tip_notes')):
+                            error = 'This clock-out form is out of date. Refresh the page and enter the requested amounts.'
+                        elif requested_exception and any((total, pos_value, cash_value)):
+                            error = 'Enter reported amounts or select the exception. Leave amounts blank when using the exception.'
+                        elif shift['role'] == 'Bartender':
+                            pos_tips, cash_tips = parse_tips(pos_value), parse_tips(cash_value)
+                            if total or (not use_exception and (pos_tips is None or cash_tips is None)):
+                                error = 'Enter POS tips and cash tips separately, including 0 if there were none.'
+                            elif not use_exception:
+                                tips = pos_tips + cash_tips
+                        else:
+                            tips = parse_tips(total)
+                            if pos_value or cash_value or (tips is None and not use_exception):
+                                error = 'Enter your reported barback earnings, including 0 if there were none.'
                     if not error:
                         conn.execute('UPDATE team_shifts SET ended=?, tips=?, barback=? WHERE id=?',
                                      (now, tips, None, shift['id']))
+                        if shift['role'] == 'Bartender' and not use_exception:
+                            conn.execute('INSERT OR REPLACE INTO team_tip_details(shift,cash,card,digital,notes) VALUES (?,?,?,NULL,?)',
+                                         (shift['id'], cash_tips, pos_tips, ''))
                         if use_exception:
                             conn.execute('UPDATE team_tip_exceptions SET used_at=? WHERE shift=?', (now, shift['id']))
                             audit(conn, member['id'], f'Used approved tip exception: shift {shift["id"]}')
@@ -1606,7 +1628,6 @@ def install(app, db, require_owner, public_link):
                     time_changes=time_changes(member['id']) if member else {},
                     changes=tip_changes(member['id']) if member else {},
                     shift=next((row for row in history if row['ended'] is None), None) if not selected else None,
-                    credential=request.args.get('card', '')[:128],
                     submission_keys={action: secrets.token_urlsafe(24) for action in ('in','break','resume','out')}), status_code
 
     @team.get('/owner/team/card/<int:member_id>')
@@ -1623,59 +1644,6 @@ def install(app, db, require_owner, public_link):
             abort(403)
         abort(404)
 
-    def normalize_employee_photo(photo):
-        if len(photo.stream.read(2 * 1024 * 1024 + 1)) > 2 * 1024 * 1024:
-            return None, ('Choose a photo no larger than 2 MB.', 413)
-        photo.stream.seek(0)
-        try:
-            with Image.open(photo.stream, formats=['JPEG', 'PNG', 'WEBP']) as source:
-                if source.width * source.height > 12_000_000:
-                    return None, ('Choose a smaller photo.', 413)
-                image = ImageOps.exif_transpose(source)
-                image.thumbnail((512, 512))
-                clean = Image.new('RGB', image.size)
-                clean.paste(image.convert('RGB'))
-                output = io.BytesIO()
-                clean.save(output, 'JPEG', quality=85)
-                image_bytes = output.getvalue()
-        except (OSError, UnidentifiedImageError, Image.DecompressionBombError, ValueError):
-            return None, ('Choose a valid JPEG, PNG, or WebP photo.', 400)
-        return image_bytes, None
-
-    @team.route('/owner/team/photo/<int:member_id>', methods=['GET', 'POST'])
-    def employee_photo(member_id):
-        require_owner()
-        if not session.get('staff'):
-            abort(403)
-        conn = db()
-        if request.method == 'GET':
-            photo = conn.execute('SELECT jpeg FROM team_member_photos WHERE member=?', (member_id,)).fetchone()
-            if not photo:
-                abort(404)
-            return send_file(io.BytesIO(photo['jpeg']), mimetype='image/jpeg')
-        action = request.form.get('action')
-        if action not in ('upload', 'remove'):
-            abort(400)
-        image_bytes = None
-        if action == 'upload':
-            photo = request.files.get('photo')
-            if not photo or not photo.filename:
-                return 'Choose a JPEG, PNG, or WebP photo.', 400
-            image_bytes, photo_error = normalize_employee_photo(photo)
-            if photo_error:
-                return photo_error
-        with conn:
-            conn.execute('BEGIN IMMEDIATE')
-            if not conn.execute('SELECT 1 FROM team_members WHERE id=?', (member_id,)).fetchone():
-                abort(404)
-            if image_bytes is None:
-                conn.execute('DELETE FROM team_member_photos WHERE member=?', (member_id,))
-                audit(conn, member_id, 'Owner removed employee photo')
-            else:
-                conn.execute('INSERT OR REPLACE INTO team_member_photos VALUES (?,?)', (member_id, image_bytes))
-                audit(conn, member_id, 'Owner updated employee photo')
-        return redirect(url_for('team.owner', _anchor=f'employee-{member_id}'), 303)
-
     @team.route('/owner/team', methods=['GET', 'POST'])
     def owner():
         require_owner()
@@ -1689,6 +1657,8 @@ def install(app, db, require_owner, public_link):
         team_shift = request.args.get('team_shift')
         if request.method == 'POST':
             action = request.form.get('action')
+            if action == 'add' and request.files.get('photo'):
+                return 'Employee photos are no longer supported.', 400
             if action in ('manager-policy', 'split-barback', 'allocate-barback', 'tip-policy',
                           'barback-visibility', 'card', 'revoke', 'lost', 'enable-badge'):
                 abort(404)
@@ -1707,6 +1677,44 @@ def install(app, db, require_owner, public_link):
                 contact_valid = False
             if action in ('add','edit-employee') and not contact_valid:
                 error = 'Enter a valid email address, phone number, and hire date, or leave them blank.'
+            elif action in ('issue-qr', 'register-nfc', 'disable-credential'):
+                member_id = request.form.get('member', '')
+                if not member_id.isdigit():
+                    abort(400)
+                member_id = int(member_id)
+                employee = conn.execute('SELECT id,active FROM team_members WHERE id=?', (member_id,)).fetchone()
+                if not employee or not employee['active']:
+                    abort(404)
+                kind = 'QR' if action == 'issue-qr' else 'NFC' if action == 'register-nfc' else request.form.get('kind')
+                if kind not in ('QR', 'NFC'):
+                    abort(400)
+                credential = secrets.token_urlsafe(32) if kind == 'QR' and action == 'issue-qr' else request.form.get('credential', '').strip()
+                if action == 'register-nfc' and not re.fullmatch(r'ACR122U-[0-9A-F]{8,20}', credential):
+                    error = 'Tap a card on the Mac reader before saving.'
+                else:
+                    with conn:
+                        conn.execute('BEGIN IMMEDIATE')
+                        existing = conn.execute("SELECT id FROM team_badges WHERE digest=? AND member<>?",
+                                                (badge_digest(credential), member_id)).fetchone() if credential else None
+                        if existing:
+                            error = 'This card is already assigned. Use another card.'
+                        else:
+                            now_badge = int(time.time())
+                            retired = conn.execute("""UPDATE team_badges SET status='Disabled',retired=?
+                                WHERE member=? AND kind=? AND status='Active' RETURNING id""",
+                                (now_badge, member_id, kind)).fetchall()
+                            conn.executemany('DELETE FROM team_sessions WHERE badge=?',
+                                             ((row['id'],) for row in retired))
+                            conn.executemany('INSERT INTO team_badge_events(badge,at,status,note) VALUES (?,?,?,?)',
+                                ((row['id'], now_badge, 'Disabled', 'Owner replaced or disabled credential') for row in retired))
+                            if action != 'disable-credential':
+                                conn.execute("""INSERT INTO team_badges(member,kind,digest,qr_token,issued,status)
+                                    VALUES (?,?,?,?,?,'Active')
+                                    ON CONFLICT(digest) DO UPDATE SET status='Active',retired=NULL,issued=excluded.issued""",
+                                    (member_id, kind, badge_digest(credential), credential if kind == 'QR' else None, now_badge))
+                            audit(conn, member_id, f'Owner {"disabled" if action == "disable-credential" else "replaced" if retired else "issued"} {kind} credential')
+                    if not error:
+                        return redirect(url_for('team.owner', _anchor=f'employee-{member_id}'), 303)
             elif action in ('coverage-approve', 'coverage-deny', 'coverage-seen'):
                 error = update_coverage(conn, action)
                 if not error:
@@ -1836,10 +1844,6 @@ def install(app, db, require_owner, public_link):
                 error = review_tip(conn)
             elif action == 'add' and 0 < len(name) <= 100 and role in ROLES and (
                     not pin or re.fullmatch(r'[0-9]{6,12}', pin)):
-                photo = request.files.get('photo')
-                image_bytes, photo_error = normalize_employee_photo(photo) if photo else (None, None)
-                if photo_error:
-                    return photo_error
                 with conn:
                     member = conn.execute('INSERT INTO team_members(name,role,pin,created_at) VALUES (?,?,?,?)',
                                           (name, role, generate_password_hash(pin or secrets.token_urlsafe(32)),
@@ -1851,8 +1855,6 @@ def install(app, db, require_owner, public_link):
                     if any(contact):
                         conn.execute('INSERT INTO team_member_profiles(member,email,phone,hire_date) VALUES (?,?,?,?)',
                                      (member, *contact))
-                    if image_bytes is not None:
-                        conn.execute('INSERT INTO team_member_photos VALUES (?,?)', (member, image_bytes))
                     if not pin:
                         invitation = issue_setup_code(conn, member)
                         invite_name = name
@@ -1901,7 +1903,8 @@ def install(app, db, require_owner, public_link):
             writer = csv.writer(output)
             writer.writerow(['Bar', 'Address', 'Employee ID', 'Employee', 'Role', 'Pacific work date',
                              'Scheduled start', 'Scheduled end', 'Clock in', 'Clock out',
-                             'Break minutes', 'Hours', 'Reported bartender tips', 'Reported barback earnings',
+                             'Break minutes', 'Hours', 'Reported bartender tips', 'Reported POS tips',
+                             'Reported cash tips', 'Reported barback earnings',
                              'Earnings report status',
                              'Review status', 'Correction history', 'Employee timestamp', 'Owner timestamp',
                              'Clock-in identification', 'Clock-in station', 'Shift status',
@@ -1944,6 +1947,8 @@ def install(app, db, require_owner, public_link):
                                  row['breaks'] // 60,
                                  round((row['ended'] - row['started'] - row['breaks']) / 3600, 2) if row['ended'] else '',
                                  money(row['tips']) if row['role'] == 'Bartender' and row['tips'] is not None else '',
+                                 money(row['card_tips']) if row['role'] == 'Bartender' and row['card_tips'] is not None else '',
+                                 money(row['cash_tips']) if row['role'] == 'Bartender' and row['cash_tips'] is not None else '',
                                  money(row['tips']) if row['role'] == 'Barback' and row['tips'] is not None else '',
                                  ('Reviewed' if row['tip_status'] == 'Owner reviewed' else row['tip_status'])
                                  if row['role'] in ('Bartender', 'Barback') and row['ended'] else '',
@@ -1970,8 +1975,11 @@ def install(app, db, require_owner, public_link):
                     team_window=team_window,
                     period_start=first.strftime('%b %d, %Y') if 'from' in filters else None,
                     period_end=last.strftime('%b %d, %Y') if 'through' in filters else None,
-                    employees=conn.execute("""SELECT m.*,p.email,p.phone,p.hire_date,COALESCE(p.revision,0) AS profile_version,
-                                              EXISTS(SELECT 1 FROM team_member_photos WHERE member=m.id) AS has_photo
+                    badges={row['member']: row for row in conn.execute("""SELECT member,
+                        MAX(CASE WHEN kind='NFC' THEN 1 ELSE 0 END) AS nfc,
+                        MAX(CASE WHEN kind='QR' THEN 1 ELSE 0 END) AS qr
+                        FROM team_badges WHERE status='Active' GROUP BY member""")},
+                    employees=conn.execute("""SELECT m.*,p.email,p.phone,p.hire_date,COALESCE(p.revision,0) AS profile_version
                                             FROM team_members m LEFT JOIN team_member_profiles p ON p.member=m.id
                                             ORDER BY m.name""").fetchall())
 

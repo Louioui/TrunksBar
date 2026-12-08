@@ -37,7 +37,10 @@ class MacReader:
         protocol = ctypes.c_uint32()
         result = self.pcsc.SCardConnect(self.context, reader, 2, 3, ctypes.byref(card), ctypes.byref(protocol))
         if result:
-            return None  # No card on the reader yet.
+            code = result & 0xffffffff
+            if code in (0x8010000C, 0x80100069):  # No smart card / card removed.
+                return None
+            raise RuntimeError(f'Card reader connection failed: 0x{code:08X}')
         try:
             class PCI(ctypes.Structure):
                 _fields_ = [('protocol', ctypes.c_uint32), ('length', ctypes.c_uint32)]
@@ -69,12 +72,19 @@ def enroll(db_path, member, uid):
         owner = conn.execute('SELECT member FROM team_badges WHERE digest=?', (badge_digest(code),)).fetchone()
         if owner and owner[0] != member:
             raise ValueError('Card is already assigned to another employee')
-        conn.execute("UPDATE team_badges SET status='Disabled',retired=? WHERE member=? AND kind='NFC' AND status='Active'",
-                     (int(time.time()), member))
+        now = int(time.time())
+        retired = conn.execute("""UPDATE team_badges SET status='Disabled',retired=?
+            WHERE member=? AND kind='NFC' AND status='Active' RETURNING id""",
+            (now, member)).fetchall()
+        conn.executemany('DELETE FROM team_sessions WHERE badge=?', ((row[0],) for row in retired))
+        conn.executemany('INSERT INTO team_badge_events(badge,at,status,note) VALUES (?,?,?,?)',
+                         ((row[0], now, 'Disabled', 'Owner replaced NFC credential') for row in retired))
         conn.execute("""INSERT INTO team_badges(member,kind,digest,issued,status)
             VALUES (?, 'NFC', ?, ?, 'Active')
-            ON CONFLICT(digest) DO UPDATE SET status='Active',retired=NULL""",
-            (member, badge_digest(code), int(time.time())))
+            ON CONFLICT(digest) DO UPDATE SET status='Active',retired=NULL,issued=excluded.issued""",
+            (member, badge_digest(code), now))
+        conn.execute('INSERT INTO team_audit VALUES (?,?,?)',
+                     (now, member, 'Owner replaced NFC credential' if retired else 'Owner issued NFC credential'))
 
 
 def issue_qr(db_path, member, output):
@@ -84,11 +94,18 @@ def issue_qr(db_path, member, output):
         conn.execute('BEGIN IMMEDIATE')
         if not conn.execute('SELECT 1 FROM team_members WHERE id=? AND active=1', (member,)).fetchone():
             raise ValueError('Employee ID is not active')
-        conn.execute("UPDATE team_badges SET status='Disabled',retired=? WHERE member=? AND kind='QR' AND status='Active'",
-                     (int(time.time()), member))
+        now = int(time.time())
+        retired = conn.execute("""UPDATE team_badges SET status='Disabled',retired=?
+            WHERE member=? AND kind='QR' AND status='Active' RETURNING id""",
+            (now, member)).fetchall()
+        conn.executemany('DELETE FROM team_sessions WHERE badge=?', ((row[0],) for row in retired))
+        conn.executemany('INSERT INTO team_badge_events(badge,at,status,note) VALUES (?,?,?,?)',
+                         ((row[0], now, 'Disabled', 'Owner replaced QR credential') for row in retired))
         conn.execute("""INSERT INTO team_badges(member,kind,digest,qr_token,issued,status)
             VALUES (?, 'QR', ?, ?, ?, 'Active')""",
-            (member, badge_digest(code), code, int(time.time())))
+            (member, badge_digest(code), code, now))
+        conn.execute('INSERT INTO team_audit VALUES (?,?,?)',
+                     (now, member, 'Owner replaced QR credential' if retired else 'Owner issued QR credential'))
     output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
     qrcode.make(code).save(output)
@@ -96,15 +113,44 @@ def issue_qr(db_path, member, output):
     return output
 
 
-def serve(reader, origin, port):
+def create_server(reader, origin, port):
     class Handler(BaseHTTPRequestHandler):
+        def do_OPTIONS(self):
+            if (urlsplit(self.path).path != '/scan'
+                    or self.headers.get('Origin') != origin
+                    or self.headers.get('Access-Control-Request-Method') != 'GET'):
+                self.send_response(403)
+                self.send_header('Cache-Control', 'no-store')
+                self.end_headers()
+                return
+            self.send_response(204)
+            self.send_header('Access-Control-Allow-Origin', origin)
+            self.send_header('Access-Control-Allow-Methods', 'GET')
+            if self.headers.get('Access-Control-Request-Private-Network') == 'true':
+                self.send_header('Access-Control-Allow-Private-Network', 'true')
+            self.send_header('Vary', 'Origin')
+            self.send_header('Cache-Control', 'no-store')
+            self.end_headers()
+
         def do_GET(self):
-            if urlsplit(self.path).path != '/scan' or self.headers.get('Origin') != origin:
-                self.send_error(403)
+            if urlsplit(self.path).path != '/scan':
+                self.send_error(404)
+                return
+            requester = self.headers.get('Origin')
+            if requester != origin:
+                self.send_response(403)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Cache-Control', 'no-store')
+                if requester and requester != 'null':
+                    self.send_header('Access-Control-Allow-Origin', requester)
+                    self.send_header('Vary', 'Origin')
+                self.end_headers()
+                self.wfile.write(b'{"error":"origin_rejected"}')
                 return
             try:
                 uid = reader.read_uid()
-                payload = json.dumps({'credential': credential(uid) if uid else None}).encode()
+                payload = json.dumps({'status': 'card' if uid else 'waiting',
+                                      'credential': credential(uid) if uid else None}).encode()
                 self.send_response(200)
             except RuntimeError as error:
                 payload = json.dumps({'error': str(error)}).encode()
@@ -116,7 +162,11 @@ def serve(reader, origin, port):
             self.end_headers()
             self.wfile.write(payload)
 
-    ThreadingHTTPServer(('127.0.0.1', port), Handler).serve_forever()
+    return ThreadingHTTPServer(('127.0.0.1', port), Handler)
+
+
+def serve(reader, origin, port):
+    create_server(reader, origin, port).serve_forever()
 
 
 def main():
