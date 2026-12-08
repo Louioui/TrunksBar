@@ -3,43 +3,91 @@ const tipCurrency = new Intl.NumberFormat('en-US', {style: 'currency', currency:
 const badgeEntry = document.querySelector('[data-badge-entry]');
 const badgeStatus = document.querySelector('[data-badge-status]');
 const pinSubmit = document.querySelector('[data-pin-submit]');
+const sharedReceipt = document.querySelector('[data-shared-clock-receipt]');
+if (sharedReceipt) {
+    const hideReceipt = () => sharedReceipt.remove();
+    const expires = Date.now() + 15000;
+    setTimeout(hideReceipt, 15000);
+    badgeEntry?.form.addEventListener('focusin', hideReceipt, {once: true});
+    window.addEventListener('pageshow', () => {
+        if (Date.now() >= expires) hideReceipt();
+    });
+}
 if (badgeEntry && pinSubmit) {
     pinSubmit.addEventListener('click', () => {
         badgeEntry.value = '';
         if (badgeEntry.form?.elements.credential_kind) badgeEntry.form.elements.credential_kind.value = '';
     });
 }
+async function readMacReader(signal) {
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    if (signal?.aborted) cancel();
+    signal?.addEventListener('abort', cancel, {once: true});
+    const timeout = setTimeout(cancel, 2500);
+    try {
+        const response = await fetch('http://127.0.0.1:8765/scan', {signal: controller.signal, cache: 'no-store'});
+        if (response.status === 403) throw new Error('origin_rejected');
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'bridge_unavailable');
+        if (result.credential && !/^ACR122U-[0-9A-F]{8,20}$/.test(result.credential)) {
+            throw new Error('Card UID read failed');
+        }
+        return result;
+    } catch (error) {
+        if (controller.signal.aborted && !signal?.aborted) throw new Error('reader_timeout');
+        throw error;
+    } finally {
+        clearTimeout(timeout);
+        signal?.removeEventListener('abort', cancel);
+    }
+}
 for (const button of document.querySelectorAll('[data-owner-nfc-read]')) {
     button.addEventListener('click', async () => {
         const form = button.form;
         const status = form.querySelector('[data-owner-nfc-status]');
+        const save = form.querySelector('[data-owner-nfc-save]');
+        const demoButtons = form.querySelectorAll('[data-demo-nfc-assign]');
         button.disabled = true;
+        save.disabled = true;
+        for (const demoButton of demoButtons) demoButton.disabled = true;
+        form.elements.credential.value = '';
         status.textContent = 'Hold the card on the Mac reader…';
         try {
             for (let attempt = 0; attempt < 30; attempt++) {
-                const response = await fetch('http://127.0.0.1:8765/scan', {cache: 'no-store'});
-                if (response.status === 403) throw new Error('origin_rejected');
-                const result = await response.json();
-                if (!response.ok) throw new Error(result.error || 'bridge_unavailable');
-                if (result.credential) {
-                    form.elements.credential.value = result.credential;
-                    status.textContent = 'Card read. Select Assign NFC card to save.';
+                const {credential, status: readerStatus} = await readMacReader();
+                if (credential) {
+                    form.elements.credential.value = credential;
+                    save.disabled = false;
+                    status.textContent = 'Card read. Save the badge to continue.';
                     return;
                 }
+                if (readerStatus === 'busy') status.textContent = 'NFC reader busy. Keep the card nearby and wait a moment.';
                 await new Promise(resolve => setTimeout(resolve, 350));
             }
             status.textContent = 'No card read. Try again or use PIN sign-in.';
         } catch (error) {
             status.textContent = error.message === 'origin_rejected'
-                ? 'Reader setup does not match this website. Ask the owner to restart the bridge with this site address.'
+                ? 'This reader is set up for a different website address. Reopen the reader setup on this Mac.'
+                : error.message === 'reader_timeout'
+                ? 'NFC reader stopped responding. Check the reader and select Read card to try again.'
                 : /ACR122U|PC\/SC|readers found/i.test(error.message)
                 ? 'NFC reader disconnected. Check its USB cable.'
                 : /Card UID read failed|Card reader connection failed/i.test(error.message)
                 ? 'Card read failed. Try the card again or use a personal PIN.'
-                : 'Mac reader bridge not running. Start it on this Mac.';
+                : 'NFC reader unavailable. Check that it is plugged in and its reader service is running on this Mac.';
         } finally {
             button.disabled = false;
+            for (const demoButton of demoButtons) demoButton.disabled = false;
         }
+    });
+}
+for (const button of document.querySelectorAll('[data-demo-nfc-assign]')) {
+    button.addEventListener('click', () => {
+        const form = button.form;
+        form.elements.credential.value = button.dataset.demoNfcAssign;
+        form.querySelector('[data-owner-nfc-save]').disabled = false;
+        form.querySelector('[data-owner-nfc-status]').textContent = 'Sample badge read. Save the badge to continue.';
     });
 }
 function signInWithBadge(value, kind = 'QR') {
@@ -54,51 +102,71 @@ function signInWithBadge(value, kind = 'QR') {
     badgeEntry.form.requestSubmit();
     return true;
 }
+for (const button of document.querySelectorAll('[data-demo-nfc-scan]')) {
+    button.addEventListener('click', () => signInWithBadge(button.dataset.demoNfcScan, 'NFC'));
+}
 const localNfc = document.querySelector('[data-local-nfc]');
 if (badgeEntry && localNfc && globalThis.fetch && globalThis.AbortController) {
     const start = localNfc.querySelector('[data-local-nfc-start]');
     const cancel = localNfc.querySelector('[data-local-nfc-cancel]');
     const status = localNfc.querySelector('[role=status]');
+    const fallback = localNfc.querySelector('[data-local-nfc-pin]');
     let active;
-    const stop = message => {
+    const stop = (message, fallbackAvailable = false) => {
         active?.abort();
         active = undefined;
         start.disabled = false;
         cancel.hidden = true;
+        fallback.hidden = !fallbackAvailable;
         status.textContent = message;
     };
     cancel.addEventListener('click', () => stop('Scan canceled.'));
+    const otherMethod = () => {
+        if (active) stop('NFC scan canceled. Continue with your chosen sign-in.');
+    };
+    badgeEntry.form.addEventListener('submit', otherMethod);
+    badgeEntry.form.addEventListener('input', event => {
+        if (event.target === badgeEntry || event.target === badgeEntry.form.elements.pin) otherMethod();
+    });
+    badgeEntry.form.addEventListener('click', event => {
+        if (event.target.closest('[data-camera-start], [data-nfc-start], [data-demo-nfc-scan]')) otherMethod();
+    });
     start.addEventListener('click', async () => {
         const controller = new AbortController();
         active = controller;
         start.disabled = true;
         cancel.hidden = false;
+        fallback.hidden = true;
         status.textContent = 'Hold your card on the Mac reader.';
-        while (active === controller) {
+        for (let attempt = 0; active === controller && attempt < 30; attempt++) {
             try {
-                const response = await fetch('http://127.0.0.1:8765/scan', {signal: controller.signal, cache: 'no-store'});
-                if (response.status === 403) throw new Error('origin_rejected');
-                const result = await response.json();
-                if (!response.ok) throw new Error(result.error || 'bridge_unavailable');
+                const {credential, status: readerStatus} = await readMacReader(controller.signal);
                 if (active !== controller) break;
-                if (result.credential) {
+                if (credential) {
                     stop('Card read. Signing in…');
-                    signInWithBadge(result.credential, 'NFC');
+                    signInWithBadge(credential, 'NFC');
                     break;
                 }
-                status.textContent = 'Reader connected. Hold your card or keyfob on it.';
+                status.textContent = readerStatus === 'busy' ? 'NFC reader busy. You can still use your personal PIN.'
+                    : 'Reader connected. Hold your card or keyfob on it.';
             } catch (error) {
-                if (active === controller) stop(error.message === 'origin_rejected'
-                    ? 'Reader setup does not match this website. Use your PIN and ask the owner for help.'
-                    : /ACR122U|PC\/SC|readers found/i.test(error.message)
-                    ? 'NFC reader disconnected. Check its USB cable or use your personal PIN.'
-                    : /Card UID read failed|Card reader connection failed/i.test(error.message)
-                    ? 'Card read failed. Try again or use your personal PIN.'
-                    : 'Mac reader bridge not running. Use your personal PIN and ask the owner to start it.');
+                if (active === controller) {
+                    const failedCard = /Card UID read failed|Card reader connection failed/i.test(error.message);
+                    const disconnected = /ACR122U|PC\/SC|readers found/i.test(error.message);
+                    stop(failedCard ? 'Card read failed. Try again or use your personal PIN.'
+                        : error.message === 'reader_timeout' ? 'NFC reader stopped responding. Try again or use your personal PIN.'
+                        : disconnected ? 'NFC reader disconnected. Use your personal PIN or check the USB cable.'
+                        : 'NFC reader unavailable. Use your personal PIN or ask the owner for help.', true);
+                    if (!failedCard) {
+                        const body = new URLSearchParams({csrf: badgeEntry.form.elements.csrf.value});
+                        fetch('/team-clock/reader-unavailable', {method: 'POST', body}).catch(() => {});
+                    }
+                }
                 break;
             }
             await new Promise(resolve => setTimeout(resolve, 350));
         }
+        if (active === controller) stop('No card read. Try again or use your personal PIN.', true);
     });
 }
 const webNfc = document.querySelector('[data-web-nfc]');
@@ -178,12 +246,13 @@ if (camera && badgeEntry && navigator.mediaDevices?.getUserMedia) {
     const cancel = camera.querySelector('[data-camera-cancel]');
     const video = camera.querySelector('video');
     const status = camera.querySelector('[role=status]');
+    const pinFallback = camera.querySelector('[data-camera-pin]');
     let stream;
     let generation = 0;
     let timer;
     let decoderLoad;
 
-    function stopCamera(message = '') {
+    function stopCamera(message = '', offerPin = false) {
         generation++;
         clearTimeout(timer);
         stream?.getTracks().forEach(track => track.stop());
@@ -193,6 +262,7 @@ if (camera && badgeEntry && navigator.mediaDevices?.getUserMedia) {
         cancel.hidden = true;
         start.disabled = false;
         status.textContent = message;
+        if (pinFallback) pinFallback.hidden = !offerPin;
     }
 
     async function cameraDecoder() {
@@ -242,9 +312,10 @@ if (camera && badgeEntry && navigator.mediaDevices?.getUserMedia) {
         const attempt = ++generation;
         start.disabled = true;
         cancel.hidden = false;
+        if (pinFallback) pinFallback.hidden = true;
         status.textContent = 'Waiting for camera permission…';
         timer = setTimeout(() => {
-            if (attempt === generation) stopCamera('Camera timed out. Use your personal PIN or try again.');
+            if (attempt === generation) stopCamera('Camera timed out. Use your personal PIN or try again.', true);
         }, 30000);
         try {
             const detector = await cameraDecoder();
@@ -265,7 +336,7 @@ if (camera && badgeEntry && navigator.mediaDevices?.getUserMedia) {
             async function scan() {
                 if (attempt !== generation) return;
                 if (Date.now() >= deadline) {
-                    stopCamera('Scan timed out. Try again or use your personal PIN.');
+                    stopCamera('Scan timed out. Try again or use your personal PIN.', true);
                     return;
                 }
                 try {
@@ -283,14 +354,14 @@ if (camera && badgeEntry && navigator.mediaDevices?.getUserMedia) {
                     }
                     timer = setTimeout(scan, 250);
                 } catch {
-                    if (attempt === generation) stopCamera('Could not read the camera. Use your personal PIN.');
+                    if (attempt === generation) stopCamera('Could not read the camera. Use your personal PIN.', true);
                 }
             }
             scan();
         } catch (error) {
             if (attempt === generation) stopCamera(error?.name === 'NotAllowedError'
                 ? 'Camera permission denied. Use the USB scanner or your personal PIN.'
-                : 'Camera unavailable. Use the USB scanner or your personal PIN.');
+                : 'Camera unavailable. Use the USB scanner or your personal PIN.', true);
         }
     });
     cancel.addEventListener('click', () => stopCamera());
@@ -510,6 +581,17 @@ if (teamSession) {
 }
 
 document.querySelector('[data-team-print]')?.addEventListener('click', () => window.print());
+
+for (const prompt of document.querySelectorAll('[data-clock-change]')) {
+    const form = prompt.closest('form');
+    function resetChoice() {
+        prompt.hidden = true;
+        const choice = prompt.querySelector('select');
+        if (choice) choice.disabled = true;
+    }
+    form.elements[prompt.dataset.clockChange].addEventListener('input', resetChoice);
+    form.querySelector('[data-schedule-choice]')?.addEventListener('change', resetChoice);
+}
 
 const scheduleEditor = document.querySelector('[data-schedule-editor]');
 if (scheduleEditor) {

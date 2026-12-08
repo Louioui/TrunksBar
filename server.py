@@ -660,9 +660,14 @@ def set_browser_headers(response):
         response.headers['X-Robots-Tag'] = 'noindex, nofollow'
     if response.mimetype == 'text/html':
         response.headers['X-Frame-Options'] = 'DENY'
+        reader_connection = (
+            "connect-src 'self' http://127.0.0.1:8765/scan; "
+            if request.endpoint in ('team.clock', 'team.owner') else ''
+        )
         response.headers['Content-Security-Policy'] = (
             "default-src 'self'; "
             f"script-src 'self' 'nonce-{script_nonce()}'; "
+            f"{reader_connection}"
             "style-src 'self'; object-src 'none'; base-uri 'none'; "
             "frame-ancestors 'none'; form-action 'self'"
         )

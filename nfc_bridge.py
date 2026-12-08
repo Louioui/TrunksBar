@@ -3,11 +3,13 @@ import argparse
 import ctypes
 import json
 import os
+import re
 import secrets
 import sqlite3
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Lock
 from urllib.parse import parse_qs, urlsplit
 
 from team_clock import badge_digest
@@ -16,18 +18,24 @@ from team_clock import badge_digest
 class MacReader:
     def __init__(self):
         self.pcsc = ctypes.CDLL('/System/Library/Frameworks/PCSC.framework/PCSC')
-        self.context = ctypes.c_uint64()
-        result = self.pcsc.SCardEstablishContext(0, None, None, ctypes.byref(self.context))
-        if result:
-            raise RuntimeError(f'PC/SC unavailable: {result}')
 
     def read_uid(self):
+        context = ctypes.c_uint64()
+        result = self.pcsc.SCardEstablishContext(0, None, None, ctypes.byref(context))
+        if result:
+            raise RuntimeError(f'PC/SC unavailable: {result}')
+        try:
+            return self._read_uid(context)
+        finally:
+            self.pcsc.SCardReleaseContext(context)
+
+    def _read_uid(self, context):
         size = ctypes.c_uint32(0)
-        self.pcsc.SCardListReaders(self.context, None, None, ctypes.byref(size))
+        self.pcsc.SCardListReaders(context, None, None, ctypes.byref(size))
         if not size.value:
             raise RuntimeError('No PC/SC readers found')
         names = ctypes.create_string_buffer(size.value)
-        result = self.pcsc.SCardListReaders(self.context, None, names, ctypes.byref(size))
+        result = self.pcsc.SCardListReaders(context, None, names, ctypes.byref(size))
         if result:
             raise RuntimeError(f'Cannot list readers: {result}')
         reader = next((name for name in names.raw.split(b'\0') if b'ACR122U' in name), None)
@@ -35,7 +43,7 @@ class MacReader:
             raise RuntimeError('ACR122U not found')
         card = ctypes.c_uint64()
         protocol = ctypes.c_uint32()
-        result = self.pcsc.SCardConnect(self.context, reader, 2, 3, ctypes.byref(card), ctypes.byref(protocol))
+        result = self.pcsc.SCardConnect(context, reader, 2, 3, ctypes.byref(card), ctypes.byref(protocol))
         if result:
             code = result & 0xffffffff
             if code in (0x8010000C, 0x80100069):  # No smart card / card removed.
@@ -58,7 +66,7 @@ class MacReader:
 
 
 def credential(uid):
-    if not uid or not all(ch in '0123456789ABCDEF' for ch in uid.upper()) or len(uid) % 2:
+    if not isinstance(uid, str) or not re.fullmatch(r'(?:[0-9A-Fa-f]{2}){4,10}', uid):
         raise ValueError('Invalid NFC card UID')
     return 'ACR122U-' + uid.upper()
 
@@ -114,6 +122,9 @@ def issue_qr(db_path, member, output):
 
 
 def create_server(reader, origin, port):
+    # The same USB reader can be reached from multiple browser tabs. Never queue another hardware call behind a stalled one.
+    scan_lock = Lock()
+
     class Handler(BaseHTTPRequestHandler):
         def do_OPTIONS(self):
             if (urlsplit(self.path).path != '/scan'
@@ -148,10 +159,19 @@ def create_server(reader, origin, port):
                 self.wfile.write(b'{"error":"origin_rejected"}')
                 return
             try:
-                uid = reader.read_uid()
-                payload = json.dumps({'status': 'card' if uid else 'waiting',
-                                      'credential': credential(uid) if uid else None}).encode()
+                if scan_lock.acquire(blocking=False):
+                    try:
+                        uid = reader.read_uid()
+                        payload = json.dumps({'status': 'card' if uid else 'waiting',
+                                              'credential': credential(uid) if uid else None}).encode()
+                    finally:
+                        scan_lock.release()
+                else:
+                    payload = b'{"status":"busy","credential":null}'
                 self.send_response(200)
+            except ValueError:
+                payload = b'{"error":"Card UID read failed"}'
+                self.send_response(503)
             except RuntimeError as error:
                 payload = json.dumps({'error': str(error)}).encode()
                 self.send_response(503)

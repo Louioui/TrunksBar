@@ -46,6 +46,16 @@ for source, target in [('/qr.png', '/'), ('/menu/qr.png', '/menu')]:
 
 assert submit('/staff', action='login', password='61927083').status_code == 303
 assert 'Owner preview.' in get('/staff').text
+assert 'Tap sample card' in get('/team-clock').text
+assert 'Tap sample keyfob' in get('/team-clock').text
+assert submit('/owner/team', action='add', name='Demo Bard', role='Bartender', pin='682903').status_code == 303
+assert 'Read sample keyfob' in get('/owner/team').text
+for sample in ('DEMO-NFC-CARD', 'DEMO-NFC-KEYFOB'):
+    assert submit('/owner/team', action='register-nfc', member=1, credential=sample).status_code == 303
+    assert submit('/team-clock', action='login', credential=sample, credential_kind='NFC').status_code == 303
+    assert 'Demo Bard' in get('/team-clock').text
+    assert submit('/team-clock', action='signout').status_code == 303
+assert 'Badge disabled' in submit('/team-clock', action='login', credential='DEMO-NFC-CARD').text
 visit = (datetime.now(server.LA).date() + timedelta(days=2)).isoformat()
 saved = submit('/groups', name='Owner Demo QA Guest', email='guest@example.test',
                day=visit, guests=8, note='Sample inquiry for the private demo.')

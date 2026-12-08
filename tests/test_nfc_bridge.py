@@ -19,6 +19,40 @@ class FakeReader:
 
 
 class BridgeHttpTest(unittest.TestCase):
+    def test_a_slow_hardware_read_does_not_queue_a_second_read(self):
+        entered, release = threading.Event(), threading.Event()
+
+        class SlowReader:
+            def read_uid(self):
+                entered.set()
+                if not release.wait(4):
+                    raise RuntimeError('Test reader did not resume')
+                return '04A1B2C3'
+
+        origin = 'https://team.example.test'
+        server = create_server(SlowReader(), origin, 0)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 2)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        url = f'http://127.0.0.1:{server.server_port}/scan'
+
+        def scan():
+            with urlopen(Request(url, headers={'Origin': origin}), timeout=2) as response:
+                return json.load(response)
+
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            pending = worker.submit(scan)
+            try:
+                self.assertTrue(entered.wait(2))
+                self.assertEqual(scan(), {'status': 'busy', 'credential': None})
+            finally:
+                release.set()
+            self.assertEqual(pending.result(timeout=2), {'status': 'card', 'credential': 'ACR122U-04A1B2C3'})
+        self.assertEqual(scan(), {'status': 'card', 'credential': 'ACR122U-04A1B2C3'})
+
     def test_waiting_card_reader_failure_and_origin_rejection(self):
         reader = FakeReader()
         server = create_server(reader, 'https://team.example.test', 0)
@@ -64,3 +98,12 @@ class BridgeHttpTest(unittest.TestCase):
         with self.assertRaises(HTTPError) as failed:
             scan('https://team.example.test')
         self.assertEqual(failed.exception.code, 503)
+        reader.error = None
+        reader.uid = 'XYZ-not-a-card'
+        with self.assertRaises(HTTPError) as malformed:
+            scan('https://team.example.test')
+        self.assertEqual(malformed.exception.code, 503)
+        self.assertEqual(json.load(malformed.exception), {'error': 'Card UID read failed'})
+        reader.uid = '04A1B2C3D4E5F6'
+        with scan('https://team.example.test') as recovered:
+            self.assertEqual(json.load(recovered)['credential'], 'ACR122U-04A1B2C3D4E5F6')

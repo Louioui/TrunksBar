@@ -21,13 +21,13 @@ test('PIN choice clears a failed badge scan before submitting', () => {
 test('Mac reader bridge fake scan signs in with the registered card', async () => {
     let scan;
     let submitted = false;
-    const controls = Object.fromEntries(['[data-local-nfc-start]', '[data-local-nfc-cancel]', '[role=status]']
+    const controls = Object.fromEntries(['[data-local-nfc-start]', '[data-local-nfc-cancel]', '[role=status]', '[data-local-nfc-pin]']
         .map(selector => [selector, {addEventListener(type, handler) { this[type] = handler; }}]));
     const panel = {querySelector: selector => controls[selector]};
     const input = {addEventListener() {},
-        form: {elements: {pin: {value: '123456'}}, requestSubmit() { submitted = true; }}};
+        form: {elements: {pin: {value: '123456'}}, addEventListener() {}, requestSubmit() { submitted = true; }}};
     vm.runInNewContext(source, {
-        AbortController, setTimeout,
+        AbortController, setTimeout, clearTimeout,
         fetch: async url => {
             scan = url;
             return {ok: true, json: async () => ({credential: 'ACR122U-04A1B2C3'})};
@@ -42,24 +42,77 @@ test('Mac reader bridge fake scan signs in with the registered card', async () =
     assert.equal(submitted, true);
 });
 
-test('Mac reader distinguishes unplugged hardware from a stopped bridge', async () => {
+test('Mac reader failures leave a visible PIN option and report outages without sending card data', async () => {
     for (const [fetcher, expected] of [
         [async () => ({ok: false, status: 503, json: async () => ({error: 'ACR122U not found'})}), /reader disconnected/],
-        [async () => { throw new TypeError('Failed to fetch'); }, /bridge not running/],
+        [async () => { throw new TypeError('Failed to fetch'); }, /reader unavailable/],
+        [async () => ({ok: true, json: async () => ({credential: 'not-a-valid-card-read'})}), /Card read failed/],
     ]) {
-        const controls = Object.fromEntries(['[data-local-nfc-start]', '[data-local-nfc-cancel]', '[role=status]']
+        const controls = Object.fromEntries(['[data-local-nfc-start]', '[data-local-nfc-cancel]', '[role=status]', '[data-local-nfc-pin]']
             .map(selector => [selector, {addEventListener(type, handler) { this[type] = handler; }}]));
         const panel = {querySelector: selector => controls[selector]};
-        const input = {addEventListener() {}, form: {elements: {pin: {value: ''}}, requestSubmit() {}}};
+        let report;
+        const input = {addEventListener() {}, form: {elements: {pin: {value: ''}, csrf: {value: 'test-csrf'}}, addEventListener() {},
+            requestSubmit() { assert.fail('Invalid reader result must not submit a badge'); }}};
         vm.runInNewContext(source, {
-            AbortController, setTimeout, fetch: fetcher,
+            AbortController, setTimeout, clearTimeout, URLSearchParams,
+            async fetch(url, options) {
+                if (url === '/team-clock/reader-unavailable') {
+                    report = [options.method, options.body.toString()];
+                    return {ok: true};
+                }
+                return fetcher();
+            },
             document: {querySelector: selector => ({'[data-local-nfc]': panel, '[data-badge-entry]': input})[selector],
                 querySelectorAll: () => []},
         });
         await controls['[data-local-nfc-start]'].click();
         assert.match(controls['[role=status]'].textContent, expected);
         assert.match(controls['[role=status]'].textContent, /personal PIN/);
+        assert.equal(controls['[data-local-nfc-pin]'].hidden, false);
+        assert.deepEqual(report, expected.source === 'Card read failed' ? undefined : ['POST', 'csrf=test-csrf']);
     }
+});
+
+test('a stalled Mac read times out and a deliberate switch to PIN cancels without reporting another outage', async () => {
+    const controls = Object.fromEntries(['[data-local-nfc-start]', '[data-local-nfc-cancel]', '[role=status]', '[data-local-nfc-pin]']
+        .map(selector => [selector, {addEventListener(type, handler) { this[type] = handler; }}]));
+    const listeners = {};
+    const pin = {value: ''};
+    const input = {addEventListener() {}, form: {
+        elements: {pin, csrf: {value: 'test-csrf'}},
+        addEventListener(type, callback) { listeners[type] = callback; },
+        requestSubmit() { assert.fail('A canceled scan must not submit'); },
+    }};
+    let timeout;
+    let timeoutsCleared = 0;
+    let reported = 0;
+    vm.runInNewContext(source, {
+        AbortController, URLSearchParams,
+        setTimeout(callback, ms) { assert.equal(ms, 2500); timeout = callback; return 1; },
+        clearTimeout() { timeoutsCleared++; },
+        async fetch(url, {signal}) {
+            if (url === '/team-clock/reader-unavailable') { reported++; return {ok: true}; }
+            return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+        },
+        document: {
+            querySelector: selector => ({'[data-local-nfc]': {querySelector: s => controls[s]}, '[data-badge-entry]': input})[selector],
+            querySelectorAll: () => [],
+        },
+    });
+    const start = controls['[data-local-nfc-start]'];
+    const first = start.click();
+    timeout();
+    await first;
+    assert.match(controls['[role=status]'].textContent, /stopped responding/);
+    assert.equal(controls['[data-local-nfc-pin]'].hidden, false);
+    const second = start.click();
+    listeners.input({target: pin});
+    await second;
+    assert.match(controls['[role=status]'].textContent, /scan canceled/);
+    assert.equal(start.disabled, false);
+    assert.equal(timeoutsCleared, 2);
+    assert.equal(reported, 1);
 });
 
 test('keyboard QR reader accepts badge tokens and ignores URLs', () => {
@@ -348,7 +401,7 @@ test('clock-out retries keep submitted tip fields fixed until validation permits
     const context = vm.createContext({
         document: {
             querySelector: selector => selector === '[data-tip-draft]' ? form : null,
-            querySelectorAll: () => [form],
+            querySelectorAll: selector => selector === '[data-clock-action]' ? [form] : [],
         },
         window: { location: { pathname: '/team-clock' }, addEventListener() {} },
         sessionStorage: {

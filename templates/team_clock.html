@@ -10,6 +10,8 @@
 <script defer src="/team-clock.js"></script>
 </head>
 <body class="team-page {{ 'owner-view' if owner else 'worker-view' }}">
+{% set failed_action = request.form.get('action') if error else none %}
+{% set failed_shift = request.form.get('shift')|int if error else none %}
 {% macro csrf(action) %}
 <input type="hidden" name="csrf" value="{{ session.csrf }}">
 <input type="hidden" name="action" value="{{ action }}">
@@ -20,19 +22,42 @@
 <li><a href="{{ url_for(endpoint, shift=row.id) }}">{{ row.name }}</a> · {{ row.role }} · {{ 'On break' if row.on_break else 'Working' }} · Since {{ timestamp(row.started) }}</li>
 {% else %}<li>No employees clocked in.</li>{% endfor %}</ul>
 {% endmacro %}
+{% macro clock_change_choice(draft, field, label, original=none) %}
+{% set choices = pacific_candidates(draft.get(field, local_input(original))) if draft or original is not none else none %}
+{% if choices is not none and choices|length == 2 %}
+{% set selection = draft.get(field ~ '_occurrence') or ('first' if original == choices[0] else 'second' if original == choices[1] else '') %}
+<label data-clock-change="{{ field }}">{{ label }} on the night the clocks change
+<select name="{{ field }}_occurrence" required>
+<option value="">Choose which time you mean</option>
+<option value="first"{% if selection == 'first' %} selected{% endif %}>First time · {{ timestamp(choices[0]) }} · Before clocks go back</option>
+<option value="second"{% if selection == 'second' %} selected{% endif %}>Second time · {{ timestamp(choices[1]) }} · After clocks go back</option>
+</select>
+</label>
+{% elif choices is not none and not choices %}
+<p class="team-validation" data-clock-change="{{ field }}">{{ label }} is skipped when the clocks move forward that night. Choose a different time.</p>
+{% endif %}
+{% endmacro %}
 {% macro edit_break(row, item=none) %}
-<details class="team-controls">
+{% set retry = failed_action == 'correct-break' and failed_shift == row.id and request.form.get('break_id', '') == (item.id|string if item else '') %}
+{% set draft = request.form if retry else {} %}
+{% set break_version = (item.started|string ~ ':' ~ (item.ended or '')) if item else '' %}
+{% set changed = retry and item and draft.get('version') != break_version %}
+<details class="team-controls"{% if retry %} open{% endif %}>
 <summary>{{ 'Correct break' if item else 'Record missed break' }}</summary>
 <form method="post" class="team-form">
 {{ csrf('correct-break') }}
 <input type="hidden" name="shift" value="{{ row.id }}">
 {% if item %}
 <input type="hidden" name="break_id" value="{{ item.id }}">
-<input type="hidden" name="version" value="{{ item.started }}:{{ item.ended or '' }}">
+<input type="hidden" name="version" value="{{ break_version }}">
 {% endif %}
-<label>Break start (Pacific)<input name="started" type="datetime-local" step="1" value="{{ local_input(item.started) if item else '' }}" required></label>
-<label>Break end (Pacific)<input name="ended" type="datetime-local" step="1" value="{{ local_input(item.ended) if item else '' }}" required></label>
-<label>Reason<input name="reason" maxlength="500" required></label>
+{% if retry %}<p class="team-validation">{{ error }}</p>{% endif %}
+<label>Break start (Pacific)<input name="started" type="datetime-local" step="1" value="{{ draft.get('started', local_input(item.started) if item else '')[:19] }}" required></label>
+<label>Break end (Pacific)<input name="ended" type="datetime-local" step="1" value="{{ draft.get('ended', local_input(item.ended) if item else '')[:19] }}" required></label>
+{{ clock_change_choice(draft, 'started', 'Break start', item.started if item else none) }}
+{{ clock_change_choice(draft, 'ended', 'Break end', item.ended if item else none) }}
+<label>Reason<input name="reason" maxlength="500" value="{{ draft.get('reason', '')[:500] }}" required></label>
+{% if changed %}<label class="team-checkbox"><input type="checkbox" required> I reviewed the current break ({{ timestamp(item.started) }} to {{ timestamp(item.ended) }}) and want to apply my entries.</label>{% endif %}
 <button class="btn">Save break correction</button>
 </form>
 </details>
@@ -45,10 +70,18 @@
 <h1>{{ 'Owner Console' if owner else 'Manager Console' if manager else 'Team Clock' }}</h1>
 </div>
 {% if station %}<p>Station: {{ station }}</p>{% endif %}
+{% if owner_demo %}<p class="team-controls"><strong>Demo</strong> · Use sample employees and test badges.</p>{% endif %}
 {% if owner %}<p class="team-controls"><a href="/staff">Website settings</a> · <a href="{{ url_for('team.audit_history') }}">Audit history</a> · <a href="{{ url_for('team.emergency_sheet') }}">Emergency time sheet</a></p>{% endif %}
 </header>
-{% if error %}<p role="alert">{{ error }}</p>{% endif %}
-{% if saved %}<div class="clock-receipt" role="status"><span aria-hidden="true">✓</span><div><strong>{{ punch_label or 'Saved successfully' }}</strong><p>Saved successfully at {{ saved }}.</p></div></div>{% endif %}
+{% set schedule_error = error and owner and not filters.get('shift') and request.form.get('action') in ('schedule-add', 'schedule-edit', 'schedule-cancel') %}
+{% if error and not employee_pin_error and not schedule_error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if saved %}<div class="clock-receipt" role="status"{% if kiosk and punch_confirmation %} data-shared-clock-receipt{% endif %}>
+<span aria-hidden="true">✓</span><div>
+<strong>{{ punch_confirmation.label if punch_confirmation else punch_label or 'Saved successfully' }}</strong>
+{% if punch_confirmation %}<p>{{ punch_confirmation.first_name }} · {{ punch_confirmation.role }}</p>{% endif %}
+<p>Saved at {{ saved }}.</p>
+{% if punch_confirmation and punch_confirmation.note %}<p>{{ punch_confirmation.note }}</p>{% endif %}
+</div></div>{% endif %}
 {% if pin_return and not setup %}<p><a class="btn" href="{{ pin_return }}">Return to {{ 'Owner Console' if pin_return.startswith('/owner') else 'Team Clock' }}</a></p>
 {% elif setup_complete %}
 <p role="status">Your PIN is set. Your employee ID is <strong>{{ setup_complete }}</strong>.</p>
@@ -63,6 +96,7 @@
 <button class="btn primary">Set PIN</button>
 </form>
 {% elif owner %}
+{% if owner_notice %}<p role="status" class="team-controls clock-receipt">{{ owner_notice }}</p>{% endif %}
 <nav class="team-controls team-owner-nav" aria-label="Owner Console sections">
 <a href="#team-employees">Employees</a>
 <a href="{{ url_for('team.owner', _anchor='team-schedule') }}">Schedule</a>
@@ -71,7 +105,7 @@
 <a href="{{ url_for('team.owner', shift_state='completed', _anchor='team-reports') }}">Reported earnings</a>
 <a href="{{ url_for('team.owner', _anchor='team-attention') }}">Corrections</a>
 <a href="{{ url_for('team.audit_history') }}">Audit history</a>
-<a href="{{ url_for('team.owner', _anchor='team-reports') }}">Printing and exports</a>
+<a href="{{ url_for('team.owner', _anchor='team-print') }}">Printing and exports</a>
 </nav>
 {% if not filters.get('shift') %}
 <section class="team-controls team-closing" aria-labelledby="closing-summary">
@@ -80,11 +114,17 @@
 <div class="team-closing-columns">
 <div>
 {{ working_now(closing.current, 'team.owner') }}
+<h3>Clocked out today</h3>
+<ul>
+{% for row in closing.completed %}
+<li><a href="{{ url_for('team.owner', shift=row.id, _anchor='team-reports') }}">{{ row.name }}</a> · {{ row.role }} · {{ timestamp(row.ended) }}</li>
+{% else %}<li>No completed shifts today.</li>{% endfor %}
+</ul>
 </div>
 <div>
 <h3 id="team-attention">Needs attention</h3>
 <ul>
-{% for row in closing.long_shifts %}<li><a href="{{ url_for('team.owner', shift=row.id) }}">{{ row.name }}</a> · Possible missed clock-out · Open 12 hours or longer</li>{% endfor %}
+{% for row in closing.long_shifts %}<li><a href="{{ url_for('team.owner', shift=row.id) }}">{{ row.name }}</a> · Possible missed clock-out · Open 12 hours or longer · Flagged {{ timestamp(row.started + 12 * 3600) }}</li>{% endfor %}
 {% for row in closing.timecards_to_review %}<li><a href="{{ url_for('team.owner', shift=row.id) }}">{{ row.name }}</a> · Timecard awaiting review · {{ timestamp(row.started) }}</li>{% endfor %}
 {% for row in closing.missing %}<li><a href="{{ url_for('team.owner', shift=row.id) }}">{{ row.name }}</a> · {{ row.tip_status }}</li>{% endfor %}
 {% for row in closing.awaiting_review %}<li><a href="{{ url_for('team.owner', shift=row.id) }}">{{ row.name }}</a> · {{ 'Awaiting approval' if row.tip_status == 'Owner reviewed' else 'Awaiting review' }} · {{ timestamp(row.started) }}</li>{% endfor %}
@@ -106,53 +146,79 @@
 <li><a href="{{ url_for('team.owner', shift=change.shift) }}">{{ change.name }}</a> · {{ change.kind }} by {{ change.actor }} · {{ timestamp(change.at) }}</li>
 {% else %}<li>No corrections recorded.</li>{% endfor %}
 </ul>
+<details id="team-updates">
+<summary>Recent team updates</summary>
+<ul>
+{% set active_schedule_ids = scheduled_shifts|map(attribute='id')|list %}
+{% for update in owner_updates %}
+{% if update.shift %}{% set link = url_for('team.owner', shift=update.shift, _anchor='team-reports') %}
+{% elif update.scheduled_shift in active_schedule_ids %}{% set link = url_for('team.owner', scheduled_shift=update.scheduled_shift, _anchor='schedule-editor') %}
+{% elif update.scheduled_shift %}{% set link = url_for('team.audit_history', employee=update.member) %}
+{% elif update.member %}{% set link = url_for('team.owner', employee_profile=update.member, _anchor='employee-' ~ update.member) %}
+{% else %}{% set link = none %}{% endif %}
+<li>{% if link %}<a href="{{ link }}">{{ update.message }}</a>{% else %}{{ update.message }}{% endif %}{% if update.name %} · {{ update.name }}{% endif %} · {{ timestamp(update.at) }}</li>
+{% else %}<li>New team updates will appear here.</li>{% endfor %}
+</ul>
+</details>
 </section>
 {% endif %}
 <section class="team-controls" aria-labelledby="team-employees">
 <h2 id="team-employees">Employees</h2>
+<p>Add employees, reset PINs, or replace and disable sign-in badges from an employee’s profile.</p>
 <h3>Add employee</h3>
 <form method="post" class="team-form">
 {{ csrf('add') }}
-<label>Full name<input name="name" required maxlength="100"></label>
-<label>Email (optional)<input name="email" type="email" maxlength="254"></label>
-<label>Phone (optional)<input name="phone" type="tel" maxlength="40"></label>
-<label>Hire date (optional)<input name="hire_date" type="date"></label>
-<label>Role<select name="role">{% for role in roles %}<option>{{ role }}</option>{% endfor %}</select></label>
-<label>Personal PIN (optional)<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{6,12}"></label>
+<label>Full name<input name="name" required maxlength="100" value="{{ employee_draft.get('name', '') }}"></label>
+<label>Email (optional)<input name="email" type="email" maxlength="254" value="{{ employee_draft.get('email', '') }}"></label>
+<label>Phone (optional)<input name="phone" type="tel" maxlength="40" value="{{ employee_draft.get('phone', '') }}"></label>
+<label>Hire date (optional)<input name="hire_date" type="date" value="{{ employee_draft.get('hire_date', '') }}"></label>
+<label>Role<select name="role">{% for role in roles %}<option{% if role == employee_draft.get('role') %} selected{% endif %}>{{ role }}</option>{% endfor %}</select></label>
+<label><span id="employee-pin-label">Personal PIN (optional)</span><input name="pin" type="password" inputmode="numeric" pattern="[0-9]{6,12}"{% if employee_pin_error %} aria-invalid="true" aria-labelledby="employee-pin-label" aria-describedby="employee-pin-error" autofocus{% endif %}>
+{% if employee_pin_error %}<span id="employee-pin-error" class="team-validation" role="alert">{{ error }}</span>{% endif %}</label>
+<p>Leave the PIN blank to let the employee choose their own using a private setup code.</p>
 <button class="btn primary">Add employee</button>
 </form>
 {% if invitation %}
-<p role="status">Give {{ invite_name }} this one-time setup code. It expires in 24 hours.</p>
+<p role="status">Setup code ready. Give {{ invite_name }} this one-time setup code privately so they can choose a PIN. It expires in 24 hours.</p>
 <p><code>{{ invitation }}</code></p>
 <a href="/team-setup">Employee setup page</a>
 {% endif %}
 {% for employee in employees %}
-<details id="employee-{{ employee.id }}">
+{% set retry_profile = failed_action == 'edit-employee' and request.form.get('member')|int == employee.id %}
+{% set profile_draft = request.form if retry_profile else {} %}
+{% set profile_changed = retry_profile and (profile_draft.get('previous_name') != employee.name or profile_draft.get('previous_role') != employee.role or profile_draft.get('profile_version', '0') != employee.profile_version|string) %}
+<details id="employee-{{ employee.id }}"{% if request.args.get('employee_profile')|int == employee.id or retry_profile %} open{% endif %}>
 <summary>{{ employee.name }} · {{ employee.role }} · TB-{{ '%04d'|format(employee.id) }}{% if not employee.active %} · Inactive{% endif %}</summary>
 {% if employee.created_at is not none %}<p>Account created {{ timestamp(employee.created_at) }}</p>{% endif %}
 {% if employee.deactivated_at is not none %}<p>Account deactivated {{ timestamp(employee.deactivated_at) }}</p>{% endif %}
 <p><a href="{{ url_for('team.audit_history', employee=employee.id) }}">View employee activity</a></p>
 {% if employee.active %}
 <div class="team-credentials">
-<h4>Sign-in cards</h4>
-<p>NFC: {{ 'Ready' if badges.get(employee.id) and badges[employee.id].nfc else 'Not assigned' }} · QR: {{ 'Ready' if badges.get(employee.id) and badges[employee.id].qr else 'Not assigned' }}</p>
+{% set badge = badges.get(employee.id) %}
+<h4>Badge and sign-in access</h4>
+<p>Replacing a badge stops the previous badge from working. The employee can still use their PIN.</p>
+<p>NFC: {{ 'Ready' if badge and badge.nfc else 'Disabled' if badge and badge.nfc_disabled else 'Not assigned' }} · QR: {{ 'Ready' if badge and badge.qr else 'Disabled' if badge and badge.qr_disabled else 'Not assigned' }}</p>
 <form method="post" class="team-form">
 {{ csrf('register-nfc') }}<input type="hidden" name="member" value="{{ employee.id }}">
-<label>NFC card or keyfob<input name="credential" data-owner-nfc required readonly placeholder="Tap card on this Mac"></label>
+<input type="hidden" name="credential" data-owner-nfc>
 <button type="button" class="btn" data-owner-nfc-read>Read card</button>
-<button class="btn">{{ 'Replace' if badges.get(employee.id) and badges[employee.id].nfc else 'Assign' }} NFC card</button>
+{% for badge_code in demo_nfc_badges %}<button type="button" class="btn" data-demo-nfc-assign="{{ badge_code }}">Read sample {{ 'card' if loop.first else 'keyfob' }}</button>{% endfor %}
+<button class="btn" data-owner-nfc-save disabled>{{ 'Replace' if badge and badge.nfc else 'Assign' }} NFC card</button>
 <span role="status" data-owner-nfc-status></span>
 </form>
 <form method="post" class="team-form">
 {{ csrf('issue-qr') }}<input type="hidden" name="member" value="{{ employee.id }}">
-<button class="btn">{{ 'Replace' if badges.get(employee.id) and badges[employee.id].qr else 'Issue' }} QR badge</button>
-{% if badges.get(employee.id) and badges[employee.id].qr %}<a class="btn" href="{{ url_for('team.owner_qr_badge', member_id=employee.id) }}">Download QR badge</a>{% endif %}
+<button class="btn">{{ 'Replace' if badge and badge.qr else 'Issue' }} QR badge</button>
+{% if badge and badge.qr %}<a class="btn" href="{{ url_for('team.owner_qr_badge', member_id=employee.id) }}">Download QR badge</a>{% endif %}
 </form>
-{% for kind, ready in [('NFC', badges.get(employee.id).nfc if badges.get(employee.id) else false), ('QR', badges.get(employee.id).qr if badges.get(employee.id) else false)] if ready %}
+{% for kind, ready in [('NFC', badge and badge.nfc), ('QR', badge and badge.qr)] if ready %}
+<details><summary>Disable {{ kind }} badge</summary>
+<p>This badge will stop working immediately. The employee can still sign in with their PIN.</p>
 <form method="post" class="team-form">
 {{ csrf('disable-credential') }}<input type="hidden" name="member" value="{{ employee.id }}"><input type="hidden" name="kind" value="{{ kind }}">
-<button class="btn">Disable {{ kind }} badge</button>
+<button class="btn">Confirm disable {{ kind }} badge</button>
 </form>
+</details>
 {% endfor %}
 </div>
 <form method="post" class="team-form">
@@ -161,18 +227,32 @@
 <input type="hidden" name="previous_name" value="{{ employee.name }}">
 <input type="hidden" name="previous_role" value="{{ employee.role }}">
 <input type="hidden" name="profile_version" value="{{ employee.profile_version }}">
-<label>Full name<input name="name" required maxlength="100" value="{{ employee.name }}"></label>
-<label>Email (optional)<input name="email" type="email" maxlength="254" value="{{ employee.email or '' }}"></label>
-<label>Phone (optional)<input name="phone" type="tel" maxlength="40" value="{{ employee.phone or '' }}"></label>
-<label>Hire date (optional)<input name="hire_date" type="date" value="{{ employee.hire_date or '' }}"></label>
-<label>Role<select name="role">{% for role in roles %}<option {% if role == employee.role %}selected{% endif %}>{{ role }}</option>{% endfor %}</select></label>
+{% if retry_profile %}<p class="team-validation">{{ error }}</p>{% endif %}
+<label>Full name<input name="name" required maxlength="100" value="{{ profile_draft.get('name', employee.name)[:100] }}"></label>
+<label>Email (optional)<input name="email" type="email" maxlength="254" value="{{ profile_draft.get('email', employee.email or '')[:254] }}"></label>
+<label>Phone (optional)<input name="phone" type="tel" maxlength="40" value="{{ profile_draft.get('phone', employee.phone or '')[:40] }}"></label>
+<label>Hire date (optional)<input name="hire_date" type="date" value="{{ profile_draft.get('hire_date', employee.hire_date or '')[:10] }}"></label>
+<label>Role<select name="role">{% for role in roles %}<option {% if role == profile_draft.get('role', employee.role) %}selected{% endif %}>{{ role }}</option>{% endfor %}</select></label>
+{% if profile_changed %}
+<p>Current profile: {{ employee.name }} · {{ employee.role }} · {{ employee.email or 'No email' }} · {{ employee.phone or 'No phone' }} · Hire date {{ employee.hire_date or 'not set' }}</p>
+<label class="team-checkbox"><input type="checkbox" required> I reviewed the current profile and want to apply my entries.</label>
+{% endif %}
 <button class="btn">Save employee profile</button>
 </form>
+<details><summary>Deactivate employee</summary>
+<p>This turns off the employee’s sign-in. Their timecards stay on file.</p>
 <form method="post" class="team-form">
 <input type="hidden" name="csrf" value="{{ session.csrf }}"><input type="hidden" name="member" value="{{ employee.id }}">
-<button class="btn" name="action" value="reset-pin">Reset PIN and issue setup code</button>
-<button class="btn" name="action" value="disable">Deactivate employee</button>
+<button class="btn" name="action" value="disable">Confirm deactivation</button>
 </form>
+</details>
+<details><summary>Reset PIN</summary>
+<p>The old PIN stops working and current sessions end. Timecards stay on file. Give the employee the new setup code privately.</p>
+<form method="post">
+{{ csrf('reset-pin') }}<input type="hidden" name="member" value="{{ employee.id }}">
+<button class="btn">Reset PIN and issue setup code</button>
+</form>
+</details>
 {% else %}
 <form method="post" class="team-form">
 {{ csrf('activate') }}
@@ -187,28 +267,37 @@
 <section class="team-controls" aria-labelledby="team-schedule">
 <h2 id="team-schedule">Shift schedule</h2>
 <p>Assign a shift to send an in-account notification. Employees still clock in when they arrive.</p>
+{% if schedule_error %}<p class="team-validation" role="alert">{{ error }}</p>{% endif %}
+{% set schedule_add = request.form if schedule_error and request.form.get('action') == 'schedule-add' else {} %}
+{% set schedule_edit = request.form if schedule_error and request.form.get('action') == 'schedule-edit' else {} %}
 {% if employees | selectattr('active') | list %}
 <form method="post" action="{{ url_for('team.owner') }}#team-schedule" class="team-form">
 {{ csrf('schedule-add') }}
 <label>Employee<select name="member" required><option value="">Choose employee</option>
-{% for employee in employees if employee.active %}<option value="{{ employee.id }}">{{ employee.name }} · TB-{{ '%04d'|format(employee.id) }}</option>{% endfor %}
+{% for employee in employees if employee.active %}<option value="{{ employee.id }}"{% if employee.id|string == schedule_add.get('member') %} selected{% endif %}>{{ employee.name }} · TB-{{ '%04d'|format(employee.id) }}</option>{% endfor %}
 </select></label>
-<label>Shift role<select name="role" required><option value="">Choose role</option>{% for role in roles %}<option>{{ role }}</option>{% endfor %}</select></label>
-<label>Starts (Pacific)<input name="started" type="datetime-local" required></label>
-<label>Ends (Pacific)<input name="ended" type="datetime-local" required></label>
+<label>Shift role<select name="role" required><option value="">Choose role</option>{% for role in roles %}<option{% if role == schedule_add.get('role') %} selected{% endif %}>{{ role }}</option>{% endfor %}</select></label>
+<label>Starts (Pacific)<input name="started" type="datetime-local" value="{{ schedule_add.get('started', '')[:19] }}" required></label>
+<label>Ends (Pacific)<input name="ended" type="datetime-local" value="{{ schedule_add.get('ended', '')[:19] }}" required></label>
+{{ clock_change_choice(schedule_add, 'started', 'Shift start') }}
+{{ clock_change_choice(schedule_add, 'ended', 'Shift end') }}
 <button class="btn primary">Assign shift and notify employee</button>
 </form>
 {% if scheduled_shifts %}
-<details class="team-schedule-editor">
+{% set schedule_link = scheduled_shifts|selectattr('id', 'equalto', request.args.get('scheduled_shift')|int)|first|default(none) %}
+{% set editing_shift = scheduled_shifts|selectattr('id', 'equalto', schedule_edit.get('scheduled_shift')|int)|first|default(none) if schedule_edit else schedule_link %}
+<details class="team-schedule-editor" id="schedule-editor"{% if schedule_edit or schedule_link %} open{% endif %}>
 <summary>Edit or cancel an assigned shift</summary>
 <form method="post" action="{{ url_for('team.owner') }}#team-schedule" class="team-form" data-schedule-editor>
 <input type="hidden" name="csrf" value="{{ session.csrf }}">
-<input type="hidden" name="scheduled_shift" value="">
-<input type="hidden" name="version" value="">
-<label>Assigned shift<select required data-schedule-choice><option value="">Choose an assigned shift</option>{% for scheduled in scheduled_shifts %}<option value="{{ scheduled.id }}" data-version="{{ scheduled.version }}" data-role="{{ scheduled.role }}" data-started="{{ local_input(scheduled.starts) }}" data-ended="{{ local_input(scheduled.ends) }}">{{ scheduled.name }} · {{ timestamp(scheduled.starts) }}</option>{% endfor %}</select></label>
-<label>Role<select name="role" required>{% for role in roles %}<option>{{ role }}</option>{% endfor %}</select></label>
-<label>Starts (Pacific)<input name="started" type="datetime-local" required></label>
-<label>Ends (Pacific)<input name="ended" type="datetime-local" required></label>
+<input type="hidden" name="scheduled_shift" value="{{ schedule_edit.get('scheduled_shift', '')[:20] if schedule_edit else schedule_link.id if schedule_link else '' }}">
+<input type="hidden" name="version" value="{{ schedule_edit.get('version', '')[:20] if schedule_edit else schedule_link.version if schedule_link else '' }}">
+<label>Assigned shift<select required data-schedule-choice><option value="">Choose an assigned shift</option>{% for scheduled in scheduled_shifts %}<option value="{{ scheduled.id }}" data-version="{{ scheduled.version }}" data-role="{{ scheduled.role }}" data-started="{{ local_input(scheduled.starts) }}" data-ended="{{ local_input(scheduled.ends) }}"{% if scheduled.id|string == schedule_edit.get('scheduled_shift') or (not schedule_edit and schedule_link and scheduled.id == schedule_link.id) %} selected{% endif %}>{{ scheduled.name }} · {{ timestamp(scheduled.starts) }}</option>{% endfor %}</select></label>
+<label>Role<select name="role" required>{% for role in roles %}<option{% if role == (schedule_edit.get('role') if schedule_edit else schedule_link.role if schedule_link else none) %} selected{% endif %}>{{ role }}</option>{% endfor %}</select></label>
+<label>Starts (Pacific)<input name="started" type="datetime-local" value="{{ schedule_edit.get('started', '')[:19] if schedule_edit else local_input(schedule_link.starts) if schedule_link else '' }}" required></label>
+<label>Ends (Pacific)<input name="ended" type="datetime-local" value="{{ schedule_edit.get('ended', '')[:19] if schedule_edit else local_input(schedule_link.ends) if schedule_link else '' }}" required></label>
+{{ clock_change_choice(schedule_edit, 'started', 'Shift start', editing_shift.starts if editing_shift else none) }}
+{{ clock_change_choice(schedule_edit, 'ended', 'Shift end', editing_shift.ends if editing_shift else none) }}
 <div class="team-actions"><button class="btn primary" name="action" value="schedule-edit">Save shift changes</button><button class="btn" name="action" value="schedule-cancel" formnovalidate>Cancel assigned shift</button></div>
 </form>
 </details>
@@ -369,13 +458,17 @@
 {% if kiosk %}<input type="hidden" name="kiosk" value="1">{% endif %}
 {% if station %}<input type="hidden" name="station" value="{{ station }}">{% endif %}
 <span class="clock-symbol" aria-hidden="true"></span>
-<h2>Clock in with one option</h2>
+<h2>Sign in to Team Clock</h2>
 <p class="clock-intro">Choose the quickest way for you. A registered card, keyfob, or QR code signs you in with one scan.</p>
 <div class="clock-signin-options">
+{% if demo_nfc_badges %}<div>
+{% for badge_code in demo_nfc_badges %}<button type="button" class="btn" data-demo-nfc-scan="{{ badge_code }}">Tap sample {{ 'card' if loop.first else 'keyfob' }}</button>{% endfor %}
+</div>{% endif %}
 <div data-local-nfc>
 <button type="button" class="btn" data-local-nfc-start>Tap NFC card or keyfob</button>
 <button type="button" class="btn" data-local-nfc-cancel hidden>Cancel scan</button>
 <p role="status">Use the reader connected to this Mac.</p>
+<p data-local-nfc-pin hidden><a class="btn" href="#team-clock-pin">Use personal PIN</a></p>
 </div>
 <div data-web-nfc hidden>
 <button type="button" class="btn" data-nfc-start>Tap NFC on this device</button>
@@ -387,6 +480,7 @@
 <button class="btn" type="button" data-camera-cancel hidden>Stop camera</button>
 <video class="team-camera-preview" muted playsinline hidden></video>
 <p role="status"></p>
+<p data-camera-pin hidden><a class="btn" href="#team-clock-pin">Use personal PIN</a></p>
 </div>
 <label>USB QR scanner or badge code<input name="credential" maxlength="256" autocomplete="off" autocapitalize="none" spellcheck="false" data-badge-entry placeholder="Scan QR here"></label>
 <p role="status" data-badge-status></p>
@@ -394,7 +488,7 @@
 </div>
 <div class="clock-pin-option">
 <h3>Or use your personal PIN</h3>
-<label class="clock-pin">Personal PIN<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{6,12}" maxlength="12" autocomplete="off" placeholder="6–12 digits"></label>
+<label class="clock-pin">Personal PIN<input id="team-clock-pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{6,12}" maxlength="12" autocomplete="off" placeholder="6–12 digits"></label>
 <button class="btn primary" type="submit" data-pin-submit>Sign in with PIN</button>
 </div>
 </form>
@@ -432,22 +526,35 @@
 </form>
 {% endif %}
 {% if owner and employees %}
-<details class="team-controls">
+{% set missed_shift = request.form if failed_action == 'record-missed-shift' else {} %}
+<details class="team-controls"{% if missed_shift %} open{% endif %}>
 <summary>Record a missed shift</summary>
 <form method="post" class="team-form">
 {{ csrf('record-missed-shift') }}
-<label>Employee<select name="member" required><option value="">Choose employee</option>{% for employee in employees %}<option value="{{ employee.id }}">{{ employee.name }} · TB-{{ '%04d'|format(employee.id) }}</option>{% endfor %}</select></label>
-<label>Clock in (Pacific)<input name="started" type="datetime-local" required></label>
-<label>Clock out (Pacific)<input name="ended" type="datetime-local" required></label>
-<label>Reason<input name="reason" maxlength="500" required></label>
+{% if missed_shift %}<p class="team-validation">{{ error }}</p>{% endif %}
+<label>Employee<select name="member" required><option value="">Choose employee</option>{% for employee in employees %}<option value="{{ employee.id }}"{% if employee.id|string == missed_shift.get('member') %} selected{% endif %}>{{ employee.name }} · TB-{{ '%04d'|format(employee.id) }}</option>{% endfor %}</select></label>
+<label>Clock in (Pacific)<input name="started" type="datetime-local" value="{{ missed_shift.get('started', '')[:19] }}" required></label>
+<label>Clock out (Pacific)<input name="ended" type="datetime-local" value="{{ missed_shift.get('ended', '')[:19] }}" required></label>
+{{ clock_change_choice(missed_shift, 'started', 'Clock in') }}
+{{ clock_change_choice(missed_shift, 'ended', 'Clock out') }}
+<label>Reason<input name="reason" maxlength="500" value="{{ missed_shift.get('reason', '')[:500] }}" required></label>
 <button class="btn">Record shift</button>
 </form>
 </details>
 {% endif %}
 {% if owner and filters.get('shift') %}<h3>Correct a record</h3><p>Use the controls on the selected timecard. Every correction needs a reason and appears in audit history.</p>{% endif %}
-<p class="team-controls"><button class="btn" type="button" data-team-print>Print or save PDF</button>
+{% if owner %}<h3 class="team-controls" id="team-print">Printing and exports</h3>
+<p class="team-controls">Print or download the records shown by your current filters.</p>{% endif %}
+<p class="team-controls">{% if report_page_info %}<a class="btn" href="{{ report_page_info.print_all }}">Open full printable report</a>
+{% else %}<button class="btn" type="button" data-team-print>Print or save PDF</button>{% endif %}
 {% if owner %}<a href="{{ csv_url }}">Download CSV</a>
 {% elif member and not kiosk %}<a href="{{ url_for('team.clock', format='csv', record=selected_record) }}">Download my CSV</a>{% endif %}</p>
+{% if report_back_url %}<p class="team-controls"><a href="{{ report_back_url }}">Back to timecard pages</a></p>{% endif %}
+{% if report_page_info %}<nav class="team-controls team-actions" aria-label="Timecard pages">
+<span>Showing {{ report_page_info.first }}–{{ report_page_info.last }} of {{ report_page_info.total }} timecards</span>
+{% if report_page_info.previous %}<a class="btn" href="{{ report_page_info.previous }}">Previous page</a>{% endif %}
+{% if report_page_info.next %}<a class="btn" href="{{ report_page_info.next }}">Next page</a>{% endif %}
+</nav>{% endif %}
 {% if report_totals and history|length > 1 %}
 <p><strong>Completed shift totals</strong> · {{ report_totals.completed }} shifts · {{ report_totals.worked_minutes // 60 }}h {{ report_totals.worked_minutes % 60 }}m worked · {{ report_totals.break_minutes // 60 }}h {{ report_totals.break_minutes % 60 }}m breaks</p>
 {% endif %}
@@ -469,7 +576,8 @@
 {% if member and not selected_record %}<a class="team-controls" href="{{ url_for('team.clock', record=row.id) }}">Open this shift only</a>{% endif %}
 {% if row.manual_reason %}<p>Entered by owner on {{ timestamp(row.manual_recorded_at) }} · {{ row.manual_reason }}</p>{% endif %}
 <p>Work date: {{ timestamp(row.started) }}</p>
-<p>{{ timestamp(row.started) }} → {{ timestamp(row.ended) if row.ended else 'On break' if row.on_break else 'Clocked in' }}</p>
+<p>Actual clock-in: {{ timestamp(row.started) }}<br>
+Actual clock-out: {{ timestamp(row.ended) if row.ended else 'On break' if row.on_break else 'Still clocked in' }}</p>
 {% set assigned = scheduled_by_shift.get(row.id) %}
 <p>Scheduled: {% if assigned %}{{ timestamp(assigned.starts) }} → {{ timestamp(assigned.ends) }}{% else %}Not assigned{% endif %}</p>
 <p>Employee timestamp: {{ timestamp(row.created_at) }}</p>
@@ -504,10 +612,11 @@
 {% else %}
 <p>Awaiting owner review</p>
 {% if owner %}
+{% set resolve_draft = request.form if failed_action == 'resolve-correction' and request.form.get('correction_id')|int == entry.id else {} %}
 <form method="post" class="team-controls team-form">
 {{ csrf('resolve-correction') }}
 <input type="hidden" name="correction_id" value="{{ entry.id }}">
-<label>Resolution note<input name="resolution" maxlength="500" required></label>
+<label>Resolution note<input name="resolution" maxlength="500" value="{{ resolve_draft.get('resolution', '')[:500] }}" required></label>
 <button class="btn">Resolve request</button>
 </form>
 {% endif %}
@@ -554,13 +663,16 @@ Corrected times: {{ timestamp(change.corrected_start) }} → {{ timestamp(change
 {% if owner %}
 {% if row.role in ('Bartender', 'Barback') and row.tips is none and (row.ended or row.role == 'Bartender') %}
 {% if row.ended or not row.exception_reason %}
-<details class="team-controls">
+{% set missing_tip_action = 'record-missing-tip' if row.ended else 'allow-tip-exception' %}
+{% set missing_tip = request.form if failed_action == missing_tip_action and failed_shift == row.id else {} %}
+<details class="team-controls"{% if missing_tip %} open{% endif %}>
 <summary>{{ 'Record missing ' ~ ('tips' if row.role == 'Bartender' else 'barback earnings') if row.ended else 'Approve clock-out exception' }}</summary>
 <form method="post" class="team-form">
-{{ csrf('record-missing-tip' if row.ended else 'allow-tip-exception') }}
+{{ csrf(missing_tip_action) }}
 <input type="hidden" name="shift" value="{{ row.id }}">
-{% if row.ended %}<label>Reported total ($)<input name="total" inputmode="decimal" required maxlength="10"></label>{% endif %}
-<label>Reason<input name="reason" maxlength="500" required></label>
+{% if missing_tip %}<p class="team-validation">{{ error }}</p>{% endif %}
+{% if row.ended %}<label>Reported total ($)<input name="total" inputmode="decimal" required maxlength="10" value="{{ missing_tip.get('total', '')[:10] }}"></label>{% endif %}
+<label>Reason<input name="reason" maxlength="500" value="{{ missing_tip.get('reason', '')[:500] }}" required></label>
 <button class="btn">{{ ('Record tips for review' if row.role == 'Bartender' else 'Record barback earnings for review') if row.ended else 'Approve exception' }}</button>
 </form>
 </details>
@@ -572,27 +684,36 @@ Corrected times: {{ timestamp(change.corrected_start) }} → {{ timestamp(change
 <p>Assignment corrected {{ timestamp(entry.at) }} · TB-{{ '%04d'|format(entry.previous_member) }} → TB-{{ '%04d'|format(entry.new_member) }} · {{ entry.reason }}</p>
 {% endfor %}
 {% if row.ended and row.tips is none %}
-<details class="team-controls">
+{% set reassign = request.form if failed_action == 'reassign-time' and failed_shift == row.id else {} %}
+<details class="team-controls"{% if reassign %} open{% endif %}>
 <summary>Correct employee assignment</summary>
 <form method="post" class="team-form">
 {{ csrf('reassign-time') }}
 <input type="hidden" name="shift" value="{{ row.id }}">
 <input type="hidden" name="previous_member" value="{{ row.member }}">
-<label>Correct employee<select name="recipient" required><option value="">Choose employee</option>{% for employee in employees if employee.active and employee.role == row.role and employee.id != row.member %}<option value="{{ employee.id }}">{{ employee.name }} · TB-{{ '%04d'|format(employee.id) }}</option>{% endfor %}</select></label>
-<label>Reason<input name="reason" maxlength="500" required></label>
+{% if reassign %}<p class="team-validation">{{ error }}</p>{% endif %}
+<label>Correct employee<select name="recipient" required><option value="">Choose employee</option>{% for employee in employees if employee.active and employee.role == row.role and employee.id != row.member %}<option value="{{ employee.id }}"{% if employee.id|string == reassign.get('recipient') %} selected{% endif %}>{{ employee.name }} · TB-{{ '%04d'|format(employee.id) }}</option>{% endfor %}</select></label>
+<label>Reason<input name="reason" maxlength="500" value="{{ reassign.get('reason', '')[:500] }}" required></label>
+{% if reassign and reassign.get('previous_member') != row.member|string %}<label class="team-checkbox"><input type="checkbox" required> I reviewed the timecard now assigned to {{ row.name }} and want to reassign it.</label>{% endif %}
 <button class="btn">Reassign shift</button>
 </form>
 </details>
 {% endif %}
-<details class="team-controls">
+{% set clock_draft = request.form if failed_action == 'correct-time' and failed_shift == row.id else {} %}
+{% set current_clock = clock_version ~ ':' ~ row.started ~ ':' ~ (row.ended or '') %}
+<details class="team-controls"{% if clock_draft %} open{% endif %}>
 <summary>Correct clock times</summary>
 <form method="post" class="team-form">
 {{ csrf('correct-time') }}
 <input type="hidden" name="shift" value="{{ row.id }}">
-<input type="hidden" name="version" value="{{ clock_revisions[-1].id if clock_revisions else 0 }}:{{ row.started }}:{{ row.ended or '' }}">
-<label>Clock in (Pacific)<input name="started" type="datetime-local" step="1" value="{{ local_input(row.started) }}" required></label>
-<label>Clock out (Pacific)<input name="ended" type="datetime-local" step="1" value="{{ local_input(row.ended) }}" required></label>
-<label>Reason<input name="reason" maxlength="500" required></label>
+<input type="hidden" name="version" value="{{ current_clock }}">
+{% if clock_draft %}<p class="team-validation">{{ error }}</p>{% endif %}
+<label>Clock in (Pacific)<input name="started" type="datetime-local" step="1" value="{{ clock_draft.get('started', local_input(row.started))[:19] }}" required></label>
+<label>Clock out (Pacific)<input name="ended" type="datetime-local" step="1" value="{{ clock_draft.get('ended', local_input(row.ended))[:19] }}" required></label>
+{{ clock_change_choice(clock_draft, 'started', 'Clock in', row.started) }}
+{{ clock_change_choice(clock_draft, 'ended', 'Clock out', row.ended) }}
+<label>Reason<input name="reason" maxlength="500" value="{{ clock_draft.get('reason', '')[:500] }}" required></label>
+{% if clock_draft and clock_draft.get('version') != current_clock %}<label class="team-checkbox"><input type="checkbox" required> I reviewed the current times ({{ timestamp(row.started) }} to {{ timestamp(row.ended) if row.ended else 'still clocked in' }}) and want to apply my entries.</label>{% endif %}
 <button class="btn">Save clock correction</button>
 </form>
 </details>
@@ -636,12 +757,14 @@ Cash {{ money(row.cash_tips) }} · POS {{ money(row.card_tips) }}{% if row.digit
 {% for entry in tip_review_notes.get(row.id, []) %}
 <p>Owner review note · {{ timestamp(entry.at) }} · {{ entry.note }}</p>
 {% endfor %}
-<details class="team-controls">
+{% set review_note = request.form if failed_action == 'add-tip-note' and failed_shift == row.id else {} %}
+<details class="team-controls"{% if review_note %} open{% endif %}>
 <summary>Add owner review note</summary>
 <form method="post" class="team-form">
 {{ csrf('add-tip-note') }}
 <input type="hidden" name="shift" value="{{ row.id }}">
-<label>Review note<textarea name="note" maxlength="500" required></textarea></label>
+{% if review_note %}<p class="team-validation">{{ error }}</p>{% endif %}
+<label>Review note<textarea name="note" maxlength="500" required>{{ review_note.get('note', '')[:500] }}</textarea></label>
 <button class="btn">Save review note</button>
 </form>
 </details>
@@ -655,25 +778,31 @@ Cash {{ money(row.cash_tips) }} · POS {{ money(row.card_tips) }}{% if row.digit
 </form>
 {% endif %}
 {% if row.tip_status in ('Submitted', 'Owner reviewed') %}
-<details class="team-controls">
+{% set tip_request = request.form if failed_action == 'request-tip-correction' and failed_shift == row.id else {} %}
+<details class="team-controls"{% if tip_request %} open{% endif %}>
 <summary>Request a report correction</summary>
 <form method="post" class="team-form">
 {{ csrf('request-tip-correction') }}
 <input type="hidden" name="shift" value="{{ row.id }}">
 <input type="hidden" name="version" value="{{ version }}">
-<label>What needs correction?<input name="reason" maxlength="500" required></label>
+{% if tip_request %}<p class="team-validation">{{ error }}</p>{% endif %}
+<label>What needs correction?<input name="reason" maxlength="500" value="{{ tip_request.get('reason', '')[:500] }}" required></label>
+{% if tip_request and tip_request.get('version') != version|string %}<label class="team-checkbox"><input type="checkbox" required> I reviewed the current report ({{ money(row.tips) }}) and still want this correction.</label>{% endif %}
 <button class="btn">Mark as needing correction</button>
 </form>
 </details>
 {% endif %}
-<details class="team-controls">
+{% set tip_draft = request.form if failed_action == 'correct-tip' and failed_shift == row.id else {} %}
+<details class="team-controls"{% if tip_draft %} open{% endif %}>
 <summary>Record an earnings correction</summary>
 <form method="post" class="team-form">
 {{ csrf('correct-tip') }}
 <input type="hidden" name="shift" value="{{ row.id }}">
 <input type="hidden" name="version" value="{{ version }}">
-<label>Corrected total ($)<input name="total" inputmode="decimal" maxlength="10" required></label>
-<label>Reason<input name="reason" maxlength="500" required></label>
+{% if tip_draft %}<p class="team-validation">{{ error }}</p>{% endif %}
+<label>Corrected total ($)<input name="total" inputmode="decimal" maxlength="10" value="{{ tip_draft.get('total', '')[:10] }}" required></label>
+<label>Reason<input name="reason" maxlength="500" value="{{ tip_draft.get('reason', '')[:500] }}" required></label>
+{% if tip_draft and tip_draft.get('version') != version|string %}<label class="team-checkbox"><input type="checkbox" required> I reviewed the current report ({{ money(row.tips) }}) and want to apply my entries.</label>{% endif %}
 <button class="btn">Save correction for review</button>
 </form>
 </details>

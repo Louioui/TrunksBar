@@ -5,6 +5,7 @@
 .team-page h2 { margin: 1.5rem 0 .75rem; }
 .team-form { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; padding: 1rem 0; }
 .team-form label { display: grid; gap: .4rem; flex: 1 1 12rem; }
+.team-form [data-clock-change] { min-width: 0; flex-basis: 100%; }
 .team-form input, .team-form select { min-height: 48px; width: 100%; color: inherit; background: #17171e; border: 1px solid #686872; border-radius: .4rem; padding: .65rem; font: inherit; }
 .team-login { max-width: 28rem; display: grid; }
 .team-camera-preview { max-width: 100%; margin-block: .5rem; border-radius: .4rem; }
@@ -53,6 +54,14 @@
 @media print {
   .team-page, .team-page main, .team-page header { background: white !important; color: black !important; }
   .team-controls, .team-heading a { display: none !important; }
+  .team-page:is(.owner-view, .worker-view) { font-size: 10.5pt; line-height: 1.4; }
+  .team-page:is(.owner-view, .worker-view) main.wrap { width: auto; max-width: none; padding: 0; margin: 0; }
+  .team-page:is(.owner-view, .worker-view) .team-heading { padding: 0 0 .1in; }
+  .team-page:is(.owner-view, .worker-view) h1 { font-size: 19pt; margin: .1in 0; }
+  .team-page:is(.owner-view, .worker-view) h2 { font-size: 15pt; margin: .14in 0 .08in; }
+  .team-page:is(.owner-view, .worker-view) h3 { font-size: 12pt; margin: .04in 0 .05in; }
+  .team-page:is(.owner-view, .worker-view) p { margin: .06in 0; }
+  .team-page:is(.owner-view, .worker-view) .team-record { padding: .12in 0; }
   .team-record { break-inside: auto; }
   .team-record h3 { break-after: avoid; }
   .team-record p { break-inside: avoid; }
@@ -95,6 +104,7 @@
   .clock-signin-options > div, .clock-signin-options > label { padding: .9rem; border: 1px solid var(--clock-line); border-radius: .65rem; background: #18181c; }
   .clock-signin-options .btn { width: 100%; }
   .clock-signin-options p, .clock-hint { color: #d8d1c8; font-size: .9rem; margin: .4rem 0 0; }
+  .team-validation { color: #ffd79a; border-inline-start: 3px solid var(--clock-gold); padding: .5rem .7rem; }
   .clock-pin-option { display: grid; gap: .7rem; border-top: 1px solid var(--clock-line); padding-top: 1rem; }
   .clock-pin-option h3 { margin: 0; text-align: center; }
   .clock-alternative summary { text-align: center; font-weight: 650; }
@@ -108,7 +118,7 @@
   .clock-metrics span { font-weight: 600; }
   .clock-metrics strong { display: block; color: var(--clock-gold); font-size: 2rem; }
   .clock-receipt { display:flex; gap:1rem; align-items:center; margin:1rem auto; padding:1rem; max-width:30rem; border:1px solid #519a76; border-radius:.8rem; background:#15281f; }
-  .clock-receipt > span { display:grid; place-items:center; width:2.6rem; height:2.6rem; border-radius:50%; color:#101b15; background:#94e2b4; font-size:1.6rem; }
+  .clock-receipt > span { display:grid; place-items:center; flex:0 0 2.6rem; height:2.6rem; border-radius:50%; color:#101b15; background:#94e2b4; font-size:1.6rem; }
   .clock-receipt p { margin:0; }
   @media (prefers-reduced-motion: no-preference) {
     .clock-receipt > span { animation: punch-confirm .5s ease-out both; }
