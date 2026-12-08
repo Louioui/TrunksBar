@@ -802,6 +802,15 @@ def menu_state():
         menu[drink['category']].append([drink['name'], drink['price']])
     return {'menu': menu, 'hours': hours}
 
+def public_menu_state():
+    """Return the guest menu without internal pricing data."""
+    state = menu_state()
+    state['menu'] = {
+        category: [[name, ''] for name, _price in items]
+        for category, items in state['menu'].items()
+    }
+    return state
+
 def next_closing_timestamp(now=None):
     local = (now if now is not None else datetime.now(LA)).astimezone(LA)
     close_day = local.date() + timedelta(days=1 if local.hour >= 2 else 0)
@@ -817,7 +826,7 @@ def events_version(events):
 
 @app.get('/menu-data')
 def menu_data():
-    state = menu_state()
+    state = public_menu_state()
     known_version = request.args.get('events_version')
     if known_version is not None:
         events = upcoming()
@@ -859,9 +868,11 @@ def home():
             {'@type': 'OpeningHoursSpecification', 'dayOfWeek': 'Sunday', 'opens': '12:00', 'closes': '02:00'},
         ],
     }
+    state = public_menu_state()
     return render_template('home.html',events=events,featured=featured,
                            compact=compact,canonical=public_link(request.path),
-                           events_version=events_version(events),schema=schema,**menu_state())
+                           events_version=events_version(events),schema=schema,
+                           public_menu=state['menu'], **state)
 @app.post('/activity/<action>')
 def activity(action):
     labels={'directions':'Directions taps','call':'Call taps','group-start':'Group form starts'}
@@ -944,7 +955,7 @@ def event_index():
 
 @app.get('/happy-hour')
 def happy_hour():
-    state = menu_state()
+    state = public_menu_state()
     return render_template('page.html', page='happy', title='Happy hour in West Hollywood',
                            hours=state['hours'], specials=state['menu']['Happy Hour'],
                            canonical=public_link('/happy-hour'))

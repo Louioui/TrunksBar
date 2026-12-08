@@ -8,12 +8,12 @@ document.querySelectorAll('[data-icon]').forEach(el => {
   el.outerHTML = '<svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[el.dataset.icon]+'"/></svg>';
 });
 const menu = window.barMenu || {
-  'Happy Hour':[['Well Drinks & Shots',7],['Imported Beer',6],['Domestic Beer',5],['All Wine','$2 off']],
-  Cocktails:[['Trunks Bull',17],['Casamigos Paloma',17],['Trunks Mule',17],['Absolut Mule',16],['Trunks Cadillac',16],['Trunks Pineapple Fashioned',15],['Sex on the Beach',13],['Cosmopolitan',13]],
-  'Beer & Seltzers':[['Michelob Ultra',6],['Budweiser',6],['Bud Light',6],['Dos Equis XX',8],['Modelo Especial',8],['Heineken',8],['Corona',8],['Heineken 0.0',8],['Nutrl',8],['White Claw',10]],
-  Wine:[['Chandon Champagne',14],['Freixenet Champagne',11],['The Beach Rosé',9],['CK Mondavi Merlot / Cab / Chardonnay',8],['Clous du Bois Merlot / Cab',10]],
-  Tequila:[['Don Julio 1942',35],['Clase Azul Reposado',35],['Don Julio Rosado',25],['Casamigos Añejo / Mezcal',19],['Don Julio Añejo',19],['Casamigos / Don Julio Reposado',18],['Casamigos / Don Julio Blanco',17],['Ilegal Mezcal',15],['Cazadores Reposado',14],['Cazadores Blanco',13]],
-  Vodka:[['Grey Goose',15],['Ketel One',14],["Tito's",13],['Absolut',13],['Svedka House Vodka',11]]
+  'Happy Hour':[['Well Drinks & Shots',''],['Imported Beer',''],['Domestic Beer',''],['All Wine','']],
+  Cocktails:[['Trunks Bull',''],['Casamigos Paloma',''],['Trunks Mule',''],['Absolut Mule',''],['Trunks Cadillac',''],['Trunks Pineapple Fashioned',''],['Sex on the Beach',''],['Cosmopolitan','']],
+  'Beer & Seltzers':[['Michelob Ultra',''],['Budweiser',''],['Bud Light',''],['Dos Equis XX',''],['Modelo Especial',''],['Heineken',''],['Corona',''],['Heineken 0.0',''],['Nutrl',''],['White Claw','']],
+  Wine:[['Chandon Champagne',''],['Freixenet Champagne',''],['The Beach Rosé',''],['CK Mondavi Merlot / Cab / Chardonnay',''],['Clous du Bois Merlot / Cab','']],
+  Tequila:[['Don Julio 1942',''],['Clase Azul Reposado',''],['Don Julio Rosado',''],['Casamigos Añejo / Mezcal',''],['Don Julio Añejo',''],['Casamigos / Don Julio Reposado',''],['Casamigos / Don Julio Blanco',''],['Ilegal Mezcal',''],['Cazadores Reposado',''],['Cazadores Blanco','']],
+  Vodka:[['Grey Goose',''],['Ketel One',''],["Tito's",''],['Absolut',''],['Svedka House Vodka','']]
 };
 let drinks = {'Happy Hour': menu['Happy Hour'], ...menu};
 const escapeText = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
@@ -43,10 +43,9 @@ function renderMenu(menuUpdated = false) {
       if (!matches.length) return '';
       count += matches.length;
       const title = name === 'Happy Hour' ? name + ' · Daily ' + happyTimes() : name;
-      const rows = matches.map(([item, price]) => {
-        const amount = typeof price === 'number' ? '$' + price : price;
-        return `<div class="item"><span>${escapeText(item)}</span><b class="price">${escapeText(amount)}</b></div>`;
-      }).join('');
+      const rows = matches.map(([item]) =>
+        `<div class="item"><span>${escapeText(item)}</span></div>`
+      ).join('');
       return `<section class="group"><${categoryHeading} class="category-title">${escapeText(title)}</${categoryHeading}><div class="items">${rows}</div></section>`;
     }).join('');
   const hasDrinks = Object.values(drinks).some(items => items.length);
@@ -115,13 +114,11 @@ function applyMenu(latest) {
   Object.assign(hours, latest.hours);
   if (scheduleChanged && happyHoursLabel) happyHoursLabel.textContent = 'Daily · ' + happyTimes();
   if (menuChanged && liveSpecials) {
-    const items = drinks['Happy Hour'].map(([name, price]) => {
+    const items = drinks['Happy Hour'].map(([name]) => {
       const item = document.createElement('li');
-      const amount = document.createElement('strong');
       const label = document.createElement('span');
-      amount.textContent = price;
       label.textContent = name;
-      item.append(amount, label);
+      item.append(label);
       return item;
     });
     liveSpecials.querySelector('ul').replaceChildren(...items);

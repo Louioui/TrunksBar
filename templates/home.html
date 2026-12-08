@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" data-venue-now="{{venue_time_ms()}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#09090d">{% from 'share_metadata.html' import share_metadata %}
 {% set title = 'Drink Menu | Trunks Bar West Hollywood' if compact else 'Trunks Bar | West Hollywood' %}
-{% set description = 'Browse cocktails, beer, wine, and daily happy-hour prices at Trunks Bar in West Hollywood.' if compact else 'Explore drink prices, daily happy hour, events and directions to Trunks Bar at 8809 Santa Monica Boulevard in West Hollywood.' %}
+{% set description = 'Browse cocktails, beer, wine, daily happy-hour specials, events and directions to Trunks Bar in West Hollywood.' if compact else 'Explore cocktails, beer, wine, daily happy-hour specials, events and directions to Trunks Bar at 8809 Santa Monica Boulevard in West Hollywood.' %}
 <title>{{title}}</title>
 {{share_metadata(title, description, canonical, schema.image, 'Rainbow Trunks Bar neon sign')}}
 <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="stylesheet" href="/style.css">{% if not compact %}<link rel="preload" as="image" type="image/webp" href="{{url_for('asset',name='bar-hero-preview.webp')}}" fetchpriority="high">
@@ -34,7 +34,7 @@
     motion.addEventListener('change', skipWithMotionPreference);
   }
 }
-</script>{% endif %}<meta name="csrf-token" content="{{session.csrf}}"><script nonce="{{script_nonce()}}">window.barMenu={{menu|tojson}};window.hours={{hours|tojson}};window.specialDates={{events|map(attribute="start")|list|tojson}};</script><script defer src="/venue-clock.js"></script><script defer src="/menu-refresh.js"></script><script defer src="/app.js"></script><script defer src="/neon.js"></script>
+</script>{% endif %}<meta name="csrf-token" content="{{session.csrf}}"><script nonce="{{script_nonce()}}">window.barMenu={{public_menu|tojson}};window.hours={{hours|tojson}};window.specialDates={{events|map(attribute="start")|list|tojson}};</script><script defer src="/venue-clock.js"></script><script defer src="/menu-refresh.js"></script><script defer src="/app.js"></script><script defer src="/neon.js"></script>
 <script type="application/ld+json" nonce="{{script_nonce()}}">{{schema|tojson}}</script></head>
 <body class="{{ "compact" if compact else "" }}"><div id="curtain"></div><a class="skip" href="#main">Skip to content</a><header><div class="wrap nav"><a class="brand" href="{{ '/' if compact else '#main' }}" aria-label="Trunks Bar West Hollywood home"><span id="logo"></span></a>{% if not compact %}<nav aria-label="Main navigation"><a href="#menu">Drink Menu</a><a href="#vibe">The Vibe</a><a href="/events">Events</a><a href="/groups">Group Visits</a><a href="#visit">Visit Us</a></nav><button class="replay"><i data-icon="replay"></i> Replay Intro</button>{% endif %}</div></header>
 <main id="main" tabindex="-1">{% if not compact %}<section class="hero"><div class="photo"></div><div class="wrap hero-content"><div class="status"><b></b><span id="status" role="status">Daily happy hour</span><em></em><span>West Hollywood, CA</span></div><h1>Where the spirits<br>are high and the<br><strong>prices are low!</strong></h1><p class="motto">“Gay, straight, curious – who gives a hell”</p><div class="actions"><a class="btn primary directions" href="https://www.google.com/maps/search/?api=1&amp;query=Trunks+Bar+8809+Santa+Monica+Blvd+West+Hollywood+CA+90069"><i data-icon="pin"></i>Get Directions<i data-icon="arrow"></i></a><a class="btn" href="tel:+13106521015"><i data-icon="phone"></i>Call the Bar</a></div></div></section>{% endif %}
@@ -43,8 +43,8 @@
 <div class="now-board">
   <section class="wrap specials-row" id="live-specials" aria-labelledby="specials-title" hidden>
     <div><h2 id="specials-title">Happy hour</h2><span class="board-time">Until {{ hours.ends|clock }} today</span></div>
-    <ul>{% for name, price in menu['Happy Hour'] %}
-      <li><strong>{{ price }}</strong><span>{{ name }}</span></li>
+    <ul>{% for name, price in public_menu['Happy Hour'] %}
+      <li><span>{{ name }}</span></li>
     {% endfor %}</ul>
   </section>
   <div id="next-events" data-version="{{ events_version }}">{{ next_events(events) }}</div>
@@ -52,15 +52,15 @@
 <div class="facts"><div class="wrap fact-grid"><div><i data-icon="clock"></i><span><small>Happy Hour</small><span class="happy-times">Daily · {{hours.opens|clock(false)}}–{{hours.ends|clock(false)}}</span></span></div><div><i data-icon="pin"></i><span><small>Find Us</small>8809 Santa Monica Blvd</span></div><div><i data-icon="door"></i><span><small>Bar Hours</small>Mon–Sat 1 PM–2 AM · Sun noon–2 AM</span></div></div></div>
 {% endif %}
 <section class="wrap section" id="menu"><div class="section-head">{% if compact %}<h1 class="menu-heading">Drink Menu<span>.</span></h1>{% else %}<h2>Drink Menu<span>.</span></h2>{% endif %}<label class="search"><i data-icon="search"></i><input type="search" disabled aria-label="Search drinks" placeholder="Search drinks…" enterkeyhint="search" autocapitalize="none" autocorrect="off" spellcheck="false"></label></div>{% if compact %}<p class="menu-note"><span id="menu-updated-date">{% if hours.menu_updated %}Last updated {{hours.menu_updated|date}} · {% endif %}</span><a href="/happy-hour">Happy-hour specials</a> · <a href="/">Trunks home</a> <span id="menu-update-status" aria-hidden="true"></span></p>{% endif %}<div class="tabs" role="group" aria-label="Drink categories">
-  {% for name in ['All', 'Happy Hour'] + (menu.keys()|sort|reject('equalto','Happy Hour')|list) %}
+  {% for name in ['All', 'Happy Hour'] + (public_menu.keys()|sort|reject('equalto','Happy Hour')|list) %}
     <button type="button" aria-pressed="{{'true' if name == 'All' else 'false'}}" disabled>{{name}}</button>
   {% endfor %}
 </div><p id="menu-results-status" class="visually-hidden" role="status" aria-atomic="true"></p><div id="results">
-  {% for category, items in [('Happy Hour', menu['Happy Hour'])] + (menu|dictsort|rejectattr('0', 'equalto', 'Happy Hour')|list) %}
+  {% for category, items in [('Happy Hour', public_menu['Happy Hour'])] + (public_menu|dictsort|rejectattr('0', 'equalto', 'Happy Hour')|list) %}
     {% if items %}
     <section class="group">{% set heading = 'h2' if compact else 'h3' %}
       <{{heading}} class="category-title">{{category}}{% if category == 'Happy Hour' %} · Daily {{hours.opens|clock}}–{{hours.ends|clock}}{% endif %}</{{heading}}>
-      <div class="items">{% for name, price in items %}<div class="item"><span>{{name}}</span><b class="price">{{price}}</b></div>{% endfor %}</div>
+      <div class="items">{% for name, price in items %}<div class="item"><span>{{name}}</span></div>{% endfor %}</div>
     </section>
     {% endif %}
   {% endfor %}

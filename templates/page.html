@@ -18,7 +18,7 @@
 {% elif page=='happy' %}
 <p>Daily from <strong id="happy-hour-times" aria-live="polite">{{hours.opens|clock}} to {{hours.ends|clock}} Pacific</strong> at 8809 Santa Monica Blvd.</p>
 <div aria-live="polite">
-  <div class="items" data-happy-specials="{{specials|tojson|forceescape}}">{% for name, price in specials %}<div class="item"><span>{{name}}</span><strong>{{price}}</strong></div>{% endfor %}</div>
+  <div class="items" data-happy-specials="{{specials|tojson|forceescape}}">{% for name, _price in specials %}<div class="item"><span>{{name}}</span></div>{% endfor %}</div>
   <p id="happy-hour-empty"{% if specials %} hidden{% endif %}>Check back for happy-hour specials.</p>
 </div>
 <div class="actions"><a class="btn primary" href="/menu">See all drinks</a><a class="btn" href="/#visit">Plan your visit</a></div>
@@ -58,7 +58,7 @@
 {% set r = draft if active else record %}
 <details{% if active %} open{% endif %}{% if kind == 'drink' and record %} data-staff-drink data-name="{{record.name}}" data-category="{{record.category}}" data-visibility="{{ 'published' if record.visible else 'hidden' }}"{% endif %}>
 {% if kind == 'drink' and record %}
-<summary><span class="staff-drink-summary"><span class="staff-drink-name">{{record.name}}</span><span class="staff-drink-category">{{record.category}}{% if not record.visible %} · Hidden{% endif %}</span><strong class="staff-drink-price">{{record.price}}</strong></span></summary>
+<summary><span class="staff-drink-summary"><span class="staff-drink-name">{{record.name}}</span><span class="staff-drink-category">{{record.category}}{% if not record.visible %} · Hidden{% endif %}</span></span></summary>
 {% else %}
 <summary>{{record.title or ('Add '+kind)}}{% if record and not record.visible %} · Hidden{% endif %}</summary>
 {% endif %}
@@ -77,7 +77,7 @@
     </div>
   {% endif %}
 {% endif %}
-{% if kind=='drink' %}<label>Category<select name="category">{% for c in cats %}<option {% if r.category==c %}selected{% endif %}>{{c}}</option>{% endfor %}</select></label><label>Drink name<input name="name" required value="{{r.name}}"></label><label>Displayed price<input name="price" required placeholder="$7" value="{{r.price}}"></label>
+{% if kind=='drink' %}<label>Category<select name="category">{% for c in cats %}<option {% if r.category==c %}selected{% endif %}>{{c}}</option>{% endfor %}</select></label><label>Drink name<input name="name" required value="{{r.name}}"></label><input type="hidden" name="price" value="{{r.price}}">
 {% else %}<label>Event title<input name="title" required value="{{r.title}}"></label><label>Starts · Pacific<input name="start" type="datetime-local" required value="{{r.start}}"></label><label>Ends · Pacific<input name="end" type="datetime-local" required value="{{r.end}}"></label><label>Description<textarea name="description">{{r.description}}</textarea></label><label>Event image (optional, up to 4 MB)<input type="file" name="poster" data-max-bytes="{{max_poster_bytes}}" accept="image/jpeg,image/png,image/webp"></label>{% if record.has_image %}<label><input type="checkbox" name="remove_poster" {% if r.remove_poster %}checked{% endif %}> Remove current image</label>{% endif %}
 <fieldset class="poster-palette" data-artwork-picker>
   <legend>Event theme</legend>

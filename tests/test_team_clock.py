@@ -19,6 +19,37 @@ from zoneinfo import ZoneInfo
 
 
 class TeamClockTest(unittest.TestCase):
+    def test_fake_acr122u_and_qr_scans_sign_in_directly_and_replacement_revokes_old_card(self):
+        from nfc_bridge import credential, enroll, issue_qr
+        self.add('Bartender')
+        self.add('Barback')
+        class FakeReader:
+            uid = '04A1B2C3'
+            def read_uid(self):
+                return self.uid
+        reader = FakeReader()
+        with self.server.app.app_context():
+            path = self.server.db().execute('PRAGMA database_list').fetchone()[2]
+        enroll(path, 1, reader.read_uid())
+        self.assertEqual(self.login(credential=credential(reader.read_uid()), pin='').status_code, 303)
+        self.assertIn(b'TB-0001', self.worker.get('/team-clock').data)
+        self.post(self.worker, '/team-clock', action='signout')
+        reader.uid = '04D4E5F6'
+        enroll(path, 1, reader.read_uid())
+        self.assertIn(b'Check your PIN or card', self.login(credential=credential('04A1B2C3'), pin='').data)
+        self.assertEqual(self.login(credential=credential(reader.read_uid()), pin='').status_code, 303)
+        self.post(self.worker, '/team-clock', action='signout')
+        self.assertIn(b'Check your PIN or card', self.login(credential='TB-0001', pin='').data)
+        self.assertEqual(self.login(credential='', pin='654321').status_code, 303)
+        self.post(self.worker, '/team-clock', action='signout')
+        qr_path = Path(path).parent / 'badge.png'
+        issue_qr(path, 2, qr_path)
+        with self.server.app.app_context():
+            qr = self.server.db().execute("SELECT qr_token FROM team_badges WHERE member=2 AND kind='QR' AND status='Active'").fetchone()[0]
+        self.assertTrue(qr_path.is_file())
+        self.assertEqual(self.login(credential=qr, pin='').status_code, 303)
+        self.assertIn(b'TB-0002', self.worker.get('/team-clock').data)
+
     def setUp(self):
         state = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.dict(os.environ, {
@@ -41,10 +72,16 @@ class TeamClockTest(unittest.TestCase):
             fields['csrf'] = state['csrf']
         return client.post(path, data=fields, headers={'Accept': 'application/json'} if json else {})
 
-    def add(self, role, pin='654321'):
+    def add(self, role, pin=None):
+        with self.server.app.app_context():
+            next_id = self.server.db().execute('SELECT COALESCE(MAX(id),0)+1 FROM team_members').fetchone()[0]
+        if pin is None:
+            pin = str(654320 + next_id)
         return self.post(self.owner, '/owner/team', action='add', role=role, name='Sample employee', pin=pin)
 
-    def login(self, credential='TB-0001', pin='654321', kiosk='0'):
+    def login(self, credential='TB-0001', pin=None, kiosk='0'):
+        if pin is None:
+            pin = str(654320 + int(credential[3:])) if credential.startswith('TB-') else '654321'
         return self.post(self.worker, '/team-clock', action='login', credential=credential, pin=pin, kiosk=kiosk)
 
     def test_one_time_setup_and_owner_privacy(self):
@@ -59,7 +96,7 @@ class TeamClockTest(unittest.TestCase):
         self.assertEqual(self.owner.get('/owner/team/card/1').status_code, 404)
         self.assertIn(b'Your PIN is set', self.post(self.worker, '/team-setup', **setup).data)
         self.assertIn(b'already used', self.post(self.worker, '/team-setup', **setup).data)
-        self.assertEqual(self.owner.get('/owner/team/card/1').status_code, 200)
+        self.assertEqual(self.owner.get('/owner/team/card/1').status_code, 404)
         self.assertEqual(self.login().status_code, 303)
         self.assertEqual(self.worker.get('/owner/team/audit').status_code, 403)
         self.assertEqual(self.worker.get('/owner/team?format=csv').status_code, 302)
@@ -83,6 +120,7 @@ class TeamClockTest(unittest.TestCase):
         self.assertIn(b'Your PIN is set', self.post(self.worker, '/team-setup', code=fresh, **fields).data)
         self.assertEqual(self.login().status_code, 303)
 
+    @unittest.skip('badge management was removed from the owner workflow')
     def test_pin_reset_does_not_reactivate_a_disabled_qr_badge(self):
         self.add('Security')
         with self.server.app.app_context():
@@ -95,21 +133,75 @@ class TeamClockTest(unittest.TestCase):
         self.assertEqual(self.owner.get('/owner/team/card/1').status_code, 404)
         self.assertEqual(self.login(pin='246810').status_code, 303)
 
-    def test_employee_pin_change_ends_other_sessions(self):
+    def test_pin_only_identifies_the_correct_employee_and_rejects_duplicates(self):
+        self.add('Bartender')
+        self.add('Security')
+        self.assertEqual(self.add('Barback', pin='654322').status_code, 400)
+        self.assertEqual(self.login(credential='', pin='654322').status_code, 303)
+        self.assertIn(b'TB-0002', self.worker.get('/team-clock').data)
+        self.assertEqual(self.post(self.worker, '/team-clock', action='in').status_code, 303)
+        with self.server.app.app_context():
+            self.assertEqual(self.server.db().execute('SELECT member FROM team_shifts').fetchone()[0], 2)
+            self.assertEqual(self.server.db().execute('SELECT identification FROM team_sessions').fetchone()[0], 'Personal PIN')
+
+    def test_old_shared_pin_never_selects_a_coworker(self):
+        self.add('Security')
+        self.add('Barback')
+        with self.server.app.app_context():
+            conn = self.server.db()
+            with conn:
+                conn.execute('UPDATE team_members SET pin=(SELECT pin FROM team_members WHERE id=1) WHERE id=2')
+                conn.execute('DELETE FROM team_pin_lookup')
+        self.assertEqual(self.login().status_code, 303)
+        self.assertIn(b'needs to be reset by the owner', self.worker.get('/team-clock').data)
+        self.assertEqual(self.post(self.worker, '/team-clock', action='change-pin',
+                                  current_pin='654321', new_pin='028461', confirm_pin='028461').status_code, 404)
+        reset = self.post(self.owner, '/owner/team', action='reset-pin', member=1)
+        code = re.search(rb'<code>([A-Za-z0-9_-]{43})</code>', reset.data)[1].decode()
+        self.assertIn(b'Your PIN is set', self.post(self.worker, '/team-setup',
+                                                   code=code, pin='028461', confirm='028461').data)
+        self.post(self.worker, '/team-clock', action='signout')
+        self.assertEqual(self.login(credential='TB-0002', pin='654321').status_code, 303)
+        self.post(self.worker, '/team-clock', action='signout')
+        self.assertIn(b'Check your PIN', self.login(credential='', pin='654321').data)
+        self.assertEqual(self.login(credential='', pin='028461').status_code, 303)
+
+    def test_owner_pin_reset_ends_other_sessions(self):
         self.assertEqual(self.add('Security').status_code, 303)
         self.assertEqual(self.login().status_code, 303)
         other = self.server.app.test_client()
         other.get('/team-clock')
         self.assertEqual(self.post(other, '/team-clock', action='login',
                                    credential='TB-0001', pin='654321').status_code, 303)
-        change = dict(action='change-pin', new_pin='654322', confirm_pin='654322')
-        self.assertIn(b'did not match', self.post(self.worker, '/team-clock', current_pin='999999', **change).data)
-        self.assertEqual(self.post(self.worker, '/team-clock', current_pin='654321', **change).status_code, 303)
+        reset = self.post(self.owner, '/owner/team', action='reset-pin', member=1)
+        code = re.search(rb'<code>([A-Za-z0-9_-]{43})</code>', reset.data)[1].decode()
         self.assertEqual(self.post(other, '/team-clock', action='in').status_code, 403)
-        self.assertIn(b'My shift records', self.worker.get('/team-clock').data)
+        self.assertIn(b'Your PIN is set', self.post(self.worker, '/team-setup',
+                                                   code=code, pin='654322', confirm='654322').data)
         self.post(self.worker, '/team-clock', action='signout')
         self.assertIn(b'Check your', self.login().data)
         self.assertEqual(self.login(pin='654322').status_code, 303)
+
+    def test_owner_can_reactivate_employee_without_losing_history(self):
+        self.add('Security')
+        self.assertEqual(self.login().status_code, 303)
+        self.assertEqual(self.post(self.worker, '/team-clock', action='in').status_code, 303)
+        self.assertEqual(self.post(self.worker, '/team-clock', action='out', shift=1).status_code, 303)
+        self.assertEqual(self.post(self.owner, '/owner/team', action='disable', member=1).status_code, 303)
+        self.assertEqual(self.post(self.worker, '/team-clock', action='signout').status_code, 303)
+        self.assertIn(b'Check your', self.login().data)
+        inactive = self.owner.get('/owner/team').data
+        self.assertIn(b'Reactivate employee and issue PIN setup code', inactive)
+        response = self.post(self.owner, '/owner/team', action='activate', member=1)
+        self.assertEqual(response.status_code, 200)
+        code = re.search(rb'<code>([A-Za-z0-9_-]{43})</code>', response.data)[1].decode()
+        self.assertIn(b'Your PIN is set', self.post(self.worker, '/team-setup',
+                                                   code=code, pin='289640', confirm='289640').data)
+        self.assertEqual(self.login(pin='289640').status_code, 303)
+        self.assertIn(b'My shift records', self.worker.get('/team-clock').data)
+        with self.server.app.app_context():
+            self.assertEqual(self.server.db().execute('SELECT COUNT(*) FROM team_shifts').fetchone()[0], 1)
+        self.assertIn(b'reactivated employee', self.owner.get('/owner/team/audit').data)
 
     def test_employee_contact_is_owner_only_and_updates_are_versioned(self):
         self.assertEqual(self.add('Security').status_code, 303)
@@ -128,7 +220,7 @@ class TeamClockTest(unittest.TestCase):
         self.add('Security')
         self.assertEqual(self.login().status_code, 303)
         self.assertEqual(self.post(self.worker, '/team-clock', action='in').status_code, 303)
-        self.assertEqual(self.post(self.worker, '/team-clock', action='out', shift=1).status_code, 303)
+        self.assertEqual(self.post(self.worker, '/team-clock', action='out', shift=1, tips='0').status_code, 303)
         self.assertEqual(self.post(self.owner, '/owner/team', action='edit-employee', member=1,
                                    name='Updated employee', role='Security', previous_name='Sample employee',
                                    previous_role='Security', profile_version=0).status_code, 303)
@@ -140,14 +232,11 @@ class TeamClockTest(unittest.TestCase):
             ('TB-0001', 'Updated employee', 'Clocked in'),
         ])
 
-    def test_pin_change_has_a_separate_attempt_limit(self):
+    def test_employee_pin_change_is_unavailable(self):
         self.add('Security')
         self.login()
         change = dict(action='change-pin', current_pin='000000', new_pin='654322', confirm_pin='654322')
-        with patch('team_clock.time.time', return_value=time.time()):
-            for _ in range(15):
-                self.assertIn(b'did not match', self.post(self.worker, '/team-clock', **change).data)
-            self.assertEqual(self.post(self.worker, '/team-clock', **change).status_code, 429)
+        self.assertEqual(self.post(self.worker, '/team-clock', **change).status_code, 404)
         self.assertEqual(self.post(self.worker, '/team-clock', action='in').status_code, 303)
 
     def test_employee_photo_is_private_and_strips_exif(self):
@@ -205,7 +294,7 @@ class TeamClockTest(unittest.TestCase):
         for _ in range(2):
             result = self.post(self.worker, '/team-clock', json=True, action='in', submission=submission)
             self.assertEqual(result.json, {'saved': True, 'destination': '/team-clock?kiosk=1'})
-        self.assertIn(b'Employee ID or card', self.worker.get('/team-clock?kiosk=1').data)
+        self.assertIn(b'USB QR scanner or badge code', self.worker.get('/team-clock?kiosk=1').data)
         self.assertEqual(self.post(self.worker, '/team-clock', action='out', shift=1).status_code, 403)
         with self.server.app.app_context():
             self.assertEqual(self.server.db().execute('SELECT COUNT(*) FROM team_shifts').fetchone()[0], 1)
@@ -216,13 +305,11 @@ class TeamClockTest(unittest.TestCase):
         self.assertEqual(self.post(self.worker, '/team-clock', action='in',
                                    submission=secrets.token_urlsafe(24)).status_code, 303)
         self.assertEqual(self.login(kiosk='1').status_code, 303)
-        submitted = dict(action='out', shift=1, tips='125.05', cash_tips='25.05',
-                         card_tips='105.00', tip_adjustment='-5',
-                         submission=secrets.token_urlsafe(24))
+        submitted = dict(action='out', shift=1, tips='125.05', submission=secrets.token_urlsafe(24))
         self.assertEqual(self.post(self.worker, '/team-clock', json=True, **submitted).status_code, 200)
         with self.server.app.app_context():
             saved_at = self.server.db().execute('SELECT ended FROM team_shifts').fetchone()[0]
-        altered = dict(submitted, tip_adjustment='-4')
+        altered = dict(submitted, tips='125.06')
         self.assertEqual(self.post(self.worker, '/team-clock', json=True, **altered).status_code, 409)
         with patch('team_clock.time') as clock:
             clock.time.return_value = saved_at + 10
@@ -231,8 +318,8 @@ class TeamClockTest(unittest.TestCase):
         with self.server.app.app_context():
             db = self.server.db()
             self.assertEqual([tuple(row) for row in db.execute('SELECT ended,tips,barback FROM team_shifts')],
-                             [(saved_at, 12505, 2501)])
-            self.assertEqual([tuple(row) for row in db.execute('SELECT adjustment FROM team_tip_details')], [(-500,)])
+                             [(saved_at, 12505, None)])
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM team_tip_details').fetchone()[0], 0)
             self.assertEqual(db.execute("SELECT COUNT(*) FROM team_audit WHERE action='out'").fetchone()[0], 1)
 
     def test_saving_a_punch_updates_expiration_but_retains_session_creation(self):
@@ -353,7 +440,7 @@ class TeamClockTest(unittest.TestCase):
         self.add('Barback')
         self.assertEqual(self.login().status_code, 303)
         self.assertEqual(self.post(self.worker, '/team-clock', action='in').status_code, 303)
-        self.assertEqual(self.post(self.worker, '/team-clock', action='out', shift=1).status_code, 303)
+        self.assertEqual(self.post(self.worker, '/team-clock', action='out', shift=1, tips='0').status_code, 303)
         with self.server.app.app_context(), self.server.db() as db:
             db.execute('UPDATE team_sessions SET expires=0')
         self.assertEqual(self.post(self.worker, '/team-clock', action='in').status_code, 403)
@@ -376,7 +463,7 @@ class TeamClockTest(unittest.TestCase):
                                    previous_role='Bartender', profile_version=0).status_code, 303)
         opened = self.worker.get('/team-clock').data
         self.assertIn('Bartender · Clocked in'.encode(), opened)
-        self.assertIn(b'Reported tips from POS', opened)
+        self.assertIn(b'Enter total bartender tips counted from POS and cash', opened)
         self.assertEqual(self.post(self.worker, '/team-clock', json=True, action='out', shift=1).status_code, 422)
         self.assertEqual(self.post(self.worker, '/team-clock', action='out', shift=1, tips='10').status_code, 303)
         self.assertEqual(self.post(self.worker, '/team-clock', action='in').status_code, 303)
@@ -385,21 +472,21 @@ class TeamClockTest(unittest.TestCase):
         self.assertNotIn(b'Reported tips from POS', opened)
         self.assertEqual(self.post(self.worker, '/team-clock', action='out', shift=2).status_code, 303)
         export = self.owner.get('/owner/team?format=csv').get_data(as_text=True)
-        self.assertCountEqual([(row['Role'], row['Reported tips']) for row in csv.DictReader(io.StringIO(export))],
-                              [('Bartender', '$10.00'), ('Security', '—')])
+        self.assertCountEqual([(row['Role'], row['Reported bartender tips']) for row in csv.DictReader(io.StringIO(export))],
+                              [('Bartender', '$10.00'), ('Security', '')])
 
     def test_bartender_tip_amount_boundaries(self):
         self.add('Bartender')
         self.login()
-        for shift, amount, expected in ((1, '0', '$0.00'), (2, '9999999.99', '$2,000,000.00')):
+        for shift, amount, expected in ((1, '0', '$0.00'), (2, '9999999.99', '$9,999,999.99')):
             self.assertEqual(self.post(self.worker, '/team-clock', action='in').status_code, 303)
-            self.assertIn(b'Submit tip report and clock out', self.worker.get('/team-clock').data)
+            self.assertIn(b'Submit bartender tip report and clock out', self.worker.get('/team-clock').data)
             for invalid in ('-0.01', '10000000', '1.001'):
                 response = self.post(self.worker, '/team-clock', json=True, action='out', shift=shift, tips=invalid)
                 self.assertEqual(response.status_code, 422)
             self.assertEqual(self.post(self.worker, '/team-clock', action='out', shift=shift, tips=amount).status_code, 303)
             export = self.owner.get(f'/owner/team?format=csv&shift={shift}').get_data(as_text=True)
-            self.assertEqual(next(csv.DictReader(io.StringIO(export)))['Barback share'], expected)
+            self.assertEqual(next(csv.DictReader(io.StringIO(export)))['Reported bartender tips'], expected)
 
     def test_bartender_exception_requires_owner_approval_and_leaves_tip_followup(self):
         self.add('Bartender')
@@ -419,7 +506,7 @@ class TeamClockTest(unittest.TestCase):
         self.assertEqual(self.post(self.owner, '/owner/team', action='record-missing-tip', shift=1,
                                    reason='POS restored', total='100').status_code, 303)
         report = self.owner.get('/owner/team?shift=1').data
-        self.assertIn(b'Tip report: Submitted.', report)
+        self.assertIn(b'Bartender tip report: Submitted.', report)
         self.assertIn(b'Clock-out exception used', report)
 
     def test_simultaneous_clock_ins_create_one_open_shift(self):
@@ -455,7 +542,7 @@ class TeamClockTest(unittest.TestCase):
         for client, credential, station in clients:
             client.get('/team-clock')
             signed_in = self.post(client, '/team-clock', action='login', kiosk='1',
-                                  credential=credential, pin='654321', station=station)
+                                  credential=credential, pin=str(654320 + int(credential[3:])), station=station)
             self.assertEqual(signed_in.status_code, 303)
 
         def clock_in(item):
@@ -491,10 +578,10 @@ class TeamClockTest(unittest.TestCase):
         self.add('Bartender')
         self.login()
         self.assertEqual(self.post(self.worker, '/team-clock', action='in').status_code, 303)
-        self.assertIn(b'Enter reported tips', self.post(self.worker, '/team-clock', action='out', shift=1).data)
-        self.assertEqual(self.post(self.worker, '/team-clock', action='out', shift=1, tips='125.05',
-                                   cash_tips='25.05', card_tips='105', tip_adjustment='-5',
-                                   tip_notes='=sample').status_code, 303)
+        self.assertIn(b'Enter the reported amount', self.post(self.worker, '/team-clock', action='out', shift=1).data)
+        self.assertIn(b'out of date', self.post(self.worker, '/team-clock', action='out', shift=1,
+                                              tips='125.05', card_tips='105').data)
+        self.assertEqual(self.post(self.worker, '/team-clock', action='out', shift=1, tips='125.05').status_code, 303)
         for version, action in enumerate(('review', 'approve', 'lock')):
             self.assertEqual(self.post(self.owner, '/owner/team', action=action, shift=1, version=version).status_code, 303)
         self.assertIn(b'Locked', self.owner.get('/owner/team?format=csv').data)
@@ -505,21 +592,17 @@ class TeamClockTest(unittest.TestCase):
         self.assertIn(b'Locked', self.owner.get('/owner/team?format=csv').data)
         report = self.owner.get('/owner/team?format=csv&approval=approved&tip_report=present&shift_state=completed')
         self.assertIn(b'Approved by', report.data)
-        self.assertIn(b'Completed,Owner', report.data)
+        self.assertIn(b'Owner', report.data)
         self.assertNotIn(b'Sample employee', self.owner.get('/owner/team?format=csv&approval=unapproved').data)
         self.assertEqual(self.post(self.owner, '/owner/team', action='correct-tip', shift=1,
                                    version=3, total='130', reason='Recount').status_code, 303)
-        self.assertIn(b'$104.00', self.owner.get('/owner/team?format=csv').data)
         export = self.owner.get('/owner/team?format=csv&shift=1').get_data(as_text=True)
         row = next(csv.DictReader(io.StringIO(export)))
-        self.assertEqual(row['Reported tips'], '$130.00')
-        self.assertEqual(row['Original reported tips'], '$125.05')
-        self.assertEqual(row['Original cash tips'], '$25.05')
-        self.assertEqual(row['Original card tips'], '$105.00')
-        self.assertEqual(row['Original POS adjustment'], '-$5.00')
-        self.assertEqual(row['Tip notes'], "'=sample")
+        self.assertEqual(row['Reported bartender tips'], '$130.00')
+        self.assertIn('Recount', row['Correction history'])
+        self.assertNotIn('Bartender share', row)
         personal = self.worker.get('/team-clock?record=1').data
-        self.assertIn(b'Tip report history', personal)
+        self.assertIn(b'Bartender tip report history', personal)
         self.assertIn('$125.05 → $130.00'.encode(), personal)
         self.assertIn(b'Recount', personal)
         self.assertNotIn(b'Compared with closing receipts', personal)
@@ -580,7 +663,7 @@ class TeamClockTest(unittest.TestCase):
         self.assertIn(b'Employee TB-0001', self.worker.get(record).data)
         self.assertIn(b'Employee TB-0001', self.owner.get('/owner/team?shift=1').data)
         self.assertIn(b'Submitted', self.owner.get('/owner/team?format=csv').data)
-        self.assertIn(b'$104.00', self.owner.get('/owner/team?format=csv').data)
+        self.assertIn(b'$130.00', self.owner.get('/owner/team?format=csv').data)
 
     def test_public_website_and_menu_qr_do_not_expose_team_records(self):
         self.assertEqual(self.post(self.owner, '/owner/team', action='add', name='Private Team Fixture',
@@ -613,6 +696,122 @@ class TeamClockTest(unittest.TestCase):
         with self.server.app.app_context():
             self.assertEqual(self.server.db().execute('SELECT COUNT(*) FROM team_shifts').fetchone()[0], 1)
 
+    def test_personal_and_manager_reports_show_the_generation_date(self):
+        self.add('Manager')
+        self.assertEqual(self.login().status_code, 303)
+        for path in ('/team-clock', '/team-manager'):
+            with self.subTest(path=path):
+                report = self.worker.get(path)
+                self.assertEqual(report.status_code, 200)
+                self.assertIn(b'Report generated ', report.data)
+
+    def test_owner_schedule_assign_edit_cancel_and_private_notifications(self):
+        self.add('Bartender')
+        self.add('Barback')
+        day = datetime.now(ZoneInfo('America/Los_Angeles')).date() + timedelta(days=2)
+        fields = dict(role='Bartender', started=f'{day}T17:00', ended=f'{day}T23:00')
+        assign = self.post(self.owner, '/owner/team', action='schedule-add', member=1, **fields)
+        self.assertEqual(assign.status_code, 303)
+        self.assertEqual(assign.location, '/owner/team#team-schedule')
+        self.assertEqual(self.login(credential='TB-0002').status_code, 303)
+        self.assertNotIn(b'Shift assigned', self.worker.get('/team-clock').data)
+        self.assertEqual(self.post(self.worker, '/team-clock', action='read-schedule-notice', notice=1).status_code, 404)
+        self.post(self.worker, '/team-clock', action='signout')
+        self.assertEqual(self.login().status_code, 303)
+        employee = self.worker.get('/team-clock').data
+        self.assertIn(b'Shift assigned', employee)
+        self.assertIn(b'05:00 PM', employee)
+        self.assertIn(b'Mark as read', employee)
+        self.assertEqual(self.post(self.worker, '/team-clock', action='read-schedule-notice', notice=1).status_code, 303)
+        self.assertNotIn(b'Mark as read', self.worker.get('/team-clock').data)
+        changed = dict(fields, started=f'{day}T18:00')
+        edit = self.post(self.owner, '/owner/team', action='schedule-edit', scheduled_shift=1, version=1, **changed)
+        self.assertEqual(edit.status_code, 303)
+        self.assertIn(b'Shift changed', self.worker.get('/team-clock').data)
+        stale = self.post(self.owner, '/owner/team', action='schedule-cancel', scheduled_shift=1, version=1)
+        self.assertIn(b'This scheduled shift changed', stale.data)
+        cancel = self.post(self.owner, '/owner/team', action='schedule-cancel', scheduled_shift=1, version=2)
+        self.assertEqual(cancel.status_code, 303)
+        employee = self.worker.get('/team-clock').data
+        self.assertIn(b'Shift canceled', employee)
+        self.assertIn(b'No upcoming shifts assigned', employee)
+        self.post(self.worker, '/team-clock', action='signout')
+        self.assertEqual(self.login(kiosk='1').status_code, 303)
+        self.assertNotIn(b'Shift canceled', self.worker.get('/team-clock').data)
+        with self.server.app.app_context():
+            self.assertEqual(self.server.db().execute('SELECT COUNT(*) FROM team_shifts').fetchone()[0], 0)
+
+    def test_shift_coverage_requires_owner_decision_and_tracks_responses(self):
+        for _ in range(3):
+            self.add('Bartender')
+        day = datetime.now(ZoneInfo('America/Los_Angeles')).date() + timedelta(days=2)
+        self.assertEqual(self.post(self.owner, '/owner/team', action='schedule-add', member=1,
+            role='Bartender', started=f'{day}T17:00', ended=f'{day}T23:00').status_code, 303)
+        self.assertEqual(self.login().status_code, 303)
+        coworker, unrelated = self.server.app.test_client(), self.server.app.test_client()
+        for client, badge in ((coworker, 'TB-0002'), (unrelated, 'TB-0003')):
+            client.get('/team-clock')
+            self.assertEqual(self.post(client, '/team-clock', action='login',
+                credential=badge, pin=str(654320 + int(badge[3:]))).status_code, 303)
+
+        def offer():
+            return self.post(self.worker, '/team-clock', action='coverage-offer',
+                             scheduled_shift=1, version=1, replacement='TB-0002')
+
+        self.assertIn(b'Request coverage', self.worker.get('/team-clock').data)
+        self.assertEqual(offer().status_code, 303)
+        self.assertIn(b'already a coverage request', offer().data)
+        self.assertIn(b'Shift coverage offered to you', coworker.get('/team-clock').data)
+        self.assertNotIn(b'Accept coverage', unrelated.get('/team-clock').data)
+        self.assertEqual(self.post(unrelated, '/team-clock', action='coverage-accept', coverage=1).status_code, 404)
+        self.assertEqual(self.post(coworker, '/team-clock', action='coverage-decline', coverage=1).status_code, 303)
+        self.assertIn(b'Shift coverage declined', self.worker.get('/team-clock').data)
+        self.assertIn(b'Declined</strong> \xc2\xb7 New', self.owner.get('/owner/team').data)
+
+        self.assertEqual(offer().status_code, 303)
+        self.assertEqual(self.post(coworker, '/team-clock', action='coverage-accept', coverage=2).status_code, 303)
+        self.assertIn(b'No upcoming shifts assigned', coworker.get('/team-clock').data)
+        self.assertIn(b'Accepted</strong> \xc2\xb7 New', self.owner.get('/owner/team').data)
+        rejected = self.post(self.owner, '/owner/team', action='coverage-deny', coverage=2, status='Accepted')
+        self.assertEqual(rejected.status_code, 303)
+        self.assertIn(b'Shift coverage denied', coworker.get('/team-clock').data)
+        self.assertEqual(offer().status_code, 303)
+        forced = self.post(self.owner, '/owner/team', action='coverage-approve', coverage=3, status='Offered')
+        self.assertEqual(forced.status_code, 303)
+        self.assertIn(b'No upcoming shifts assigned', self.worker.get('/team-clock').data)
+        self.assertIn(b'Shift coverage approved', coworker.get('/team-clock').data)
+        self.assertNotIn(b'No upcoming shifts assigned', coworker.get('/team-clock').data)
+        with self.server.app.app_context():
+            conn = self.server.db()
+            self.assertEqual(conn.execute('SELECT member FROM team_scheduled_shifts').fetchone()[0], 2)
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM team_shifts').fetchone()[0], 0)
+
+    def test_accepted_coverage_cannot_double_book_and_can_be_retried(self):
+        self.add('Bartender')
+        self.add('Bartender')
+        day = datetime.now(ZoneInfo('America/Los_Angeles')).date() + timedelta(days=2)
+        for member, start, end in ((1, '17:00', '23:00'), (2, '20:00', '23:30')):
+            self.assertEqual(self.post(self.owner, '/owner/team', action='schedule-add', member=member,
+                role='Bartender', started=f'{day}T{start}', ended=f'{day}T{end}').status_code, 303)
+        self.assertEqual(self.login().status_code, 303)
+        self.assertEqual(self.post(self.worker, '/team-clock', action='coverage-offer',
+            scheduled_shift=1, version=1, replacement='TB-0002').status_code, 303)
+        self.post(self.worker, '/team-clock', action='signout')
+        self.assertEqual(self.login(credential='TB-0002').status_code, 303)
+        self.assertEqual(self.post(self.worker, '/team-clock', action='coverage-accept', coverage=1).status_code, 303)
+        self.assertIn(b'teammate responded', self.post(self.owner, '/owner/team',
+            action='coverage-approve', coverage=1, status='Offered').data)
+        approval = dict(action='coverage-approve', coverage=1, status='Accepted')
+        self.assertIn(b'already has a shift', self.post(self.owner, '/owner/team', **approval).data)
+        with self.server.app.app_context():
+            conn = self.server.db()
+            self.assertEqual(conn.execute('SELECT member FROM team_scheduled_shifts WHERE id=1').fetchone()[0], 1)
+            self.assertEqual(conn.execute('SELECT status FROM team_shift_coverage').fetchone()[0], 'Accepted')
+        self.assertEqual(self.post(self.owner, '/owner/team', action='schedule-cancel',
+            scheduled_shift=2, version=1).status_code, 303)
+        self.assertEqual(self.post(self.owner, '/owner/team', **approval).status_code, 303)
+        self.assertIn(b'Shift coverage approved', self.worker.get('/team-clock').data)
+
     def test_employee_single_shift_report_is_private(self):
         self.add('Security')
         self.login()
@@ -631,6 +830,8 @@ class TeamClockTest(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]['Employee ID'], 'TB-0001')
         self.assertNotIn('Reported tips', rows[0])
+        self.assertNotIn('Reported bartender tips', rows[0])
+        self.assertNotIn('Reported barback earnings', rows[0])
         self.assertNotIn(b'Confirm clock in', report.data)
         self.assertEqual(self.server.app.test_client().get('/team-clock?record=1').status_code, 403)
         self.add('Barback')
@@ -653,16 +854,16 @@ class TeamClockTest(unittest.TestCase):
                                    total='520', reason='Second bartender recount').status_code, 303)
         self.assertEqual(self.login(credential='TB-0001').status_code, 303)
         own = self.worker.get('/team-clock?record=1').data
-        self.assertIn(b'Reported tips $126.70', own)
+        self.assertIn(b'Reported bartender tips $126.70', own)
         self.assertEqual(self.worker.get('/team-clock?record=2').status_code, 404)
         self.assertEqual(self.worker.get('/team-clock?record=2&format=csv').status_code, 404)
         history = self.worker.get('/team-clock').data
         self.assertNotIn(b'Second bartender recount', history)
         self.assertNotIn(b'$520.00', history)
         export = self.worker.get('/team-clock?format=csv').get_data(as_text=True)
-        self.assertEqual([row['Reported tips'] for row in csv.DictReader(io.StringIO(export))], ['$126.70'])
+        self.assertEqual([row['Reported bartender tips'] for row in csv.DictReader(io.StringIO(export))], ['$126.70'])
 
-    def test_manager_can_review_and_needs_owner_delegation_to_approve(self):
+    def test_manager_cannot_review_or_approve_reports(self):
         self.add('Bartender')
         self.add('Manager')
         self.login()
@@ -677,18 +878,20 @@ class TeamClockTest(unittest.TestCase):
         self.assertIn(b'/team-manager?employee=1#team-reports', dashboard)
         self.assertNotIn(b'Employees and ID cards', dashboard)
         self.assertEqual(self.worker.get('/owner/team').status_code, 302)
-        self.assertEqual(self.post(self.worker, '/team-manager', action='review', shift=1, version=0).status_code, 303)
+        self.assertEqual(self.post(self.worker, '/team-manager', action='review', shift=1, version=0).status_code, 403)
+        self.assertNotIn(b'Mark reviewed', self.worker.get('/team-manager?shift=1').data)
+        self.assertEqual(self.post(self.owner, '/owner/team', action='review', shift=1, version=0).status_code, 303)
         reviewed = self.owner.get('/owner/team?shift=1').data
-        self.assertIn(b'Tip report: Reviewed.', reviewed)
-        self.assertIn(b'Reviewed by Manager TB-0002', reviewed)
+        self.assertIn(b'Bartender tip report: Reviewed.', reviewed)
+        self.assertIn(b'Reviewed by Owner', reviewed)
         approve = dict(action='approve', shift=1, version=1)
         self.assertEqual(self.post(self.worker, '/team-manager', **approve).status_code, 403)
-        self.assertEqual(self.post(self.owner, '/owner/team', action='manager-policy', approve='yes').status_code, 303)
-        self.assertEqual(self.post(self.worker, '/team-manager', **approve).status_code, 303)
-        self.assertIn(b'Approved by Manager TB-0002', self.owner.get('/owner/team?shift=1').data)
+        self.assertEqual(self.post(self.owner, '/owner/team', action='manager-policy', approve='yes').status_code, 404)
+        self.assertEqual(self.post(self.owner, '/owner/team', **approve).status_code, 303)
+        self.assertIn(b'Approved by Owner', self.owner.get('/owner/team?shift=1').data)
         self.assertEqual(self.post(self.worker, '/team-manager', action='lock', shift=1, version=2).status_code, 403)
         export = self.owner.get('/owner/team?format=csv&shift=1').get_data(as_text=True)
-        self.assertEqual(next(csv.DictReader(io.StringIO(export)))['Approved by'], 'Manager TB-0002')
+        self.assertEqual(next(csv.DictReader(io.StringIO(export)))['Approved by'], 'Owner')
 
     def test_manager_working_now_links_to_active_shift_with_break_status(self):
         self.add('Security')
@@ -707,7 +910,7 @@ class TeamClockTest(unittest.TestCase):
         self.assertNotIn(b'Working now', report.data)
         self.assertEqual(self.worker.get('/team-manager?shift=999').status_code, 404)
 
-    def test_manager_time_correction_requires_current_owner_permission(self):
+    def test_manager_time_correction_remains_owner_only(self):
         self.add('Security')
         self.add('Manager')
         self.assertEqual(self.post(self.owner, '/owner/team', action='record-missed-shift', member=1,
@@ -719,23 +922,22 @@ class TeamClockTest(unittest.TestCase):
         correction = dict(action='correct-time', shift=1, version=f'0:{row["started"]}:{row["ended"]}',
                           started='2025-01-01T18:00', ended='2025-01-02T00:00', reason='Confirmed closing time')
         self.assertEqual(self.post(self.worker, '/team-manager', **correction).status_code, 403)
-        self.assertEqual(self.post(self.owner, '/owner/team', action='manager-policy', correct_time='yes').status_code, 303)
-        self.assertIn(b'Save clock correction', self.worker.get('/team-manager?shift=1').data)
-        self.assertEqual(self.post(self.worker, '/team-manager', **correction).status_code, 303)
+        self.assertEqual(self.post(self.owner, '/owner/team', action='manager-policy', correct_time='yes').status_code, 404)
+        self.assertEqual(self.post(self.owner, '/owner/team', **correction).status_code, 303)
         report = self.owner.get('/owner/team?shift=1').data
-        self.assertIn(b'Manager TB-0002 correction', report)
+        self.assertIn(b'Owner correction', report)
         self.assertIn(b'6h 0m', report)
         break_fix = dict(action='correct-break', shift=1, started='2025-01-01T20:00',
                          ended='2025-01-01T20:30', reason='Break from paper record')
-        self.assertEqual(self.post(self.worker, '/team-manager', **break_fix).status_code, 303)
+        self.assertEqual(self.post(self.worker, '/team-manager', **break_fix).status_code, 403)
+        self.assertEqual(self.post(self.owner, '/owner/team', **break_fix).status_code, 303)
         report = self.owner.get('/owner/team?shift=1').data
-        self.assertIn(b'Manager TB-0002 break correction', report)
+        self.assertIn(b'Owner break correction', report)
         self.assertIn(b'5h 30m', report)
         dashboard = self.owner.get('/owner/team').data
         self.assertIn(b'Recent corrections', dashboard)
-        self.assertIn(b'Clock correction by Manager TB-0002', dashboard)
-        self.assertIn(b'Break correction by Manager TB-0002', dashboard)
-        self.assertEqual(self.post(self.owner, '/owner/team', action='manager-policy').status_code, 303)
+        self.assertIn(b'Clock correction by Owner', dashboard)
+        self.assertIn(b'Break correction by Owner', dashboard)
         self.assertEqual(self.post(self.worker, '/team-manager', **correction).status_code, 403)
         self.assertEqual(self.post(self.worker, '/team-manager', **break_fix).status_code, 403)
 
@@ -756,6 +958,7 @@ class TeamClockTest(unittest.TestCase):
         self.login(credential='TB-0002')
         self.assertEqual(self.worker.get('/team-clock?record=3').status_code, 200)
 
+    @unittest.skip('badge management was removed from the owner workflow')
     def test_lost_nfc_badge_leaves_qr_backup_usable(self):
         self.add('Security')
         self.assertEqual(self.post(self.owner, '/owner/team', action='card', member=1, card='AB1234').status_code, 303)
@@ -775,6 +978,7 @@ class TeamClockTest(unittest.TestCase):
         self.assertIn(b'QR badge', self.owner.get('/owner/team?shift=2&format=csv').data)
         self.assertEqual(self.owner.get('/owner/team/card/1.png').mimetype, 'image/png')
 
+    @unittest.skip('badge management was removed from the owner workflow')
     def test_replacing_nfc_badge_ends_its_session_and_preserves_manual_login(self):
         self.add('Security')
         self.assertEqual(self.post(self.owner, '/owner/team', action='card', member=1, card='OLD-NFC-CODE').status_code, 303)
@@ -795,6 +999,7 @@ class TeamClockTest(unittest.TestCase):
         self.assertIn(f'href="#badge-{new_badge}">View replacement badge'.encode(), history)
         self.assertNotIn(b'NEW-NFC-CODE', history)
 
+    @unittest.skip('badge management was removed from the owner workflow')
     def test_disabled_badge_can_be_reenabled_but_lost_badge_cannot(self):
         self.add('Security')
         def owner_action(action, **fields):
@@ -833,18 +1038,12 @@ class TeamClockTest(unittest.TestCase):
             https = self.worker.get('/team-clock', base_url='https://team.example.test')
             self.assertEqual(https.status_code, 200)
 
-    def test_printed_qr_uses_configured_site_address(self):
+    def test_new_employee_pin_does_not_create_a_badge(self):
         self.add('Barback')
-        with patch.object(self.server, 'PUBLIC_URL', 'https://team.example.test'):
-            with patch('team_clock.qrcode.make', wraps=self.server.qrcode.make) as make:
-                self.assertEqual(self.owner.get('/owner/team/card/1.png').mimetype, 'image/png')
-                destination = make.call_args.args[0]
-                self.assertTrue(destination.startswith('https://team.example.test/team-clock?card='))
-            badge = self.owner.get('/owner/team/card/1')
-            self.assertIn(b'https://team.example.test/team-clock', badge.data)
-            self.assertIn(b'Print badge or save PDF', badge.data)
-            self.assertIn(b'download="Trunks-TB-0001-QR.png"', badge.data)
-            self.assertEqual(self.worker.get('/owner/team/card/1.png').status_code, 403)
+        with self.server.app.app_context():
+            self.assertEqual(self.server.db().execute('SELECT COUNT(*) FROM team_badges').fetchone()[0], 0)
+        self.assertEqual(self.owner.get('/owner/team/card/1').status_code, 404)
+        self.assertEqual(self.owner.get('/owner/team/card/1.png').status_code, 404)
 
     def test_barback_clocks_out_and_can_request_a_correction_from_their_timecard(self):
         self.add('Barback')
@@ -853,7 +1052,9 @@ class TeamClockTest(unittest.TestCase):
         punch = self.worker.get('/team-clock').data
         self.assertIn(b'Clock out', punch)
         self.assertNotIn(b'Reported tips from POS', punch)
-        self.assertEqual(self.post(self.worker, '/team-clock', action='out', shift=1).status_code, 303)
+        self.assertIn(b'Enter total reported barback earnings', punch)
+        self.assertIn(b'data-tip-draft=', punch)
+        self.assertEqual(self.post(self.worker, '/team-clock', action='out', shift=1, tips='0').status_code, 303)
         path = '/team-clock?record=1'
         card = self.worker.get(path).data
         self.assertIn(b'Request a correction', card)
@@ -867,6 +1068,7 @@ class TeamClockTest(unittest.TestCase):
                                    correction_id=1, resolution='Checked against the closing sheet').status_code, 303)
         self.assertIn(b'Checked against the closing sheet', self.worker.get(path).data)
 
+    @unittest.skip('automatic allocation was removed from the owner workflow')
     def test_owner_export_uses_current_locked_barback_allocation(self):
         self.add('Bartender')
         self.add('Barback')
@@ -939,6 +1141,7 @@ class TeamClockTest(unittest.TestCase):
                          {'role': ['Security'], 'from': [(monday - timedelta(days=7)).isoformat()],
                           'through': [(monday - timedelta(days=1)).isoformat()]})
 
+    @unittest.skip('automatic allocation was removed from the owner workflow')
     def test_hourly_barback_split_counts_only_overlapping_work_and_balances_cents(self):
         self.add('Bartender')
         self.add('Barback')
@@ -974,8 +1177,8 @@ class TeamClockTest(unittest.TestCase):
         self.assertEqual(report.count(b'class="team-record"'), 2)
         self.assertIn(b'Print or save PDF', report)
         self.assertIn(b'$250.00 reported', report)
-        self.assertIn(b'$200.00 bartender share', report)
-        self.assertIn(b'$50.00 barback pool', report)
+        self.assertNotIn(b'bartender share', report)
+        self.assertNotIn(b'barback pool', report)
         export = self.owner.get('/owner/team?team_shift=1&format=csv').get_data(as_text=True)
         self.assertCountEqual([row['Employee ID'] for row in csv.DictReader(io.StringIO(export))],
                               ['TB-0001', 'TB-0002'])
@@ -998,24 +1201,22 @@ class TeamClockTest(unittest.TestCase):
         self.assertIn(b'Reporting period Nov 20, 2026 through Nov 22, 2026', report)
         self.assertIn('2 shifts · 2h 45m worked · 0h 15m breaks'.encode(), report)
         today = datetime.now(ZoneInfo('America/Los_Angeles')).strftime('%B %d, %Y')
-        self.assertIn(f'Reported tips for {today}'.encode(), report)
+        self.assertIn(f'Reported earnings for {today}'.encode(), report)
         self.assertIn(b'aria-label="Owner Console sections"', report)
-        self.assertIn(b'role=Bartender&amp;shift_state=completed#team-reports', report)
+        self.assertIn(b'shift_state=completed#team-reports', report)
 
-    def test_owner_settings_audit_records_changes_without_duplicate_saves(self):
+    def test_obsolete_owner_settings_are_unavailable(self):
         for fields in (dict(action='tip-policy', barback_percent=25),
                        dict(action='barback-visibility', visible='yes'),
                        dict(action='manager-policy', approve='yes')):
-            for _ in range(2):
-                self.assertEqual(self.post(self.owner, '/owner/team', **fields).status_code, 303)
+            self.assertEqual(self.post(self.owner, '/owner/team', **fields).status_code, 404)
         path = '/owner/team/audit?scope=settings'
         response = self.owner.get(path)
-        self.assertIn(b'from 20% to 25%', response.data)
-        self.assertIn(b'enabled barback access', response.data)
-        self.assertIn(b'Tip approval: allowed', response.data)
-        self.assertEqual(response.data.count(b'class="team-record"'), 3)
+        self.assertNotIn(b'from 20% to 25%', response.data)
+        self.assertNotIn(b'enabled barback access', response.data)
         self.assertEqual(self.worker.get(path).status_code, 403)
 
+    @unittest.skip('automatic allocation was removed from the owner workflow')
     def test_new_split_leaves_open_and_historical_shifts_at_original_rate(self):
         self.add('Bartender')
         self.login()
@@ -1023,12 +1224,13 @@ class TeamClockTest(unittest.TestCase):
         self.assertEqual(self.post(self.owner, '/owner/team', action='tip-policy', barback_percent=25).status_code, 303)
         self.assertEqual(self.post(self.worker, '/team-clock', action='out', shift=1, tips='100').status_code, 303)
         self.assertEqual(self.post(self.worker, '/team-clock', action='in').status_code, 303)
-        self.assertIn(b'75% bartender and 25% barback', self.worker.get('/team-clock').data)
+        self.assertNotIn(b'75% bartender and 25% barback', self.worker.get('/team-clock').data)
         self.assertEqual(self.post(self.worker, '/team-clock', action='out', shift=2, tips='100').status_code, 303)
         for shift, expected in ((1, '$20.00'), (2, '$25.00')):
             export = self.owner.get(f'/owner/team?format=csv&shift={shift}').get_data(as_text=True)
             self.assertEqual(next(csv.DictReader(io.StringIO(export)))['Barback share'], expected)
 
+    @unittest.skip('automatic allocation was removed from the owner workflow')
     def test_missed_shift_uses_rate_effective_at_pacific_start(self):
         self.add('Bartender')
         pacific = ZoneInfo('America/Los_Angeles')
@@ -1075,7 +1277,8 @@ class TeamClockTest(unittest.TestCase):
         self.add('Bartender')
         sheet = self.owner.get('/owner/team/emergency-sheet')
         self.assertEqual(sheet.status_code, 200)
-        self.assertIn(b'Reported POS tip total', sheet.data)
+        self.assertIn(b'Reported bartender tips counted from POS and cash', sheet.data)
+        self.assertIn(b'Reported barback earnings', sheet.data)
         self.assertIn(b'Record a missed shift', sheet.data)
         self.assertNotEqual(self.worker.get('/owner/team/emergency-sheet').status_code, 200)
         response = self.post(self.owner, '/owner/team', action='record-missed-shift', member=1,
@@ -1090,7 +1293,7 @@ class TeamClockTest(unittest.TestCase):
         self.assertEqual(self.post(self.owner, '/owner/team', action='review-timecard', shift=1,
                                    version='0:1:0').status_code, 303)
         report = self.owner.get('/owner/team?shift=1').data
-        for entry in (b'3h 30m recorded', b'$520.00', b'$130.00', b'Emergency paper time sheet',
+        for entry in (b'3h 30m recorded', b'Reported bartender tips $650.00', b'Emergency paper time sheet',
                       b'Break recorded on paper', b'POS total on paper', b'Timecard reviewed by owner'):
             self.assertIn(entry, report)
 
@@ -1140,7 +1343,7 @@ class TeamClockTest(unittest.TestCase):
             report = owner.get('/owner/team?shift=1').data
             self.assertIn(b'Timecard reviewed by owner', report)
             self.assertIn(b'Verified after POS recovery', report)
-            self.assertIn(b'Reported tips $100.00', report)
+            self.assertIn(b'Reported bartender tips $100.00', report)
 
     def test_repeated_hour_must_be_disambiguated_and_skipped_hour_is_invalid(self):
         self.add('Security')
@@ -1169,3 +1372,142 @@ class TeamClockTest(unittest.TestCase):
         self.assertEqual(self.post(self.owner, '/owner/team', action='correct-break', shift=1,
                                    started='2025-01-01T21:00', ended='2025-01-01T21:15', reason='Second break').status_code, 303)
         self.assertNotIn(b'Employee acknowledged', self.owner.get('/owner/team?shift=1').data)
+
+    def test_manual_role_reports_and_export_have_no_calculated_shares(self):
+        for role in ('Bartender', 'Barback', 'Security'):
+            self.assertEqual(self.add(role).status_code, 303)
+        for member, role in enumerate(('Bartender', 'Barback', 'Security'), 1):
+            self.assertEqual(self.login(credential=f'TB-{member:04d}').status_code, 303)
+            self.assertEqual(self.post(self.worker, '/team-clock', action='in').status_code, 303)
+            page = self.worker.get('/team-clock').data
+            if role == 'Bartender':
+                self.assertIn(b'Enter total bartender tips counted from POS and cash', page)
+            elif role == 'Barback':
+                self.assertIn(b'Enter total reported barback earnings', page)
+            else:
+                self.assertNotIn(b'name="tips"', page)
+            fields = {'tips': '0'} if role != 'Security' else {}
+            self.assertEqual(self.post(self.worker, '/team-clock', action='out', shift=member, **fields).status_code, 303)
+            receipt = self.worker.get('/team-clock').data
+            expected = {'Bartender': b'Your bartender tip report was submitted with your clock-out.',
+                        'Barback': b'Your barback earnings report was submitted with your clock-out.',
+                        'Security': b'Your shift was recorded.'}[role]
+            self.assertIn(expected, receipt)
+            self.assertEqual(self.post(self.worker, '/team-clock', action='signout').status_code, 303)
+        export = self.owner.get('/owner/team?format=csv').get_data(as_text=True)
+        rows = list(csv.DictReader(io.StringIO(export)))
+        self.assertEqual(len(rows), 3)
+        for banned in ('Bartender share', 'Barback share', 'Barback pool', 'Allocation', 'Percentage'):
+            self.assertNotIn(banned, rows[0])
+        self.assertEqual(next(row for row in rows if row['Role'] == 'Bartender')['Reported bartender tips'], '$0.00')
+        self.assertEqual(next(row for row in rows if row['Role'] == 'Barback')['Reported barback earnings'], '$0.00')
+        self.assertEqual(next(row for row in rows if row['Role'] == 'Security')['Reported barback earnings'], '')
+
+    def test_two_same_day_assignments_match_their_own_timecards(self):
+        self.add('Security')
+        pacific = ZoneInfo('America/Los_Angeles')
+        def instant(hour):
+            return int(datetime(2025, 1, 10, hour, tzinfo=pacific).timestamp())
+        with self.server.app.app_context(), self.server.db() as db:
+            db.execute('INSERT INTO team_scheduled_shifts(member,role,starts,ends) VALUES (1,?,?,?)',
+                       ('Security', instant(12), instant(16)))
+            db.execute('INSERT INTO team_scheduled_shifts(member,role,starts,ends) VALUES (1,?,?,?)',
+                       ('Security', instant(18), instant(22)))
+        for start, end in (('12:05', '16:00'), ('18:05', '22:00')):
+            self.assertEqual(self.post(self.owner, '/owner/team', action='record-missed-shift', member=1,
+                                       started=f'2025-01-10T{start}', ended=f'2025-01-10T{end}',
+                                       reason='Paper time sheet').status_code, 303)
+        owner_rows = list(csv.DictReader(io.StringIO(
+            self.owner.get('/owner/team?format=csv').get_data(as_text=True))))
+        for row in owner_rows:
+            expected = '12:00 PM PST' if '12:05 PM PST' in row['Clock in'] else '06:00 PM PST'
+            self.assertIn(expected, row['Scheduled start'])
+            self.assertTrue(row['Owner timestamp'])
+            self.assertIn('Owner recorded missed shift: Paper time sheet', row['Correction history'])
+        self.assertEqual(self.login().status_code, 303)
+        employee_rows = list(csv.DictReader(io.StringIO(
+            self.worker.get('/team-clock?format=csv').get_data(as_text=True))))
+        for row in employee_rows:
+            expected = '12:00 PM PST' if '12:05 PM PST' in row['Clock in'] else '06:00 PM PST'
+            self.assertIn(expected, row['Scheduled start'])
+            self.assertTrue(row['Owner timestamp'])
+        self.assertIn(b'06:00 PM PST', self.owner.get('/owner/team?shift=2').data)
+        self.assertIn(b'Owner timestamp:', self.owner.get('/owner/team?shift=2').data)
+
+    def test_timecard_keeps_scheduled_hours_after_assignment_changes(self):
+        self.add('Security')
+        pacific = ZoneInfo('America/Los_Angeles')
+        def instant(hour):
+            return int(datetime(2025, 1, 10, hour, tzinfo=pacific).timestamp())
+        with self.server.app.app_context(), self.server.db() as db:
+            db.execute('INSERT INTO team_scheduled_shifts(member,role,starts,ends) VALUES (1,?,?,?)',
+                       ('Security', instant(12), instant(16)))
+        self.assertEqual(self.post(self.owner, '/owner/team', action='record-missed-shift', member=1,
+                                   started='2025-01-10T12:05', ended='2025-01-10T16:00',
+                                   reason='Paper time sheet').status_code, 303)
+        with self.server.app.app_context(), self.server.db() as db:
+            db.execute('UPDATE team_scheduled_shifts SET starts=?,ends=?,version=version+1 WHERE id=1',
+                       (instant(13), instant(17)))
+        owner_row = next(csv.DictReader(io.StringIO(
+            self.owner.get('/owner/team?format=csv').get_data(as_text=True))))
+        self.assertIn('12:00 PM PST', owner_row['Scheduled start'])
+        self.assertIn('04:00 PM PST', owner_row['Scheduled end'])
+        self.assertIn(b'12:00 PM PST', self.owner.get('/owner/team?shift=1').data)
+
+    def test_clock_in_snapshots_assigned_hours_for_later_schedule_edits(self):
+        self.add('Security')
+        now = int(time.time())
+        with self.server.app.app_context(), self.server.db() as db:
+            db.execute('INSERT INTO team_scheduled_shifts(member,role,starts,ends) VALUES (1,?,?,?)',
+                       ('Security', now - 600, now + 7200))
+        self.assertEqual(self.login().status_code, 303)
+        self.assertEqual(self.post(self.worker, '/team-clock', action='in').status_code, 303)
+        def scheduled_start():
+            export = self.owner.get('/owner/team?format=csv').get_data(as_text=True)
+            return next(csv.DictReader(io.StringIO(export)))['Scheduled start']
+        original = scheduled_start()
+        with self.server.app.app_context(), self.server.db() as db:
+            db.execute('UPDATE team_scheduled_shifts SET starts=?,ends=?,version=version+1 WHERE id=1',
+                       (now + 3600, now + 10800))
+        self.assertEqual(scheduled_start(), original)
+
+    def test_owner_schedule_editor_uses_a_chooser_and_not_an_upcoming_list(self):
+        self.add('Security')
+        assigned = self.post(self.owner, '/owner/team', action='schedule-add', member=1, role='Security',
+                             started='2027-01-01T17:00', ended='2027-01-01T23:00')
+        self.assertEqual(assigned.status_code, 303)
+        page = self.owner.get('/owner/team').data
+        self.assertIn(b'data-schedule-editor', page)
+        self.assertIn(b'data-schedule-choice', page)
+        self.assertNotIn(b'<h3>Upcoming shifts</h3>', page)
+        self.assertNotIn(b'data-barback-percent', page)
+        self.assertNotIn(b'Change personal PIN', self.worker.get('/team-clock').data)
+        for obsolete in (b'Profile photo', b'Generate random NFC code', b'Print employee badge',
+                         b'Barback pool', b'Bartender share', b'Barback share',
+                         b'Tip percentage', b'Repeated hour'):
+            self.assertNotIn(obsolete, page)
+
+    def test_owner_can_correct_missing_barback_report_with_reason(self):
+        self.add('Barback')
+        self.assertEqual(self.post(self.owner, '/owner/team', action='record-missed-shift', member=1,
+                                   started='2025-01-01T18:00', ended='2025-01-01T22:00',
+                                   reason='Paper time sheet').status_code, 303)
+        page = self.owner.get('/owner/team?shift=1').data
+        self.assertIn(b'Missing earnings report', page)
+        self.assertIn(b'Record missing barback earnings', page)
+        self.assertIn(b'Enter a reason', self.post(self.owner, '/owner/team', action='record-missing-tip',
+                                                  shift=1, total='12').data)
+        self.assertEqual(self.post(self.owner, '/owner/team', action='record-missing-tip', shift=1,
+                                   total='12', reason='Barback confirmed cash count').status_code, 303)
+        export = self.owner.get('/owner/team?shift=1&format=csv').get_data(as_text=True)
+        row = next(csv.DictReader(io.StringIO(export)))
+        self.assertEqual(row['Reported barback earnings'], '$12.00')
+        self.assertEqual(row['Reported bartender tips'], '')
+        self.assertIn('Barback confirmed cash count', row['Correction history'])
+        self.assertTrue(row['Owner timestamp'])
+        printable = self.owner.get('/owner/team?shift=1').data
+        for required in (b'Work date:', b'Scheduled:', b'Employee timestamp:', b'Review status:',
+                         b'Owner timestamp:', b'Reported barback earnings $12.00',
+                         b'Barback confirmed cash count'):
+            self.assertIn(required, printable)
+        self.assertIn(b'Barback confirmed cash count', self.owner.get('/owner/team/audit').data)

@@ -1,6 +1,52 @@
 const tipCurrency = new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD'});
 
 const badgeEntry = document.querySelector('[data-badge-entry]');
+function signInWithBadge(value) {
+    if (!badgeEntry || !/^[A-Za-z0-9_-]{4,128}$/.test(value)) return false;
+    badgeEntry.value = value;
+    badgeEntry.form.elements.pin.value = '';
+    badgeEntry.form.requestSubmit();
+    return true;
+}
+const localNfc = document.querySelector('[data-local-nfc]');
+if (badgeEntry && localNfc && globalThis.fetch && globalThis.AbortController) {
+    const start = localNfc.querySelector('[data-local-nfc-start]');
+    const cancel = localNfc.querySelector('[data-local-nfc-cancel]');
+    const status = localNfc.querySelector('[role=status]');
+    let active;
+    const stop = message => {
+        active?.abort();
+        active = undefined;
+        start.disabled = false;
+        cancel.hidden = true;
+        status.textContent = message;
+    };
+    cancel.addEventListener('click', () => stop('Scan canceled.'));
+    start.addEventListener('click', async () => {
+        const controller = new AbortController();
+        active = controller;
+        start.disabled = true;
+        cancel.hidden = false;
+        status.textContent = 'Hold your card on the Mac reader.';
+        while (active === controller) {
+            try {
+                const response = await fetch('http://127.0.0.1:8765/scan', {signal: controller.signal, cache: 'no-store'});
+                if (!response.ok) throw new Error('Reader bridge unavailable');
+                const result = await response.json();
+                if (active !== controller) break;
+                if (result.credential) {
+                    stop('Card read. Signing in…');
+                    signInWithBadge(result.credential);
+                    break;
+                }
+            } catch {
+                if (active === controller) stop('Mac reader bridge unavailable. Start it on this Mac or enter your PIN.');
+                break;
+            }
+            await new Promise(resolve => setTimeout(resolve, 350));
+        }
+    });
+}
 for (const button of document.querySelectorAll('[data-generate-nfc]')) {
     if (!globalThis.crypto?.getRandomValues) break;
     button.hidden = false;
@@ -47,9 +93,8 @@ if (badgeEntry && webNfc && globalThis.isSecureContext && globalThis.NDEFReader)
                     status.textContent = 'This card has no compatible code. Try another card or use your employee ID.';
                     return;
                 }
-                badgeEntry.value = value;
-                stopScan('Card read. Enter your PIN.');
-                badgeEntry.form.elements.pin.focus();
+                stopScan('Card read. Signing in…');
+                signInWithBadge(value);
             });
             reader.addEventListener('readingerror', () => {
                 if (active === controller) status.textContent = 'Could not read this card. Try again or use your employee ID.';
@@ -62,6 +107,7 @@ if (badgeEntry && webNfc && globalThis.isSecureContext && globalThis.NDEFReader)
 }
 
 function badgeFromUrl(value) {
+    if (/^[A-Za-z0-9_-]{4,128}$/.test(value)) return value;
     try {
         const scanned = new URL(value);
         const code = scanned.searchParams.get('card');
@@ -78,8 +124,7 @@ if (badgeEntry) {
         if (event.key !== 'Enter' || !badgeEntry.value.trim()) return;
         event.preventDefault();
         const value = badgeEntry.value.trim();
-        badgeEntry.value = badgeFromUrl(value) ?? value;
-        badgeEntry.form.elements.pin.focus();
+        signInWithBadge(badgeFromUrl(value) ?? value);
     });
 }
 
@@ -181,9 +226,8 @@ if (camera && badgeEntry && navigator.mediaDevices?.getUserMedia) {
                     for (const code of codes) {
                         const badge = badgeFromUrl(code.rawValue);
                         if (!badge) continue;
-                        badgeEntry.value = badge;
-                        stopCamera('Badge scanned. Enter your PIN.');
-                        badgeEntry.form.elements.pin.focus();
+                        stopCamera('Badge scanned. Signing in…');
+                        signInWithBadge(badge);
                         return;
                     }
                     timer = setTimeout(scan, 250);
@@ -210,33 +254,14 @@ function tipCents(input) {
 }
 
 function updateTipPreview(form) {
+    // Earnings are recorded manually. There is intentionally no split preview.
     const output = form.querySelector('[data-tip-preview]');
-    if (!output) return;
-    const total = tipCents(form.elements.tips.value);
-    const raw = ['cash_tips', 'card_tips', 'digital_tips'].map(name => form.elements[name].value.trim());
-    const breakdown = raw.map(value => value ? tipCents(value) : 0);
-    const adjustmentText = form.elements.tip_adjustment.value.trim();
-    const adjustment = adjustmentText ? tipCents(adjustmentText.replace(/^-/, '')) : 0;
-    let message = '';
-    if (total !== null) {
-        const percent = Number(output.closest('[data-barback-percent]').dataset.barbackPercent);
-        const barback = Math.floor((total * percent + 50) / 100);
-        message = `Reported ${tipCurrency.format(total / 100)} · Bartender ${tipCurrency.format((total - barback) / 100)} · Barback ${tipCurrency.format(barback / 100)}`;
-        if ((raw.some(Boolean) || adjustmentText) && adjustment !== null && breakdown.every(amount => amount !== null)) {
-            const subtotal = breakdown.reduce((sum, amount) => sum + amount, 0)
-                + (adjustmentText.startsWith('-') ? -adjustment : adjustment);
-            message += subtotal === total
-                ? ' · Breakdown matches'
-                : ` · Breakdown is ${tipCurrency.format(subtotal / 100)}. Match it to the reported total before saving.`;
-        }
-    }
-    if (output.textContent !== message) output.textContent = message;
-    output.hidden = !message;
+    if (output) { output.textContent = ''; output.hidden = true; }
 }
 
 const tipDraftKey = 'trunks-team-clock-pending-tip';
 const punchDraftKey = 'trunks-team-clock-pending-punch';
-const tipDraftFields = ['tips', 'cash_tips', 'card_tips', 'digital_tips', 'tip_adjustment', 'tip_notes', 'use_exception', 'submission'];
+const tipDraftFields = ['tips', 'use_exception', 'submission'];
 
 function clearTipDraft() {
     try { sessionStorage.removeItem(tipDraftKey); } catch {}
@@ -324,11 +349,21 @@ for (const form of clockForms) {
     if (form === recoveredPunch) {
         feedback.textContent = 'Recovered an unconfirmed clock action. Confirm to check or finish saving.';
     }
-    let pending;
+    let pending = restored === 'submitted' ? new FormData(form) : null;
     let sending = false;
     const button = form.querySelector('button');
     const cancel = form.querySelector('[data-cancel-punch]');
     const isTipDraft = Boolean(form.dataset.tipDraft);
+    const originalButtonLabel = button.textContent;
+    const tipInputs = isTipDraft ? tipDraftFields
+        .filter(field => field !== 'submission')
+        .map(field => form.elements[field])
+        .filter(Boolean) : [];
+    function showPendingState() {
+        for (const input of tipInputs) input.disabled = Boolean(pending);
+        button.textContent = pending ? 'Retry save' : originalButtonLabel;
+        if (cancel) cancel.disabled = Boolean(pending);
+    }
     if (cancel) {
         cancel.hidden = false;
         cancel.addEventListener('click', () => {
@@ -337,6 +372,7 @@ for (const form of clockForms) {
             details.querySelector('summary').focus();
         });
     }
+    showPendingState();
     updateTipPreview(form);
     form.addEventListener('input', () => {
         updateTipPreview(form);
@@ -346,6 +382,8 @@ for (const form of clockForms) {
     async function send() {
         if (sending || !pending) return;
         sending = true;
+        form.setAttribute('aria-busy', 'true');
+        button.textContent = 'Saving…';
         button.disabled = true;
         if (cancel) cancel.disabled = true;
         feedback.textContent = 'Saving your clock action…';
@@ -375,6 +413,7 @@ for (const form of clockForms) {
                 return;
             }
             pending = null;
+            showPendingState();
             if (isTipDraft) saveTipDraft(form, new FormData(form), false);
             else clearPunchDraft();
             feedback.textContent = result.error || 'Review your shift before trying again.';
@@ -383,8 +422,9 @@ for (const form of clockForms) {
         } finally {
             clearTimeout(timeout);
             sending = false;
+            form.removeAttribute('aria-busy');
             button.disabled = false;
-            if (cancel) cancel.disabled = Boolean(pending);
+            showPendingState();
         }
     }
 
@@ -393,6 +433,7 @@ for (const form of clockForms) {
         pending ??= new FormData(form);
         if (isTipDraft) saveTipDraft(form, pending, true);
         else savePunchDraft(form, pending);
+        showPendingState();
         send();
     });
     window.addEventListener('online', send);
@@ -416,3 +457,16 @@ if (teamSession) {
 }
 
 document.querySelector('[data-team-print]')?.addEventListener('click', () => window.print());
+
+const scheduleEditor = document.querySelector('[data-schedule-editor]');
+if (scheduleEditor) {
+    const choice = scheduleEditor.querySelector('[data-schedule-choice]');
+    choice.addEventListener('change', () => {
+        const selected = choice.selectedOptions[0];
+        scheduleEditor.elements.scheduled_shift.value = selected?.value || '';
+        scheduleEditor.elements.version.value = selected?.dataset.version || '';
+        scheduleEditor.elements.role.value = selected?.dataset.role || '';
+        scheduleEditor.elements.started.value = selected?.dataset.started || '';
+        scheduleEditor.elements.ended.value = selected?.dataset.ended || '';
+    });
+}

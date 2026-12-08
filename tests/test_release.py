@@ -35,9 +35,9 @@ opted_in = os.environ['TRUNKS_TRUST_LOOPBACK_PROXY'] == '1'
 # Exercise the deployed paths with secure cookies and a fresh state directory.
 team = app.test_client()
 clock = team.get('/team-clock?kiosk=1', base_url=site)
-assert clock.status_code == 200 and 'Employee ID or card' in clock.text
+assert clock.status_code == 200 and 'Personal PIN' in clock.text
 assert 'Set your personal PIN' in team.get('/team-setup', base_url=site).text
-for asset, marker in (('/team-clock.js', 'updateTipPreview'), ('/team-clock.css', '.team-badge')):
+for asset, marker in (('/team-clock.js', 'no split preview'), ('/team-clock.css', '.team-page')):
     reply = team.get(asset, base_url=site)
     assert reply.status_code == 200 and marker in reply.text
 assert team.get('/owner/team?format=csv', base_url=site).status_code == 302
@@ -50,16 +50,13 @@ def team_post(path, **data):
 
 assert team_post('/staff', action='login', password='85407213').status_code == 303
 assert team_post('/owner/team', action='add', name='Release Test Employee', role='Barback', pin='654321').status_code == 303
-assert team_post('/owner/team', action='card', member=1).status_code == 303
 for path, marker in (
-    ('/owner/team', 'Employees and cards'),
+    ('/owner/team', 'Employees'),
     ('/owner/team/audit', 'Audit history'),
-    ('/owner/team/card/1', 'Print employee badge'),
     ('/owner/team/emergency-sheet', 'Emergency time sheet'),
 ):
     reply = team.get(path, base_url=site)
     assert reply.status_code == 200 and marker in reply.text
-assert team.get('/owner/team/card/1.png', base_url=site).mimetype == 'image/png'
 for peer in ('127.0.0.1', '::1', '192.0.2.9'):
     response = guest.get('/test-peer', base_url=site, headers=header,
                          environ_overrides={'REMOTE_ADDR': peer})
@@ -80,7 +77,8 @@ assert '<h1 class="menu-heading">Drink Menu' in menu.text and 'class="hero"' not
 assert '<h2 class="category-title">Happy Hour' in menu.text
 assert '<p id="menu-results-status" class="visually-hidden" role="status" aria-atomic="true">' in menu.text
 assert '<div id="results">' in menu.text
-assert '<span>Imported Beer</span><b class="price">$6</b>' in menu.text
+assert '<span>Imported Beer</span><b class="price">$6</b>' not in menu.text
+assert '$6' not in menu.text
 assert '<input type="search" disabled' in menu.text
 assert len(re.findall(r'<button type="button" aria-pressed="(?:true|false)" disabled>', menu.text)) == 7
 assert 'as="image"' not in menu.text

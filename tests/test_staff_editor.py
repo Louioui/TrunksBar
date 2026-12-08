@@ -146,11 +146,11 @@ class StaffEditorTest(unittest.TestCase):
         guest = self.server.app.test_client()
         with patch.object(self.server, 'rows', side_effect=save_after_menu_read):
             original = guest.get('/menu-data').json
-        self.assertEqual(dict(original['menu']['Happy Hour'])['Imported Beer'], '$6')
+        self.assertEqual(dict(original['menu']['Happy Hour'])['Imported Beer'], '')
         self.assertIsNone(original['hours']['menu_updated'])
 
         updated = guest.get('/menu-data').json
-        self.assertEqual(dict(updated['menu']['Happy Hour'])['Imported Beer'], '$14')
+        self.assertEqual(dict(updated['menu']['Happy Hour'])['Imported Beer'], '')
         self.assertIsNotNone(updated['hours']['menu_updated'])
 
     def test_happy_hour_page_reads_hours_and_specials_from_one_snapshot(self):
@@ -174,12 +174,14 @@ class StaffEditorTest(unittest.TestCase):
         with patch.object(self.server, 'rows', side_effect=save_during_read):
             initial = guest.get('/happy-hour')
         self.assertIn(b'1:00 PM to 8:00 PM Pacific', initial.data)
-        self.assertIn(b'<span>Imported Beer</span><strong>$6</strong>', initial.data)
+        self.assertIn(b'<span>Imported Beer</span>', initial.data)
+        self.assertNotIn(b'$6', initial.data)
         self.assertEqual(initial.headers['Cache-Control'], 'private, no-cache')
 
         current = guest.get('/happy-hour')
         self.assertIn(b'1:00 PM to 9:00 PM Pacific', current.data)
-        self.assertIn(b'<span>Imported Beer</span><strong>$14</strong>', current.data)
+        self.assertIn(b'<span>Imported Beer</span>', current.data)
+        self.assertNotIn(b'$14', current.data)
         self.assertIn(b'<script defer src="/menu-refresh.js"></script>', current.data)
 
     def test_stale_happy_hour_schedule_requires_review_and_preserves_the_draft(self):

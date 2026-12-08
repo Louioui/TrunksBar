@@ -38,7 +38,7 @@ function watchDrinkMenu(applySnapshot, getEventsVersion) {
     const message = document.createElement('p');
     message.className = 'menu-note';
     if (state === 'sign-in') {
-      message.textContent = 'Preview sign-in required. Prices shown may be out of date. ';
+      message.textContent = 'Preview sign-in required. Menu information may be out of date. ';
       const link = document.createElement('a');
       link.href = window.location.href;
       link.target = '_blank';
@@ -46,7 +46,7 @@ function watchDrinkMenu(applySnapshot, getEventsVersion) {
       link.textContent = 'Sign in again (opens a new tab)';
       message.append(link);
     } else {
-      message.textContent = 'Menu updates paused. Prices shown may be out of date.';
+      message.textContent = 'Menu updates paused. Menu information may be out of date.';
     }
     notice.append(message);
   }

@@ -1,6 +1,7 @@
 """Private employee timekeeping and reported tip records."""
 import csv
 import hashlib
+import hmac
 import io
 import re
 import secrets
@@ -8,7 +9,6 @@ import time
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-import qrcode
 from flask import Blueprint, abort, redirect, render_template, request, send_file, session, url_for
 from PIL import Image, ImageOps, UnidentifiedImageError
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -29,6 +29,18 @@ def install(app, db, require_owner, public_link):
             id INTEGER PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL,
             pin TEXT NOT NULL, card TEXT UNIQUE, active INTEGER NOT NULL DEFAULT 1
         );
+        CREATE TABLE IF NOT EXISTS team_pin_lookup (
+            tag BLOB PRIMARY KEY, member INTEGER NOT NULL REFERENCES team_members(id), verifier TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS team_retired_legacy_pins (
+            verifier TEXT PRIMARY KEY
+        );
+        CREATE TRIGGER IF NOT EXISTS team_preserve_legacy_pin BEFORE UPDATE OF pin ON team_members
+        WHEN OLD.pin<>NEW.pin AND NOT EXISTS
+            (SELECT 1 FROM team_pin_lookup WHERE member=OLD.id AND verifier=OLD.pin)
+        BEGIN
+            INSERT OR IGNORE INTO team_retired_legacy_pins VALUES (OLD.pin);
+        END;
         CREATE TABLE IF NOT EXISTS team_member_profiles (
             member INTEGER PRIMARY KEY REFERENCES team_members(id),
             email TEXT NOT NULL, phone TEXT NOT NULL, hire_date TEXT NOT NULL,
@@ -37,9 +49,35 @@ def install(app, db, require_owner, public_link):
         CREATE TABLE IF NOT EXISTS team_member_photos (
             member INTEGER PRIMARY KEY REFERENCES team_members(id), jpeg BLOB NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS team_scheduled_shifts (
+            id INTEGER PRIMARY KEY, member INTEGER NOT NULL REFERENCES team_members(id),
+            role TEXT NOT NULL, starts INTEGER NOT NULL, ends INTEGER NOT NULL,
+            version INTEGER NOT NULL DEFAULT 1, canceled INTEGER NOT NULL DEFAULT 0,
+            CHECK (ends > starts)
+        );
+        CREATE TABLE IF NOT EXISTS team_schedule_notices (
+            id INTEGER PRIMARY KEY, scheduled_shift INTEGER NOT NULL REFERENCES team_scheduled_shifts(id),
+            member INTEGER NOT NULL REFERENCES team_members(id), action TEXT NOT NULL,
+            role TEXT NOT NULL, starts INTEGER NOT NULL, ends INTEGER NOT NULL,
+            created_at INTEGER NOT NULL, read_at INTEGER
+        );
+        CREATE INDEX IF NOT EXISTS team_schedule_notices_member ON team_schedule_notices(member, id);
+        CREATE TABLE IF NOT EXISTS team_shift_coverage (
+            id INTEGER PRIMARY KEY, shift INTEGER NOT NULL REFERENCES team_scheduled_shifts(id),
+            original INTEGER NOT NULL REFERENCES team_members(id),
+            replacement INTEGER NOT NULL REFERENCES team_members(id),
+            version INTEGER NOT NULL, role TEXT NOT NULL, starts INTEGER NOT NULL, ends INTEGER NOT NULL,
+            status TEXT NOT NULL, owner_seen INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS team_shift_coverage_pending ON team_shift_coverage(shift)
+            WHERE status IN ('Offered','Accepted');
         CREATE TABLE IF NOT EXISTS team_shifts (
             id INTEGER PRIMARY KEY, member INTEGER NOT NULL, role TEXT NOT NULL,
             started INTEGER NOT NULL, ended INTEGER, tips INTEGER, barback INTEGER
+        );
+        CREATE TABLE IF NOT EXISTS team_shift_schedule_snapshots (
+            shift INTEGER PRIMARY KEY REFERENCES team_shifts(id),
+            scheduled_shift INTEGER NOT NULL, starts INTEGER NOT NULL, ends INTEGER NOT NULL
         );
         CREATE UNIQUE INDEX IF NOT EXISTS team_one_open
             ON team_shifts(member) WHERE ended IS NULL;
@@ -330,13 +368,13 @@ def install(app, db, require_owner, public_link):
             tip_report = filters.get('tip_report')
             if tip_report == 'present' and row['tips'] is None:
                 continue
-            if tip_report == 'missing' and row['tip_status'] != 'Missing tip report':
+            if tip_report == 'missing' and row['tip_status'] not in ('Missing tip report', 'Missing earnings report'):
                 continue
             if filters.get('shift_state', 'completed' if row['ended'] is not None else 'open') != (
                     'completed' if row['ended'] is not None else 'open'):
                 continue
             status = ('On break' if row['on_break'] else 'Clocked in') if row['ended'] is None else (
-                row['tip_status'] if row['role'] == 'Bartender' else 'Completed')
+                row['tip_status'] if row['role'] in ('Bartender', 'Barback') else 'Completed')
             if filters.get('status', status) == status:
                 yield row
 
@@ -351,7 +389,7 @@ def install(app, db, require_owner, public_link):
             'timecards_to_review': pending_timecards[:5],
             'pending_timecard_count': len(pending_timecards),
             'long_shifts': [row for row in current if now - row['started'] >= 12 * 3600],
-            'missing': [row for row in history if row['tip_status'] == 'Missing tip report'],
+            'missing': [row for row in history if row['tip_status'] in ('Missing tip report', 'Missing earnings report')],
             'awaiting_review': [row for row in history if row['tips'] is not None
                                 and row['tip_status'] in ('Submitted', 'Owner reviewed')],
             'tip_followup': [row for row in history if row['tip_status'] == 'Needs correction'],
@@ -370,7 +408,7 @@ def install(app, db, require_owner, public_link):
                 """).fetchall(),
             'day_label': day.strftime('%B %d, %Y'),
             'total': sum(row['tips'] for row in reports),
-            'barback': sum(row['barback'] for row in reports),
+            'barback': sum(row['barback'] or 0 for row in reports),
             'report_count': len(reports),
             'completed_count': len(completed),
             'worked_minutes': sum(row['ended'] - row['started'] - row['breaks'] for row in completed) // 60,
@@ -391,10 +429,10 @@ def install(app, db, require_owner, public_link):
                    late.at AS late_tip_at, late.reason AS late_tip_reason,
                    CASE WHEN manual.shift IS NOT NULL THEN 'Owner entry' ELSE s.identification END AS identification,
                    COALESCE(h.total,s.tips) AS tips,
-                   CASE WHEN h.id IS NULL THEN s.barback ELSE (h.total*COALESCE(p.barback_percent,20)+50)/100 END AS barback,
-                   COALESCE(p.barback_percent,20) AS barback_percent,
-                   CASE WHEN s.tips IS NULL AND s.ended IS NOT NULL AND s.role='Bartender'
-                        THEN 'Missing tip report' ELSE COALESCE(h.status,'Submitted') END AS tip_status,
+                   s.barback AS barback,
+                   CASE WHEN s.tips IS NULL AND s.ended IS NOT NULL AND s.role='Bartender' THEN 'Missing tip report'
+                        WHEN s.tips IS NULL AND s.ended IS NOT NULL AND s.role='Barback' THEN 'Missing earnings report'
+                        ELSE COALESCE(h.status,'Submitted') END AS tip_status,
                    e.reason AS exception_reason, e.used_at AS exception_used, h.reason AS tip_review_reason,
                    h.id AS tip_revision, h.actor AS tip_latest_actor,
                    (SELECT actor FROM team_tip_history
@@ -412,7 +450,6 @@ def install(app, db, require_owner, public_link):
                    LEFT JOIN team_tip_exceptions e ON e.shift=s.id
                    LEFT JOIN team_late_tip_entries late ON late.shift=s.id
                    LEFT JOIN team_tip_details d ON d.shift=s.id
-                   LEFT JOIN team_shift_tip_policy p ON p.shift=s.id
                    LEFT JOIN team_manual_shifts manual ON manual.shift=s.id
                    LEFT JOIN team_time_history original ON original.id=(
                        SELECT MIN(id) FROM team_time_history WHERE shift=s.id)
@@ -436,28 +473,57 @@ def install(app, db, require_owner, public_link):
         return {row['recipient']: row['total'] for row in rows}
 
     def employee_csv(member, history, selected):
-        allocations = allocation_totals(member['id'])
-        show_tips = any(row['role'] == 'Bartender' for row in history)
-        show_allocations = any(row['id'] in allocations for row in history)
         output = io.StringIO()
         writer = csv.writer(output)
-        columns = ['Employee ID', 'Employee', 'Role', 'Clock in', 'Clock out', 'Break minutes', 'Hours']
-        if show_tips:
-            columns += ['Reported tips', 'Bartender share', 'Barback pool', 'Tip status']
-        if show_allocations:
-            columns.append('Recorded barback allocation')
+        show_earnings = any(row['role'] in ('Bartender', 'Barback') for row in history)
+        columns = ['Bar', 'Address', 'Employee ID', 'Employee', 'Role', 'Pacific work date',
+                   'Scheduled start', 'Scheduled end', 'Clock in', 'Clock out', 'Break minutes', 'Hours']
+        if show_earnings:
+            columns += ['Reported bartender tips', 'Reported barback earnings', 'Earnings report status']
+        columns += ['Review status', 'Correction history', 'Employee timestamp', 'Owner timestamp']
         writer.writerow(columns)
+        conn = db()
+        snapshots = schedule_snapshots(conn)
+        schedules = conn.execute('SELECT member,role,starts,ends FROM team_scheduled_shifts WHERE member=? ORDER BY starts',
+                                 (member['id'],)).fetchall()
+        clock_changes = time_changes(member['id'])
+        earnings_changes = tip_changes(member['id'])
+        break_changes = {}
+        for change in db().execute("""SELECT h.* FROM team_break_history h JOIN team_shifts s ON s.id=h.shift
+                                    WHERE s.member=? ORDER BY h.at,h.id""", (member['id'],)):
+            break_changes.setdefault(change['shift'], []).append(change)
         for row in history:
             ended = row['ended']
-            fields = [f"TB-{row['member']:04d}", csv_text(row['name']), row['role'],
+            work_date = datetime.fromtimestamp(row['started'], PACIFIC).date()
+            scheduled = snapshots.get(row['id']) or schedule_for_record(schedules, row)
+            changes = [f"Clock: {item['reason']} ({timestamp(item['at'])})" for item in clock_changes.get(row['id'], [])]
+            changes += [f"Earnings: {item['reason']} ({timestamp(item['at'])})" for item in earnings_changes.get(row['id'], [])
+                        if item['status'] == 'Submitted' and item['reason']]
+            changes += [f"Break: {item['reason']} ({timestamp(item['at'])})" for item in break_changes.get(row['id'], [])]
+            if row['manual_recorded_at'] is not None:
+                changes.append(f"Owner recorded missed shift: {row['manual_reason']} "
+                               f"({timestamp(row['manual_recorded_at'])})")
+            if row['late_tip_at'] is not None:
+                changes.append(f"Owner entered missing earnings: {money(row['tips'])}; "
+                               f"{row['late_tip_reason']} ({timestamp(row['late_tip_at'])})")
+            owner_at = latest_owner_action(row, clock_changes.get(row['id'], []),
+                                           earnings_changes.get(row['id'], []), break_changes.get(row['id'], []))
+            fields = ['Trunks Bar', '8809 Santa Monica Blvd, West Hollywood, CA 90069',
+                      f"TB-{row['member']:04d}", csv_text(row['name']), row['role'],
+                      work_date.strftime('%b %d, %Y'),
+                      timestamp(scheduled['starts']) if scheduled else '',
+                      timestamp(scheduled['ends']) if scheduled else '',
                       timestamp(row['started']), timestamp(ended) if ended is not None else '',
-                      row['breaks'] // 60, round((ended - row['started'] - row['breaks']) / 3600, 2) if ended is not None else '']
-            if show_tips:
-                tips = row['tips']
-                fields += [money(tips), money(tips - row['barback']) if tips is not None else '',
-                           money(row['barback']), row['tip_status'] if row['role'] == 'Bartender' and ended is not None else '']
-            if show_allocations:
-                fields.append(money(allocations.get(row['id'])))
+                      row['breaks'] // 60,
+                      round((ended - row['started'] - row['breaks']) / 3600, 2) if ended is not None else '']
+            if show_earnings:
+                fields += [money(row['tips']) if row['role'] == 'Bartender' and row['tips'] is not None else '',
+                           money(row['tips']) if row['role'] == 'Barback' and row['tips'] is not None else '',
+                           ('Reviewed' if row['tip_status'] == 'Owner reviewed' else row['tip_status'])
+                           if row['role'] in ('Bartender', 'Barback') and ended else '']
+            fields += ['Reviewed' if row['timecard_reviewed'] is not None else 'Needs review' if ended else 'In progress',
+                       csv_text('; '.join(changes)), timestamp(row['created_at']),
+                       timestamp(owner_at) if owner_at is not None else '']
             writer.writerow(fields)
         suffix = f'shift-{selected}' if selected else 'shifts'
         return output.getvalue(), 200, {'Content-Type': 'text/csv; charset=utf-8',
@@ -479,11 +545,63 @@ def install(app, db, require_owner, public_link):
     def barback_cents(total, percent):
         return (total * percent + 50) // 100
 
+    def schedule_for_record(schedules, record):
+        """Match a timecard to the closest assignment for that employee."""
+        candidates = [item for item in schedules if item['member'] == record['member']
+                      and item['role'] == record['role']]
+        started = record['started']
+        overlapping = [item for item in candidates if item['starts'] <= started < item['ends']]
+        if overlapping:
+            return min(overlapping, key=lambda item: abs(item['starts'] - started))
+        work_date = datetime.fromtimestamp(started, PACIFIC).date()
+        same_day = [item for item in candidates
+                    if datetime.fromtimestamp(item['starts'], PACIFIC).date() == work_date]
+        return min(same_day, key=lambda item: abs(item['starts'] - started)) if same_day else None
+
+    def capture_schedule_snapshot(conn, shift, member, role, started):
+        schedules = conn.execute("""SELECT id,member,role,starts,ends FROM team_scheduled_shifts
+                                    WHERE member=? AND canceled=0""", (member,)).fetchall()
+        assigned = schedule_for_record(schedules, {'member': member, 'role': role, 'started': started})
+        conn.execute('DELETE FROM team_shift_schedule_snapshots WHERE shift=?', (shift,))
+        if assigned is not None:
+            conn.execute("""INSERT INTO team_shift_schedule_snapshots(shift,scheduled_shift,starts,ends)
+                            VALUES (?,?,?,?)""", (shift, assigned['id'], assigned['starts'], assigned['ends']))
+
+    def schedule_snapshots(conn):
+        return {row['shift']: row for row in conn.execute(
+            'SELECT shift,starts,ends FROM team_shift_schedule_snapshots')}
+
+    def latest_owner_action(record, clocks=(), earnings=(), breaks=()):
+        times = [record[key] for key in ('manual_recorded_at', 'late_tip_at', 'timecard_reviewed')
+                 if record[key] is not None]
+        times.extend(item['at'] for item in (*clocks, *earnings, *breaks) if item['actor'] == 'Owner')
+        return max(times) if times else None
+
     def page(**kwargs):
+        kwargs['report_date'] = timestamp(int(time.time()))
         member = kwargs.get('member')
         if member and not kwargs.get('kiosk'):
-            kwargs['barback_allocations'] = allocation_totals(member['id'])
+            if not kwargs.get('selected_record'):
+                kwargs['upcoming_shifts'] = db().execute("""SELECT id,role,starts,ends,version,starts>? AS can_offer FROM team_scheduled_shifts
+                    WHERE member=? AND canceled=0 AND ends>? ORDER BY starts,id""",
+                    (int(time.time()), member['id'], int(time.time()))).fetchall()
+                kwargs['coverage_requests'] = coverage_requests(member['id'])
+                kwargs['schedule_notices'] = db().execute("""SELECT * FROM team_schedule_notices
+                    WHERE member=? ORDER BY (read_at IS NULL) DESC,id DESC LIMIT 30""", (member['id'],)).fetchall()
+        if kwargs.get('owner') and not kwargs.get('filters', {}).get('shift'):
+            kwargs['coverage_requests'] = coverage_requests()
+            kwargs['scheduled_shifts'] = db().execute("""SELECT s.*,m.name,m.active FROM team_scheduled_shifts s
+                JOIN team_members m ON m.id=s.member WHERE s.canceled=0 AND s.ends>? ORDER BY s.starts,s.id""",
+                (int(time.time()),)).fetchall()
         history = kwargs.get('history') or []
+        scheduled_by_shift = {}
+        if history:
+            conn = db()
+            snapshots = schedule_snapshots(conn)
+            schedules = conn.execute('SELECT member,role,starts,ends FROM team_scheduled_shifts ORDER BY starts').fetchall()
+            for row in history:
+                scheduled_by_shift[row['id']] = snapshots.get(row['id']) or schedule_for_record(schedules, row)
+        kwargs['scheduled_by_shift'] = scheduled_by_shift
         ids = {row['id'] for row in history}
         completed = [row for row in history if row['ended'] is not None]
         if completed:
@@ -494,13 +612,12 @@ def install(app, db, require_owner, public_link):
             }
         if kwargs.get('owner') and len(history) > 1:
             tip_reports = [row for row in completed if row['tips'] is not None]
-            missing_tips = sum(row['tip_status'] == 'Missing tip report' for row in completed)
+            missing_tips = sum(row['tip_status'] in ('Missing tip report', 'Missing earnings report') for row in completed)
             if tip_reports or missing_tips:
                 kwargs['report_tip_totals'] = {
                     'count': len(tip_reports),
                     'missing': missing_tips,
                     'reported': sum(row['tips'] for row in tip_reports),
-                    'pool': sum(row['barback'] for row in tip_reports),
                 }
         related = [('break_records', 'team_breaks'), ('break_history', 'team_break_history'),
                            ('correction_requests', 'team_correction_requests'),
@@ -515,6 +632,13 @@ def install(app, db, require_owner, public_link):
                     if row['shift'] in ids:
                         grouped.setdefault(row['shift'], []).append(row)
             kwargs[key] = grouped
+        kwargs['owner_action_by_shift'] = {
+            row['id']: latest_owner_action(row,
+                kwargs.get('time_changes', {}).get(row['id'], []),
+                kwargs.get('changes', {}).get(row['id'], []),
+                kwargs['break_history'].get(row['id'], []))
+            for row in history
+        }
         return render_template('team_clock.html', timestamp=timestamp, money=money,
                                local_input=local_input, **kwargs)
 
@@ -541,6 +665,137 @@ def install(app, db, require_owner, public_link):
                 return candidates[occurrence == 'second']
         except (ValueError, OverflowError, OSError):
             pass
+        return None
+
+    def coverage_requests(member=None):
+        query = """SELECT c.*, a.name AS original_name, b.name AS replacement_name,
+            CASE WHEN c.status IN ('Offered','Accepted') AND c.starts<=? THEN 'Expired'
+                ELSE c.status END AS display_status
+            FROM team_shift_coverage c JOIN team_members a ON a.id=c.original
+            JOIN team_members b ON b.id=c.replacement"""
+        params = [int(time.time())]
+        if member is not None:
+            query += ' WHERE c.original=? OR c.replacement=?'
+            params.extend((member, member))
+        return db().execute(query + """ ORDER BY
+            (display_status IN ('Offered','Accepted')) DESC, c.owner_seen ASC, c.id DESC""", params).fetchall()
+
+    def coverage_notice(conn, shift, member, action, now):
+        conn.execute("""INSERT INTO team_schedule_notices(scheduled_shift,member,action,role,starts,ends,created_at)
+            VALUES (?,?,?,?,?,?,?)""",
+            (shift['id'], member, action, shift['role'], shift['starts'], shift['ends'], now))
+
+    def update_coverage(conn, action, employee=None, digest=None):
+        with conn:
+            conn.execute('BEGIN IMMEDIATE')
+            now = int(time.time())
+            if employee is not None and not conn.execute("""SELECT 1 FROM team_sessions t
+                JOIN team_members m ON m.id=t.member WHERE t.digest=? AND t.member=? AND t.kiosk=0
+                AND t.expires>? AND t.completed_key IS NULL AND m.active=1""", (digest, employee, now)).fetchone():
+                abort(403)
+
+            if action == 'coverage-offer':
+                shift = conn.execute("""SELECT * FROM team_scheduled_shifts WHERE id=? AND member=?
+                    AND canceled=0 AND starts>?""", (request.form.get('scheduled_shift'), employee, now)).fetchone()
+                if not shift or str(shift['version']) != request.form.get('version'):
+                    return 'Choose an upcoming shift from your current schedule.'
+                badge = re.fullmatch(r'(?:TB-)?([0-9]{1,12})', request.form.get('replacement', '').strip().upper())
+                replacement = int(badge[1]) if badge else None
+                if replacement == employee or not conn.execute(
+                    'SELECT 1 FROM team_members WHERE id=? AND active=1', (replacement,)
+                ).fetchone():
+                    return 'Enter the employee ID of another active teammate.'
+                if conn.execute("""SELECT 1 FROM team_shift_coverage WHERE shift=?
+                    AND status IN ('Offered','Accepted')""", (shift['id'],)).fetchone():
+                    return 'There is already a coverage request for this shift.'
+                conn.execute("""INSERT INTO team_shift_coverage(shift,original,replacement,version,role,starts,ends,status)
+                    VALUES (?,?,?,?,?,?,?,'Offered')""",
+                    (shift['id'], employee, replacement, shift['version'], shift['role'], shift['starts'], shift['ends']))
+                coverage_notice(conn, shift, replacement, 'coverage offered to you', now)
+                return None
+
+            offer = conn.execute('SELECT * FROM team_shift_coverage WHERE id=?',
+                                 (request.form.get('coverage'),)).fetchone()
+            if not offer or (employee is not None and employee != offer['replacement']):
+                abort(404)
+            if action == 'coverage-seen':
+                conn.execute('UPDATE team_shift_coverage SET owner_seen=1 WHERE id=? AND status=?',
+                             (offer['id'], request.form.get('status')))
+                return None
+            shift = conn.execute("""SELECT * FROM team_scheduled_shifts WHERE id=? AND version=? AND member=?
+                AND canceled=0 AND starts>?""", (offer['shift'], offer['version'], offer['original'], now)).fetchone()
+            allowed = ('Offered',) if employee is not None else ('Offered', 'Accepted')
+            if not shift or offer['status'] not in allowed:
+                return 'This coverage request is no longer open. Review the latest schedule.'
+            status = {
+                'coverage-accept': 'Accepted', 'coverage-decline': 'Declined',
+                'coverage-approve': 'Approved', 'coverage-deny': 'Denied',
+            }[action]
+            if employee is None and offer['status'] != request.form.get('status'):
+                return 'The teammate responded since you opened this request. Review their response first.'
+            if status == 'Approved':
+                replacement = offer['replacement']
+                if not conn.execute('SELECT 1 FROM team_members WHERE id=? AND active=1', (replacement,)).fetchone():
+                    return 'The teammate is no longer active. Choose another teammate.'
+                if conn.execute("""SELECT 1 FROM team_scheduled_shifts WHERE member=? AND canceled=0
+                    AND starts<? AND ends>?""", (replacement, shift['ends'], shift['starts'])).fetchone():
+                    return 'This teammate already has a shift during that time.'
+                conn.execute('UPDATE team_scheduled_shifts SET member=?,version=version+1 WHERE id=?',
+                             (replacement, shift['id']))
+                audit(conn, replacement, f'Owner approved coverage for scheduled shift {shift["id"]}')
+            conn.execute('UPDATE team_shift_coverage SET status=?,owner_seen=? WHERE id=?',
+                         (status, int(employee is None), offer['id']))
+            notice = 'coverage accepted, awaiting owner approval' if status == 'Accepted' else f'coverage {status.lower()}'
+            coverage_notice(conn, shift, offer['original'], notice, now)
+            if employee is None:
+                coverage_notice(conn, shift, offer['replacement'], notice, now)
+        return None
+
+    def save_scheduled_shift(conn, action):
+        now = int(time.time())
+        with conn:
+            conn.execute('BEGIN IMMEDIATE')
+            scheduled = None
+            if action != 'schedule-add':
+                scheduled = conn.execute('SELECT * FROM team_scheduled_shifts WHERE id=? AND canceled=0',
+                                         (request.form.get('scheduled_shift', ''),)).fetchone()
+                if not scheduled or str(scheduled['version']) != request.form.get('version'):
+                    return 'This scheduled shift changed. Review the latest schedule before saving.'
+            if action == 'schedule-cancel':
+                member = scheduled['member']
+                shift_id = scheduled['id']
+                role, starts, ends = scheduled['role'], scheduled['starts'], scheduled['ends']
+                conn.execute('UPDATE team_scheduled_shifts SET canceled=1,version=version+1 WHERE id=?', (shift_id,))
+                notice = 'Canceled'
+            else:
+                employee = conn.execute('SELECT id FROM team_members WHERE id=? AND active=1', (
+                    scheduled['member'] if scheduled else request.form.get('member', ''),
+                )).fetchone()
+                role = request.form.get('role')
+                starts = correction_time('started', scheduled['starts'] if scheduled else None)
+                ends = correction_time('ended', scheduled['ends'] if scheduled else None)
+                if not employee or role not in ROLES or starts is None or ends is None or starts >= ends or ends <= now:
+                    return 'Choose an active employee and role, then enter valid Pacific shift times with a future end.'
+                member = employee['id']
+                if scheduled:
+                    if (role, starts, ends) == (scheduled['role'], scheduled['starts'], scheduled['ends']):
+                        return None
+                    shift_id = scheduled['id']
+                    conn.execute("""UPDATE team_scheduled_shifts SET role=?,starts=?,ends=?,version=version+1
+                        WHERE id=?""", (role, starts, ends, shift_id))
+                    notice = 'Changed'
+                else:
+                    shift_id = conn.execute("""INSERT INTO team_scheduled_shifts(member,role,starts,ends)
+                        VALUES (?,?,?,?)""", (member, role, starts, ends)).lastrowid
+                    notice = 'Assigned'
+            if scheduled:
+                pending = conn.execute("""UPDATE team_shift_coverage SET status='Closed by schedule change',owner_seen=1
+                    WHERE shift=? AND status IN ('Offered','Accepted') RETURNING replacement""", (shift_id,)).fetchone()
+                if pending:
+                    coverage_notice(conn, scheduled, pending['replacement'], 'coverage closed after a schedule change', now)
+            conn.execute("""INSERT INTO team_schedule_notices(scheduled_shift,member,action,role,starts,ends,created_at)
+                VALUES (?,?,?,?,?,?,?)""", (shift_id, member, notice, role, starts, ends, now))
+            audit(conn, member, f'Owner {notice.lower()} scheduled shift {shift_id}')
         return None
 
     def correct_break(conn, manager=None):
@@ -586,7 +841,8 @@ def install(app, db, require_owner, public_link):
                           (shift,break_id,at,previous_start,previous_end,corrected_start,corrected_end,reason,actor)
                           VALUES (?,?,?,?,?,?,?,?,?)""",
                          (shift['id'], break_id, now, previous_start, previous_end, start, end, reason, actor))
-            audit(conn, shift['member'], f'{actor} corrected break: shift {shift["id"]}')
+            audit(conn, shift['member'], f'{actor} corrected break: shift {shift["id"]} · '
+                  f'{timestamp(start)} to {timestamp(end)} · {reason}')
         return None
 
     def record_missed_shift(conn):
@@ -608,11 +864,10 @@ def install(app, db, require_owner, public_link):
                 return 'These times overlap another shift for this employee.'
             shift = conn.execute('INSERT INTO team_shifts(member,role,started,ended,employee_name) VALUES (?,?,?,?,?)',
                                  (employee['id'], employee['role'], started, ended, employee['name'])).lastrowid
+            capture_schedule_snapshot(conn, shift, employee['id'], employee['role'], started)
             conn.execute('INSERT INTO team_manual_shifts VALUES (?,?,?)', (shift, now, reason))
-            if employee['role'] == 'Bartender':
-                conn.execute('INSERT INTO team_shift_tip_policy VALUES (?,?)',
-                             (shift, tip_percent_at(conn, started)))
-            audit(conn, employee['id'], f'Owner recorded missed shift: shift {shift}')
+            audit(conn, employee['id'], f'Owner recorded missed shift: shift {shift} · '
+                  f'{timestamp(started)} to {timestamp(ended)} · {reason}')
         return None
 
     def reassign_timecard(conn):
@@ -645,8 +900,9 @@ def install(app, db, require_owner, public_link):
                          (shift['id'], shift['member'], target['id'], int(time.time()), reason))
             conn.execute('UPDATE team_shifts SET member=?, employee_name=? WHERE id=?',
                          (target['id'], target['name'], shift['id']))
-            audit(conn, shift['member'], f'Owner reassigned shift {shift["id"]} to TB-{target["id"]:04d}')
-            audit(conn, target['id'], f'Owner reassigned shift {shift["id"]} from TB-{shift["member"]:04d}')
+            capture_schedule_snapshot(conn, shift['id'], target['id'], shift['role'], shift['started'])
+            audit(conn, shift['member'], f'Owner reassigned shift {shift["id"]} to TB-{target["id"]:04d} · {reason}')
+            audit(conn, target['id'], f'Owner reassigned shift {shift["id"]} from TB-{shift["member"]:04d} · {reason}')
         return None
 
     def correct_timecard(conn, manager=None):
@@ -680,23 +936,14 @@ def install(app, db, require_owner, public_link):
                             AND started<? AND (ended IS NULL OR ended>?)""",
                             (shift['member'], shift_id, ended, started)).fetchone():
                 return 'These times overlap another shift for this employee.'
-            if conn.execute("""SELECT 1 FROM team_barback_allocations a
-                JOIN team_tip_history h ON h.id=a.revision AND h.status='Locked'
-                JOIN team_shifts other ON other.id=CASE WHEN a.source=? THEN a.recipient ELSE a.source END
-                WHERE (a.source=? OR a.recipient=?) AND a.cents>0
-                AND h.id=(SELECT MAX(id) FROM team_tip_history WHERE shift=a.source)
-                AND a.id=(SELECT MAX(id) FROM team_barback_allocations
-                          WHERE source=a.source AND revision=a.revision AND recipient=a.recipient)
-                AND (other.ended<=? OR other.started>=?)""",
-                            (shift_id, shift_id, shift_id, started, ended)).fetchone():
-                return 'These times remove the overlap for a recorded barback allocation. Set that allocation to $0 on the bartender’s report before correcting the times.'
             actor = 'Owner' if manager is None else f'Manager TB-{manager["id"]:04d}'
             conn.execute("""INSERT INTO team_time_history
                          (shift,at,previous_start,previous_end,corrected_start,corrected_end,reason,actor)
                          VALUES (?,?,?,?,?,?,?,?)""",
                          (shift_id, now, shift['started'], shift['ended'], started, ended, reason, actor))
             conn.execute('UPDATE team_shifts SET started=?, ended=? WHERE id=?', (started, ended, shift_id))
-            audit(conn, shift['member'], f'{actor} corrected clock times: shift {shift_id}')
+            audit(conn, shift['member'], f'{actor} corrected clock times: shift {shift_id} · '
+                  f'{timestamp(started)} to {timestamp(ended)} · {reason}')
         return None
 
     def time_changes(member=None):
@@ -788,22 +1035,22 @@ def install(app, db, require_owner, public_link):
             return 'Enter a reason of up to 500 characters.'
         with conn:
             conn.execute('BEGIN IMMEDIATE')
-            shift = conn.execute('SELECT * FROM team_shifts WHERE id=? AND role=?',
-                                 (request.form.get('shift', ''), 'Bartender')).fetchone()
+            shift = conn.execute("SELECT * FROM team_shifts WHERE id=? AND role IN ('Bartender','Barback')",
+                                 (request.form.get('shift', ''),)).fetchone()
             if not shift:
                 abort(404)
             now = int(time.time())
             if action == 'allow-tip-exception':
-                if shift['ended'] is not None:
+                if shift['role'] != 'Bartender' or shift['ended'] is not None:
                     return 'Only open bartender shifts can receive an exception.'
                 changed = conn.execute('INSERT OR IGNORE INTO team_tip_exceptions VALUES (?,?,?,NULL)',
                                        (shift['id'], reason, now)).rowcount
             else:
                 total = parse_tips(request.form.get('total', '').strip())
                 if shift['ended'] is None or total is None:
-                    return 'Enter a valid tip total for a completed shift.'
-                changed = conn.execute('UPDATE team_shifts SET tips=?, barback=? WHERE id=? AND tips IS NULL',
-                                       (total, barback_cents(total, shift_tip_percent(conn, shift['id'])), shift['id'])).rowcount
+                    return 'Enter a valid reported amount for a completed shift.'
+                changed = conn.execute('UPDATE team_shifts SET tips=?, barback=NULL WHERE id=? AND tips IS NULL',
+                                       (total, shift['id'])).rowcount
             if not changed:
                 return 'This shift already has a record for that action.'
             if action == 'record-missing-tip':
@@ -886,7 +1133,9 @@ def install(app, db, require_owner, public_link):
             conn.execute("""INSERT INTO team_tip_history(shift,at,status,previous_total,total,reason,actor)
                           VALUES (?,?,?,?,?,?,?)""",
                          (shift_id, int(time.time()), next_status, previous, total, reason, actor))
-            audit(conn, shift['member'], f'{actor} {action}: shift {shift_id}')
+            detail = f' · {money(total)} · {reason}' if action in ('correct-tip', 'resubmit-tip') else (
+                f' · {reason}' if action == 'request-tip-correction' else '')
+            audit(conn, shift['member'], f'{actor} {action}: shift {shift_id}{detail}')
         return None
 
     def manager_policy(conn):
@@ -907,20 +1156,10 @@ def install(app, db, require_owner, public_link):
         manager = signed_in_manager(conn)
         if not manager:
             abort(403)
-        can_approve, can_correct = manager_policy(conn)
+        can_approve, can_correct = False, False
         error = None
         if request.method == 'POST':
-            action = request.form.get('action')
-            if action in ('review', 'request-tip-correction') or (action == 'approve' and can_approve):
-                error = review_tip(conn, manager=manager)
-            elif action == 'correct-time' and can_correct:
-                error = correct_timecard(conn, manager=manager)
-            elif action == 'correct-break' and can_correct:
-                error = correct_break(conn, manager=manager)
-            else:
-                abort(403)
-            if not error:
-                return redirect(url_for('team.manager_console', shift=request.form.get('shift')), 303)
+            abort(403)
         filters, first, last = report_filters()
         all_shifts = records()
         history = list(filter_records(all_shifts, filters, first, last))
@@ -1018,6 +1257,36 @@ def install(app, db, require_owner, public_link):
         response.headers['Referrer-Policy'] = 'no-referrer'
         return response
 
+    def pin_tag(pin):
+        return hmac.digest(app.secret_key.encode(), b'team-clock:pin:' + pin.encode(), 'sha256')
+
+    def register_personal_pin(conn, member_id, pin, verifier):
+        tag = pin_tag(pin)
+        previous = conn.execute('SELECT member FROM team_pin_lookup WHERE tag=?', (tag,)).fetchone()
+        if previous and previous['member'] != member_id:
+            return False
+        # Salted PINs on older installations have no lookup entry until their first verified sign-in.
+        verifiers = conn.execute("""SELECT pin FROM team_members WHERE id<>?
+            UNION SELECT verifier FROM team_retired_legacy_pins""", (member_id,))
+        if any(check_password_hash(row['pin'], pin) for row in verifiers):
+            return False
+        conn.execute('INSERT OR REPLACE INTO team_pin_lookup VALUES (?,?,?)', (tag, member_id, verifier))
+        return True
+
+    class PinUnavailable(Exception):
+        pass
+
+    @team.errorhandler(PinUnavailable)
+    def unavailable_pin(_error):
+        return page(error='Choose a different personal PIN and try again.',
+                    setup=request.endpoint == 'team.setup', pin_return=request.path), 400
+
+    def set_personal_pin(conn, member_id, pin):
+        verifier = generate_password_hash(pin)
+        if not register_personal_pin(conn, member_id, pin, verifier):
+            raise PinUnavailable()
+        conn.execute('UPDATE team_members SET pin=? WHERE id=?', (verifier, member_id))
+
     @team.route('/team-setup', methods=['GET', 'POST'])
     def setup():
         error = None
@@ -1035,24 +1304,12 @@ def install(app, db, require_owner, public_link):
                         WHERE digest=? AND expires>? AND m.active=1""",
                         (hashlib.sha256(code.encode()).hexdigest(), int(time.time()))).fetchone()
                     if invite:
-                        conn.execute('UPDATE team_members SET pin=? WHERE id=?',
-                                     (generate_password_hash(pin), invite['member']))
+                        set_personal_pin(conn, invite['member'], pin)
                         conn.execute('DELETE FROM team_invitations WHERE member=?', (invite['member'],))
-                        issue_first_qr_badge(conn, invite['member'])
                         audit(conn, invite['member'], 'Employee completed account setup')
                         return page(setup_complete=f"TB-{invite['member']:04d}")
             error = error or 'This setup code is invalid, expired, or already used.'
         return page(setup=True, error=error)
-
-    def issue_first_qr_badge(conn, member):
-        if conn.execute("SELECT 1 FROM team_badges WHERE member=? AND kind='QR'", (member,)).fetchone():
-            return
-        credential = secrets.token_urlsafe(24)
-        now = int(time.time())
-        badge = conn.execute("""INSERT INTO team_badges(member,kind,digest,qr_token,issued,status)
-            VALUES (?,'QR',?,?,?,'Active')""", (member, badge_digest(credential), credential, now)).lastrowid
-        conn.execute("""INSERT INTO team_badge_events(badge,at,status,note)
-            VALUES (?,?,'Issued','Employee setup')""", (badge, now))
 
     def consume_pin_attempt(conn, key, now):
         with conn:
@@ -1104,7 +1361,12 @@ def install(app, db, require_owner, public_link):
                 (badge_digest(credential),)).fetchone()
             candidate = conn.execute('SELECT * FROM team_members WHERE id=? AND active=1',
                                      (int(manual[1]) if manual else badge['member'] if badge else None,)).fetchone()
-            if candidate and len(pin) <= 72 and check_password_hash(candidate['pin'], pin):
+            pin_only = not credential
+            if pin_only and re.fullmatch(r'[0-9]{6,12}', pin):
+                candidate = conn.execute("""SELECT m.* FROM team_pin_lookup p JOIN team_members m
+                    ON m.id=p.member AND m.pin=p.verifier WHERE p.tag=? AND m.active=1""", (pin_tag(pin),)).fetchone()
+            badge_only = bool(badge and not pin)
+            if candidate and (badge_only or (len(pin) <= 72 and check_password_hash(candidate['pin'], pin))):
                 token = secrets.token_urlsafe(32)
                 with conn:
                     conn.execute('BEGIN IMMEDIATE')
@@ -1112,6 +1374,11 @@ def install(app, db, require_owner, public_link):
                                            (candidate['id'],)).fetchone()
                     if not current['active'] or current['pin'] != candidate['pin']:
                         abort(403)
+                    if not pin_only and pin and not conn.execute(
+                            'SELECT 1 FROM team_pin_lookup WHERE member=? AND verifier=? AND tag=?',
+                            (candidate['id'], candidate['pin'], pin_tag(pin))).fetchone():
+                        if not register_personal_pin(conn, candidate['id'], pin, candidate['pin']):
+                            session['team_pin_notice'] = True
                     if badge and not conn.execute(
                             "UPDATE team_badges SET last_used=? WHERE id=? AND status='Active'",
                             (now, badge['id'])).rowcount:
@@ -1121,14 +1388,33 @@ def install(app, db, require_owner, public_link):
                                  VALUES (?,?,?,?,?,?,?,?)""",
                                  (hashlib.sha256(token.encode()).hexdigest(), candidate['id'], now + 180, kiosk,
                                   {'NFC': 'NFC badge', 'QR': 'QR badge', 'Legacy': 'Legacy badge'}[badge['kind']]
-                                  if badge else 'Employee ID', station, badge['id'] if badge else None, now))
+                                  if badge else ('Personal PIN' if pin_only else 'Employee ID'), station, badge['id'] if badge else None, now))
                     conn.execute("""UPDATE team_attempts SET attempts=MAX(attempts-1,0)
                                  WHERE client=? AND window=?""", (client, now // 900))
                 session['team_session'] = token
                 session['csrf'] = secrets.token_urlsafe(24)
                 return redirect(destination, 303)
-            error = 'Check your employee ID or card and PIN.'
+            error = 'Check your PIN or card. If your card is not recognized, ask the owner to register it.'
+        elif action in ('coverage-offer', 'coverage-accept', 'coverage-decline'):
+            if not member or kiosk:
+                abort(403)
+            error = update_coverage(conn, action, member['id'], digest)
+            if not error:
+                return redirect(url_for('team.clock', _anchor='shift-coverage'), 303)
+        elif action == 'read-schedule-notice':
+            if not member or kiosk:
+                abort(403)
+            with conn:
+                if not conn.execute("""UPDATE team_schedule_notices SET read_at=COALESCE(read_at,?)
+                    WHERE id=? AND member=? AND EXISTS (
+                        SELECT 1 FROM team_sessions t JOIN team_members m ON m.id=t.member
+                        WHERE t.digest=? AND t.member=team_schedule_notices.member AND t.kiosk=0
+                        AND t.expires>? AND t.completed_key IS NULL AND m.active=1)""",
+                        (now, request.form.get('notice', ''), member['id'], digest, now)).rowcount:
+                    abort(404)
+            return redirect(url_for('team.clock', _anchor='my-schedule'), 303)
         elif action == 'change-pin':
+            abort(404)
             if not member or kiosk:
                 abort(403)
             current_pin = request.form.get('current_pin', '')
@@ -1146,10 +1432,11 @@ def install(app, db, require_owner, public_link):
                     authorized = conn.execute("""SELECT 1 FROM team_sessions WHERE digest=? AND member=?
                                               AND expires>? AND completed_key IS NULL AND kiosk=0""",
                                               (digest, member['id'], now)).fetchone()
-                    if not authorized or not conn.execute("""UPDATE team_members SET pin=?
-                        WHERE id=? AND pin=? AND active=1""",
-                        (generate_password_hash(new_pin), member['id'], member['pin'])).rowcount:
+                    if not authorized or not conn.execute(
+                            'SELECT 1 FROM team_members WHERE id=? AND pin=? AND active=1',
+                            (member['id'], member['pin'])).fetchone():
                         abort(403)
+                    set_personal_pin(conn, member['id'], new_pin)
                     conn.execute('DELETE FROM team_sessions WHERE member=? AND digest<>?', (member['id'], digest))
                     conn.execute('DELETE FROM team_invitations WHERE member=?', (member['id'],))
                     audit(conn, member['id'], 'Employee changed personal PIN')
@@ -1219,11 +1506,9 @@ def install(app, db, require_owner, public_link):
             key = request.form.get('submission', '')
             if key and not re.fullmatch(r'[A-Za-z0-9_-]{24,64}', key):
                 abort(400)
-            fields = ('action', 'shift', 'tips', 'use_exception', 'cash_tips', 'card_tips', 'digital_tips', 'tip_notes')
+            fields = ('action', 'shift', 'tips', 'use_exception')
             values = tuple(request.form.get(field, '') for field in fields)
-            adjustment_raw = request.form.get('tip_adjustment', '').strip()
-            fingerprint_values = (*values, adjustment_raw) if adjustment_raw else values if any(values[4:]) else values[:4]
-            fingerprint = hashlib.sha256(repr(fingerprint_values).encode()).hexdigest()
+            fingerprint = hashlib.sha256(repr(values).encode()).hexdigest()
             wants_json = request.accept_mimetypes.best == 'application/json'
             with conn:
                 conn.execute('BEGIN IMMEDIATE')
@@ -1252,9 +1537,7 @@ def install(app, db, require_owner, public_link):
                                             VALUES (?,?,?,?,?,?)""",
                                             (member['id'], active['role'], now, current['identification'],
                                              current['station'], active['name'])).lastrowid
-                    if active['role'] == 'Bartender':
-                        conn.execute('INSERT INTO team_shift_tip_policy VALUES (?,?)',
-                                     (shift_id, current_tip_percent(conn)))
+                    capture_schedule_snapshot(conn, shift_id, member['id'], active['role'], now)
                 elif action == 'break' and shift and not shift['on_break']:
                     conn.execute('INSERT INTO team_breaks(shift,started) VALUES (?,?)', (shift['id'], now))
                 elif action == 'resume' and shift and shift['on_break']:
@@ -1263,38 +1546,21 @@ def install(app, db, require_owner, public_link):
                     total = request.form.get('tips', '').strip()
                     tips = None
                     use_exception = False
-                    breakdown = None
-                    if shift['role'] == 'Bartender':
+                    if shift['role'] in ('Bartender', 'Barback'):
                         tips = parse_tips(total)
-                        raw = [request.form.get(field, '').strip() for field in fields[4:7]]
-                        amounts = [parse_tips(value) if value else None for value in raw]
-                        adjustment = parse_tips(adjustment_raw.removeprefix('-')) if adjustment_raw else None
-                        if adjustment is not None and adjustment_raw.startswith('-'):
-                            adjustment = -adjustment
-                        notes = request.form.get('tip_notes', '').strip()
                         requested_exception = request.form.get('use_exception') == 'yes'
                         use_exception = (not total and requested_exception
                                          and shift['exception_reason'] and shift['exception_used'] is None)
-                        if total and requested_exception:
+                        if any(request.form.get(field, '').strip() for field in
+                               ('cash_tips', 'card_tips', 'digital_tips', 'tip_adjustment', 'tip_notes')):
+                            error = 'This clock-out form is out of date. Refresh the page and enter only the total amount.'
+                        elif total and requested_exception:
                             error = 'Enter a tip total or select the exception. Leave the total blank when using the exception.'
                         elif tips is None and not use_exception:
-                            error = 'Enter reported tips in dollars, including 0 if there were none, or select an approved exception.'
-                        elif (adjustment_raw and adjustment is None) or any(
-                                value and amount is None for value, amount in zip(raw, amounts)):
-                            error = 'Enter valid dollar amounts for the tip breakdown.'
-                        elif (any(raw) or adjustment_raw) and (
-                                tips is None or sum(amount or 0 for amount in amounts) + (adjustment or 0) != tips):
-                            error = 'The cash, card, digital and adjustment amounts must add up to the reported total.'
-                        elif len(notes) > 500:
-                            error = 'Keep tip notes to 500 characters or fewer.'
-                        elif any(raw) or adjustment_raw or notes:
-                            breakdown = (*amounts, notes, adjustment)
+                            error = 'Enter the reported amount in dollars, including 0 if there were none, or select an approved exception.'
                     if not error:
                         conn.execute('UPDATE team_shifts SET ended=?, tips=?, barback=? WHERE id=?',
-                                     (now, tips, barback_cents(tips, shift['barback_percent']) if tips is not None else None, shift['id']))
-                        if breakdown:
-                            conn.execute('INSERT INTO team_tip_details(shift,cash,card,digital,notes,adjustment) VALUES (?,?,?,?,?,?)',
-                                         (shift['id'], *breakdown))
+                                     (now, tips, None, shift['id']))
                         if use_exception:
                             conn.execute('UPDATE team_tip_exceptions SET used_at=? WHERE shift=?', (now, shift['id']))
                             audit(conn, member['id'], f'Used approved tip exception: shift {shift["id"]}')
@@ -1309,6 +1575,12 @@ def install(app, db, require_owner, public_link):
                                  (now + 180, key if kiosk else None, digest))
             if not error:
                 session['team_saved'] = timestamp(now)
+                session['team_punch_label'] = (
+                    'Your bartender tip report was submitted with your clock-out.' if action == 'out' and shift and shift['role'] == 'Bartender'
+                    else 'Your barback earnings report was submitted with your clock-out.' if action == 'out' and shift and shift['role'] == 'Barback'
+                    else 'Your shift was recorded.' if action == 'out'
+                    else {'in': 'Clocked in', 'break': 'Break started', 'resume': 'Back from break'}[action]
+                )
                 return {'saved': True, 'destination': destination} if wants_json else redirect(destination, 303)
             if wants_json:
                 return {'error': error}, 422
@@ -1324,42 +1596,32 @@ def install(app, db, require_owner, public_link):
             if not member or kiosk:
                 abort(403)
             return employee_csv(member, history, selected)
-        return page(member=member, history=history, error=error, saved=session.pop('team_saved', None),
+        return page(member=member, history=history, error=error, saved=session.pop('team_saved', None), punch_label=session.pop('team_punch_label', None),
+                    pin_setup_needed=session.pop('team_pin_notice', False),
                     kiosk=kiosk, station=station, clock_destination=destination,
                     draft_scope=digest if member else '',
                     session_seconds=max(0, login['expires'] - now) if login and member else 0,
-                    selected_record=selected, report_date=timestamp(now) if selected else None,
+                    selected_record=selected,
                     clock_snapshot=now,
                     time_changes=time_changes(member['id']) if member else {},
-                    changes=tip_changes(member['id']) if member and selected else {},
+                    changes=tip_changes(member['id']) if member else {},
                     shift=next((row for row in history if row['ended'] is None), None) if not selected else None,
                     credential=request.args.get('card', '')[:128],
                     submission_keys={action: secrets.token_urlsafe(24) for action in ('in','break','resume','out')}), status_code
 
-    def active_printable_badge(member_id):
+    @team.get('/owner/team/card/<int:member_id>')
+    def printable_card(member_id):
         require_owner()
         if not session.get('staff'):
             abort(403)
-        badge = db().execute("""SELECT b.qr_token, b.issued, m.name, m.role, m.id AS member
-                              FROM team_badges b JOIN team_members m ON m.id=b.member
-                              WHERE b.member=? AND m.active=1 AND b.status='Active' AND b.qr_token IS NOT NULL
-                              ORDER BY CASE WHEN b.kind='QR' THEN 0 ELSE 1 END LIMIT 1""", (member_id,)).fetchone()
-        if not badge:
-            abort(404)
-        return badge
-
-    @team.get('/owner/team/card/<int:member_id>')
-    def printable_card(member_id):
-        return render_template('team_badge.html', badge=active_printable_badge(member_id),
-                               clock_address=public_link(url_for('team.clock')))
+        abort(404)
 
     @team.get('/owner/team/card/<int:member_id>.png')
     def card_image(member_id):
-        badge = active_printable_badge(member_id)
-        output = io.BytesIO()
-        qrcode.make(public_link(url_for('team.clock', card=badge['qr_token']))).save(output, 'PNG')
-        output.seek(0)
-        return send_file(output, mimetype='image/png')
+        require_owner()
+        if not session.get('staff'):
+            abort(403)
+        abort(404)
 
     def normalize_employee_photo(photo):
         if len(photo.stream.read(2 * 1024 * 1024 + 1)) > 2 * 1024 * 1024:
@@ -1427,6 +1689,9 @@ def install(app, db, require_owner, public_link):
         team_shift = request.args.get('team_shift')
         if request.method == 'POST':
             action = request.form.get('action')
+            if action in ('manager-policy', 'split-barback', 'allocate-barback', 'tip-policy',
+                          'barback-visibility', 'card', 'revoke', 'lost', 'enable-badge'):
+                abort(404)
             name = request.form.get('name', '').strip()
             role = request.form.get('role')
             pin = request.form.get('pin', '')
@@ -1442,6 +1707,14 @@ def install(app, db, require_owner, public_link):
                 contact_valid = False
             if action in ('add','edit-employee') and not contact_valid:
                 error = 'Enter a valid email address, phone number, and hire date, or leave them blank.'
+            elif action in ('coverage-approve', 'coverage-deny', 'coverage-seen'):
+                error = update_coverage(conn, action)
+                if not error:
+                    return redirect(url_for('team.owner', _anchor='owner-coverage'), 303)
+            elif action in ('schedule-add', 'schedule-edit', 'schedule-cancel'):
+                error = save_scheduled_shift(conn, action)
+                if not error:
+                    return redirect(url_for('team.owner', _anchor='team-schedule'), 303)
             elif action == 'manager-policy':
                 updated = (request.form.get('approve') == 'yes', request.form.get('correct_time') == 'yes')
                 with conn:
@@ -1531,6 +1804,20 @@ def install(app, db, require_owner, public_link):
                     invitation = issue_setup_code(conn, member)
                     invite_name = employee['name']
                     audit(conn, member, 'Owner reset employee PIN')
+            elif action == 'activate':
+                with conn:
+                    conn.execute('BEGIN IMMEDIATE')
+                    employee = conn.execute('SELECT id,name FROM team_members WHERE id=? AND active=0',
+                                            (request.form.get('member', ''),)).fetchone()
+                    if not employee:
+                        abort(404)
+                    member = employee['id']
+                    conn.execute('UPDATE team_members SET active=1,deactivated_at=NULL,pin=? WHERE id=?',
+                                 (generate_password_hash(secrets.token_urlsafe(32)), member))
+                    conn.execute('DELETE FROM team_sessions WHERE member=?', (member,))
+                    invitation = issue_setup_code(conn, member)
+                    invite_name = employee['name']
+                    audit(conn, member, 'Owner reactivated employee and issued PIN setup code')
             elif action == 'correct-break':
                 error = correct_break(conn)
             elif action == 'record-missed-shift':
@@ -1557,6 +1844,10 @@ def install(app, db, require_owner, public_link):
                     member = conn.execute('INSERT INTO team_members(name,role,pin,created_at) VALUES (?,?,?,?)',
                                           (name, role, generate_password_hash(pin or secrets.token_urlsafe(32)),
                                            int(time.time()))).lastrowid
+                    if pin:
+                        verifier = conn.execute('SELECT pin FROM team_members WHERE id=?', (member,)).fetchone()[0]
+                        if not register_personal_pin(conn, member, pin, verifier):
+                            raise PinUnavailable()
                     if any(contact):
                         conn.execute('INSERT INTO team_member_profiles(member,email,phone,hire_date) VALUES (?,?,?,?)',
                                      (member, *contact))
@@ -1565,72 +1856,24 @@ def install(app, db, require_owner, public_link):
                     if not pin:
                         invitation = issue_setup_code(conn, member)
                         invite_name = name
-                    else:
-                        issue_first_qr_badge(conn, member)
                     audit(conn, member, 'Employee added by owner')
-            elif action in ('disable', 'card', 'revoke', 'lost', 'enable-badge') and request.form.get('member', '').isdigit():
+            elif action == 'disable' and request.form.get('member', '').isdigit():
                 member = int(request.form['member'][:12])
-                note = request.form.get('badge_note', '').strip()
-                if len(note) > 300:
-                    return 'Keep badge notes to 300 characters or fewer.', 400
                 with conn:
                     conn.execute('BEGIN IMMEDIATE')
                     employee = conn.execute('SELECT active FROM team_members WHERE id=?', (member,)).fetchone()
                     if not employee or not employee['active']:
                         abort(404)
                     now = int(time.time())
-                    badge_events = []
-                    if action == 'disable':
-                        conn.execute('UPDATE team_members SET active=0,deactivated_at=? WHERE id=?', (now, member))
-                        conn.execute('DELETE FROM team_sessions WHERE member=?', (member,))
-                        conn.execute('DELETE FROM team_invitations WHERE member=?', (member,))
-                        retired = conn.execute("""UPDATE team_badges SET status='Disabled',retired=?
-                                                 WHERE member=? AND status='Active' RETURNING id""",
-                                               (now, member)).fetchall()
-                        badge_events.extend((row['id'], 'Disabled', 'Employee deactivated') for row in retired)
-                    elif action == 'card':
-                        card = request.form.get('card', '').strip()
-                        kind = 'NFC' if card else 'QR'
-                        card = card or secrets.token_urlsafe(24)
-                        if not re.fullmatch(r'[A-Za-z0-9_-]{4,128}', card) or re.fullmatch(r'TB-[0-9]+', card.upper()):
-                            return 'Invalid card identifier', 400
-                        if conn.execute('SELECT 1 FROM team_badges WHERE digest=?', (badge_digest(card),)).fetchone():
-                            return 'This badge was already issued. Use a fresh badge.', 409
-                        replaced = conn.execute("""UPDATE team_badges SET status='Replaced',retired=? WHERE member=?
-                                     AND kind IN (?, 'Legacy') AND status='Active' RETURNING id""", (now, member, kind)).fetchall()
-                        issued = conn.execute("""INSERT INTO team_badges(member,kind,digest,qr_token,issued,status)
-                                     VALUES (?,?,?,?,?,'Active')""",
-                                     (member, kind, badge_digest(card), card if kind == 'QR' else None, now)).lastrowid
-                        conn.executemany('UPDATE team_badges SET replaced_by=? WHERE id=?',
-                                         ((issued, row['id']) for row in replaced))
-                        badge_events.extend((row['id'], 'Replaced', '') for row in replaced)
-                        badge_events.append((issued, 'Issued', note))
-                    elif action == 'enable-badge':
-                        badge = conn.execute("""SELECT id,kind FROM team_badges
-                                              WHERE id=? AND member=? AND status='Disabled'""",
-                                             (request.form.get('badge', ''), member)).fetchone()
-                        if not badge:
-                            return 'Only a disabled badge belonging to this employee can be re-enabled.', 409
-                        if conn.execute("""SELECT 1 FROM team_badges WHERE member=? AND status='Active'
-                                         AND (kind=? OR kind='Legacy' OR ?='Legacy')""",
-                                        (member, badge['kind'], badge['kind'])).fetchone():
-                            return 'Disable the current badge of this type before re-enabling another.', 409
-                        conn.execute("UPDATE team_badges SET status='Active',retired=NULL WHERE id=?", (badge['id'],))
-                        badge_events.append((badge['id'], 'Re-enabled', note))
-                    else:
-                        status = 'Lost' if action == 'lost' else 'Disabled'
-                        retired = conn.execute("""UPDATE team_badges SET status=?,retired=?
-                                                 WHERE id=? AND member=? AND status='Active' RETURNING id""",
-                                               (status, now, request.form.get('badge',''), member)).fetchone()
-                        if not retired:
-                            return 'Badge is already retired or does not belong to this employee.', 409
-                        badge_events.append((retired['id'], status, note))
+                    conn.execute('UPDATE team_members SET active=0,deactivated_at=? WHERE id=?', (now, member))
+                    conn.execute('DELETE FROM team_sessions WHERE member=?', (member,))
+                    conn.execute('DELETE FROM team_invitations WHERE member=?', (member,))
+                    retired = conn.execute("""UPDATE team_badges SET status='Disabled',retired=?
+                                             WHERE member=? AND status='Active' RETURNING id""",
+                                           (now, member)).fetchall()
                     conn.executemany('INSERT INTO team_badge_events(badge,at,status,note) VALUES (?,?,?,?)',
-                                     ((badge_id, now, status, event_note) for badge_id, status, event_note in badge_events))
-                    conn.executemany('DELETE FROM team_sessions WHERE badge=?',
-                                     ((badge_id,) for badge_id, status, _ in badge_events
-                                      if status in ('Replaced', 'Lost', 'Disabled')))
-                    audit(conn, member, action)
+                                     ((row['id'], now, 'Disabled', 'Employee deactivated') for row in retired))
+                    audit(conn, member, 'Owner deactivated employee')
             else:
                 error = 'Enter a name, role and a personal PIN of 6–12 digits.'
             if not error and not invitation:
@@ -1656,72 +1899,75 @@ def install(app, db, require_owner, public_link):
         if request.args.get('format') == 'csv':
             output = io.StringIO()
             writer = csv.writer(output)
-            writer.writerow(['Employee ID', 'Employee', 'Role', 'Clock in', 'Clock out', 'Break minutes',
-                             'Hours', 'Reported tips', 'Bartender share', 'Barback share', 'Tip status',
-                             'Pacific work date', 'Clock corrections', 'Tip corrections', 'Break corrections',
-                             'Correction count', 'Shift status', 'Approved by', 'Recorded barback allocation',
-                             'Original reported tips', 'Original cash tips', 'Original card tips',
-                             'Original digital tips', 'Tip notes', 'Used tip exception', 'Clock-in identification', 'Clock-in station',
-                             'Original POS adjustment', 'Assignment corrections', 'Late tip entry time', 'Late tip entry reason',
-                             'Timecard review', 'Timecard reviewed at'])
-            break_counts = {row['shift']: row['total'] for row in conn.execute(
-                'SELECT shift, COUNT(*) AS total FROM team_break_history GROUP BY shift')}
-            assignment_counts = {row['shift']: row['total'] for row in conn.execute(
-                'SELECT shift, COUNT(*) AS total FROM team_shift_reassignments GROUP BY shift')}
-            allocations = allocation_totals()
+            writer.writerow(['Bar', 'Address', 'Employee ID', 'Employee', 'Role', 'Pacific work date',
+                             'Scheduled start', 'Scheduled end', 'Clock in', 'Clock out',
+                             'Break minutes', 'Hours', 'Reported bartender tips', 'Reported barback earnings',
+                             'Earnings report status',
+                             'Review status', 'Correction history', 'Employee timestamp', 'Owner timestamp',
+                             'Clock-in identification', 'Clock-in station', 'Shift status',
+                             'Timecard review', 'Timecard reviewed at', 'Approved by'])
+            snapshots = schedule_snapshots(conn)
+            schedules = conn.execute('SELECT member,role,starts,ends FROM team_scheduled_shifts ORDER BY starts').fetchall()
+            break_changes = {}
+            for change in conn.execute('SELECT * FROM team_break_history ORDER BY at,id'):
+                break_changes.setdefault(change['shift'], []).append(change)
             for row in history:
-                clock_count = len(corrections.get(row['id'], []))
-                tip_count = sum(change['status'] == 'Submitted' for change in tips.get(row['id'], []))
-                break_count = break_counts.get(row['id'], 0)
-                assignment_count = assignment_counts.get(row['id'], 0)
-                writer.writerow([f"TB-{row['member']:04d}", csv_text(row['name']), row['role'],
-                                 timestamp(row['started']), timestamp(row['ended']), row['breaks'] // 60,
+                work_date = datetime.fromtimestamp(row['started'], PACIFIC).date()
+                scheduled = snapshots.get(row['id']) or schedule_for_record(schedules, row)
+                correction_history = [
+                    f"Clock: {timestamp(item['corrected_start'])} to {timestamp(item['corrected_end'])}; "
+                    f"{item['reason']} ({item['actor']}, {timestamp(item['at'])})"
+                    for item in corrections.get(row['id'], [])
+                ] + [
+                    f"Earnings: {money(item['total'])}; {item['reason']} ({item['actor']}, {timestamp(item['at'])})"
+                    for item in tips.get(row['id'], [])
+                    if item['status'] == 'Submitted' and item['reason']
+                ] + [
+                    f"Break: {timestamp(item['corrected_start'])} to {timestamp(item['corrected_end'])}; "
+                    f"{item['reason']} ({item['actor']}, {timestamp(item['at'])})"
+                    for item in break_changes.get(row['id'], [])
+                ]
+                if row['manual_recorded_at'] is not None:
+                    correction_history.append(f"Owner recorded missed shift: {row['manual_reason']} "
+                                              f"({timestamp(row['manual_recorded_at'])})")
+                if row['late_tip_at'] is not None:
+                    correction_history.append(f"Owner entered missing earnings: {money(row['tips'])}; "
+                                              f"{row['late_tip_reason']} ({timestamp(row['late_tip_at'])})")
+                owner_at = latest_owner_action(row, corrections.get(row['id'], []),
+                                               tips.get(row['id'], []), break_changes.get(row['id'], []))
+                writer.writerow(['Trunks Bar', '8809 Santa Monica Blvd, West Hollywood, CA 90069',
+                                 f"TB-{row['member']:04d}", csv_text(row['name']), row['role'],
+                                 work_date.strftime('%b %d, %Y'),
+                                 timestamp(scheduled['starts']) if scheduled else '',
+                                 timestamp(scheduled['ends']) if scheduled else '',
+                                 timestamp(row['started']), timestamp(row['ended']) if row['ended'] else '',
+                                 row['breaks'] // 60,
                                  round((row['ended'] - row['started'] - row['breaks']) / 3600, 2) if row['ended'] else '',
-                                 money(row['tips']), money(row['tips'] - row['barback']) if row['tips'] is not None else '',
-                                 money(row['barback']), row['tip_status'] if row['role'] == 'Bartender' and row['ended'] else '',
-                                 datetime.fromtimestamp(row['started'], PACIFIC).strftime('%b %d, %Y'),
-                                 clock_count, tip_count, break_count, clock_count + tip_count + break_count + assignment_count,
-                                 'Completed' if row['ended'] is not None else 'On break' if row['on_break'] else 'Clocked in',
-                                 (row['tip_approver'] or 'Owner') if row['tip_status'] in ('Approved', 'Locked') else '',
-                                 money(allocations[row['id']]) if row['id'] in allocations else '',
-                                 *(money(row[field]) if row[field] is not None else '' for field in
-                                   ('original_tips', 'cash_tips', 'card_tips', 'digital_tips')),
-                                 csv_text(row['tip_notes']),
-                                 csv_text(row['exception_reason']) if row['exception_used'] else '', row['identification'],
-                                 csv_text(row['station']),
-                                 money(row['tip_adjustment']) if row['tip_adjustment'] is not None else '', assignment_count,
-                                 timestamp(row['late_tip_at']) if row['late_tip_at'] is not None else '',
-                                 csv_text(row['late_tip_reason']),
-                                 ('Reviewed' if row['timecard_reviewed'] is not None else 'Awaiting review')
-                                 if row['ended'] is not None else '',
-                                 timestamp(row['timecard_reviewed']) if row['timecard_reviewed'] is not None else ''])
+                                 money(row['tips']) if row['role'] == 'Bartender' and row['tips'] is not None else '',
+                                 money(row['tips']) if row['role'] == 'Barback' and row['tips'] is not None else '',
+                                 ('Reviewed' if row['tip_status'] == 'Owner reviewed' else row['tip_status'])
+                                 if row['role'] in ('Bartender', 'Barback') and row['ended'] else '',
+                                 ('Reviewed' if row['timecard_reviewed'] is not None else 'Needs review')
+                                 if row['ended'] else 'In progress',
+                                 csv_text('; '.join(correction_history)),
+                                 timestamp(row['created_at']),
+                                 timestamp(owner_at) if owner_at is not None else '',
+                                 row['identification'], csv_text(row['station']),
+                                 'Completed' if row['ended'] else 'On break' if row['on_break'] else 'Clocked in',
+                                 'Reviewed' if row['timecard_reviewed'] is not None else 'Awaiting review' if row['ended'] else '',
+                                 timestamp(row['timecard_reviewed']) if row['timecard_reviewed'] is not None else '',
+                                 (row['tip_approver'] or '') if row['tip_status'] in ('Approved', 'Locked') else ''])
             return output.getvalue(), 200, {'Content-Type': 'text/csv; charset=utf-8',
                                             'Content-Disposition': 'attachment; filename=trunks-shifts.csv'}
-        badges = {}
-        for badge in conn.execute('SELECT * FROM team_badges ORDER BY id DESC'):
-            badges.setdefault(badge['member'], []).append(badge)
-        badge_events = {}
-        for entry in conn.execute('SELECT * FROM team_badge_events ORDER BY id'):
-            badge_events.setdefault(entry['badge'], []).append(entry)
         now = int(time.time())
         summary_date = datetime.fromtimestamp(now, PACIFIC).date()
         return page(owner=True, history=history, roles=ROLES, error=error, invitation=invitation, changes=tips,
-                    invite_name=invite_name, barback_allocations=allocation_totals(), manager_policy=manager_policy(conn),
-                    barback_shifts=[row for row in all_shifts if row['role'] == 'Barback' and row['ended']],
-                    recorded_allocations=conn.execute("""SELECT a.*, m.name FROM team_barback_allocations a
-                        JOIN team_shifts s ON s.id=a.recipient JOIN team_members m ON m.id=s.member
-                        WHERE a.id=(SELECT MAX(id) FROM team_barback_allocations
-                                    WHERE source=a.source AND revision=a.revision AND recipient=a.recipient)
-                        ORDER BY m.name""").fetchall(),
-                    barback_visible=bool(conn.execute('SELECT 1 FROM team_tip_visibility WHERE visible=1').fetchone()),
-                    current_tip_percent=current_tip_percent(conn),
-                    badges=badges, badge_events=badge_events,
+                    invite_name=invite_name,
                     closing=closing_summary(all_shifts, summary_date, now),
                     time_changes=corrections, filters=filters,
                     report_presets=report_presets(now, filters),
                     csv_url=url_for('team.owner', format='csv', team_shift=team_shift, **filters),
                     team_window=team_window,
-                    report_date=timestamp(int(time.time())),
                     period_start=first.strftime('%b %d, %Y') if 'from' in filters else None,
                     period_end=last.strftime('%b %d, %Y') if 'through' in filters else None,
                     employees=conn.execute("""SELECT m.*,p.email,p.phone,p.hire_date,COALESCE(p.revision,0) AS profile_version,

@@ -6,12 +6,36 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../team-clock.js'), 'utf8');
 
-test('keyboard reader directs the employee to their PIN without following an external QR URL', () => {
+test('Mac reader bridge fake scan signs in with the registered card', async () => {
+    let scan;
+    let submitted = false;
+    const controls = Object.fromEntries(['[data-local-nfc-start]', '[data-local-nfc-cancel]', '[role=status]']
+        .map(selector => [selector, {addEventListener(type, handler) { this[type] = handler; }}]));
+    const panel = {querySelector: selector => controls[selector]};
+    const input = {addEventListener() {},
+        form: {elements: {pin: {value: '123456'}}, requestSubmit() { submitted = true; }}};
+    vm.runInNewContext(source, {
+        AbortController, setTimeout,
+        fetch: async url => {
+            scan = url;
+            return {ok: true, json: async () => ({credential: 'ACR122U-04A1B2C3'})};
+        },
+        document: {querySelector: selector => ({'[data-local-nfc]': panel, '[data-badge-entry]': input})[selector],
+            querySelectorAll: () => []},
+    });
+    await controls['[data-local-nfc-start]'].click();
+    assert.equal(scan, 'http://127.0.0.1:8765/scan');
+    assert.equal(input.value, 'ACR122U-04A1B2C3');
+    assert.equal(input.form.elements.pin.value, '');
+    assert.equal(submitted, true);
+});
+
+test('keyboard QR reader signs in without following an external QR URL', () => {
     let keydown;
-    let focused = false;
+    let submitted = false;
     const input = {
         addEventListener: (_, listener) => { keydown = listener; },
-        form: { elements: { pin: { focus: () => { focused = true; } } } },
+        form: { elements: { pin: { value: '' } }, requestSubmit() { submitted = true; } },
     };
     vm.runInNewContext(source, {
         URL,
@@ -24,23 +48,23 @@ test('keyboard reader directs the employee to their PIN without following an ext
         ['https://other.example.test/team-clock?card=A123456', 'https://other.example.test/team-clock?card=A123456'],
     ]) {
         let prevented = false;
-        focused = false;
+        submitted = false;
         input.value = value;
         keydown({ key: 'Enter', preventDefault: () => { prevented = true; } });
         assert.equal(input.value, expected);
         assert.equal(prevented, true);
-        assert.equal(focused, true);
+        assert.equal(submitted, expected !== 'https://other.example.test/team-clock?card=A123456');
     }
 });
 
-test('Web NFC reads a text credential and stops the scan before focusing the PIN', async () => {
+test('Web NFC reads a text credential and signs in directly', async () => {
     let read;
     let signal;
-    let focused = false;
+    let submitted = false;
     const controls = Object.fromEntries(['[data-nfc-start]', '[data-nfc-cancel]', '[role=status]']
         .map(selector => [selector, { addEventListener(type, handler) { this[type] = handler; } }]));
     const panel = { hidden: true, querySelector: selector => controls[selector] };
-    const input = { addEventListener() {}, form: { elements: { pin: { focus() { focused = true; } } } } };
+    const input = { addEventListener() {}, form: { elements: { pin: { value: '' } }, requestSubmit() { submitted = true; } } };
     vm.runInNewContext(source, {
         AbortController, TextDecoder, isSecureContext: true,
         NDEFReader: class {
@@ -57,18 +81,18 @@ test('Web NFC reads a text credential and stops the scan before focusing the PIN
     read({ message: { records: [{ recordType: 'text', data: new TextEncoder().encode('test-card-code') }] } });
     assert.equal(input.value, 'test-card-code');
     assert.equal(signal.aborted, true);
-    assert.equal(focused, true);
+    assert.equal(submitted, true);
 });
 
 test('camera scans a QR badge using the local decoder without BarcodeDetector', async () => {
     let stopped = false;
-    let focused = false;
+    let submitted = false;
     const controls = Object.fromEntries(['[data-camera-start]', '[data-camera-cancel]', 'video', '[role=status]']
         .map(selector => [selector, { addEventListener(type, handler) { this[type] = handler; } }]));
     Object.assign(controls.video, { videoWidth: 800, videoHeight: 600, async play() {} });
     const panel = { hidden: true, querySelector: selector => controls[selector] };
-    const pin = { focus() { focused = true; } };
-    const input = { addEventListener() {}, form: { elements: { pin }, addEventListener() {} } };
+    const pin = { value: '' };
+    const input = { addEventListener() {}, form: { elements: { pin }, addEventListener() {}, requestSubmit() { submitted = true; } } };
     const decoded = 'https://team.example.test/team-clock?card=sample-credential';
     vm.runInNewContext(source, {
         URL, clearTimeout, setTimeout,
@@ -94,7 +118,7 @@ test('camera scans a QR badge using the local decoder without BarcodeDetector', 
     await controls['[data-camera-start]'].click();
     assert.equal(input.value, 'sample-credential');
     assert.equal(stopped, true);
-    assert.equal(focused, true);
+    assert.equal(submitted, true);
 });
 
 test('a restored kiosk page hides expired records and clears the tip draft before redirecting', () => {
@@ -187,7 +211,7 @@ test('unsubmitted tip entries survive refresh only in the same employee session 
     assert.equal(storage.size, 0);
 });
 
-test('the tip preview reconciles a negative POS adjustment in cents', () => {
+test('the tip preview does not calculate or display a split', () => {
     const context = vm.createContext({
         document: { querySelector: () => null, querySelectorAll: () => [] },
     });
@@ -198,12 +222,92 @@ test('the tip preview reconciles a negative POS adjustment in cents', () => {
     context.form = {
         querySelector: () => output,
         elements: Object.fromEntries(Object.entries({
-            tips: '125.05', cash_tips: '25.05', card_tips: '105', digital_tips: '', tip_adjustment: '-5',
+            tips: '125.05', cash_tips: '25.05',
         }).map(([key, value]) => [key, { value }])),
     };
     vm.runInContext('updateTipPreview(form)', context);
-    assert.match(output.textContent, /\$100\.04.*\$25\.01.*Breakdown matches/);
-    context.form.elements.tip_adjustment.value = '-4';
-    vm.runInContext('updateTipPreview(form)', context);
-    assert.match(output.textContent, /Breakdown is \$126\.05/);
+    assert.equal(output.textContent, '');
+    assert.equal(output.hidden, true);
+});
+
+test('clock-out retries keep submitted tip fields fixed until validation permits an edit', async () => {
+    const fields = { shift: { value: '3' }, submission: { value: 'idempotent-key-for-retry-123' },
+        tips: { value: '125.05' } };
+    const button = { textContent: 'Submit bartender tip report and clock out' };
+    const feedback = {};
+    const listeners = {};
+    const storage = new Map();
+    const sent = [];
+    const form = {
+        dataset: { tipDraft: 'employee-session', clockAction: 'out' },
+        setAttribute() {}, removeAttribute() {},
+        elements: fields,
+        querySelector: selector => selector === 'button' ? button :
+            selector === '[data-clock-feedback]' ? feedback : null,
+        addEventListener: (name, listener) => { listeners[name] = listener; },
+    };
+    const context = vm.createContext({
+        document: {
+            querySelector: selector => selector === '[data-tip-draft]' ? form : null,
+            querySelectorAll: () => [form],
+        },
+        window: { location: { pathname: '/team-clock' }, addEventListener() {} },
+        sessionStorage: {
+            setItem: (key, value) => storage.set(key, value),
+            getItem: key => storage.get(key),
+            removeItem: key => storage.delete(key),
+        },
+        FormData: class extends Map {
+            constructor(form) {
+                super(Object.entries(form.elements).filter(([, input]) => !input.disabled)
+                    .map(([name, input]) => [name, input.value]));
+            }
+        },
+        AbortController, setTimeout, clearTimeout,
+        async fetch(_, { body }) {
+            sent.push(body);
+            if (sent.length === 1) throw new Error('offline');
+            return { ok: false, status: 400, json: async () => ({ error: 'Confirm the tip amount.' }) };
+        },
+    });
+    vm.runInContext(source, context);
+    listeners.submit({ preventDefault() {} });
+    await new Promise(setImmediate);
+    assert.equal(fields.tips.disabled, true);
+    assert.equal(button.textContent, 'Retry save');
+    assert.match(feedback.textContent, /Save unconfirmed/);
+    listeners.submit({ preventDefault() {} });
+    await new Promise(setImmediate);
+    assert.equal(sent[0], sent[1]);
+    assert.equal(sent[1].get('tips'), '125.05');
+    assert.equal(fields.tips.disabled, false);
+    assert.equal(feedback.textContent, 'Confirm the tip amount.');
+});
+
+test('schedule chooser fills the existing shift form for edit or cancellation', () => {
+    let changed;
+    const choice = {
+        selectedOptions: [{ value: '17', dataset: {
+            version: '3', role: 'Security', started: '2027-01-02T17:00:00', ended: '2027-01-02T23:00:00',
+        } }],
+        addEventListener: (_, callback) => { changed = callback; },
+    };
+    const editor = {
+        querySelector: () => choice,
+        elements: Object.fromEntries(['scheduled_shift', 'version', 'role', 'started', 'ended']
+            .map(name => [name, { value: '' }])),
+    };
+    const context = vm.createContext({
+        document: {
+            querySelector: selector => selector === '[data-schedule-editor]' ? editor : null,
+            querySelectorAll: () => [],
+        },
+    });
+    vm.runInContext(source, context);
+    changed();
+    assert.equal(editor.elements.scheduled_shift.value, '17');
+    assert.equal(editor.elements.version.value, '3');
+    assert.equal(editor.elements.role.value, 'Security');
+    assert.equal(editor.elements.started.value, '2027-01-02T17:00:00');
+    assert.equal(editor.elements.ended.value, '2027-01-02T23:00:00');
 });

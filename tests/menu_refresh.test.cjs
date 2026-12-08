@@ -76,7 +76,7 @@ test('a 401 keeps the current menu, displays a sign-in link, and clears on succe
   const [message] = guest.notice.children;
   const [link] = message.children;
   assert.equal(guest.notice.attributes.role, 'status');
-  assert.match(message.textContent, /Prices shown may be out of date/);
+  assert.match(message.textContent, /Menu information may be out of date/);
   assert.equal(link.href, guest.url);
   assert.equal(link.target, '_blank');
   assert.equal(guest.updateLabel.textContent, '');
