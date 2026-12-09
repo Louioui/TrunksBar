@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: trunks-bar
+    runtime: python
+    repo: https://github.com/Louioui/TrunksBar
+    branch: Master
+    region: oregon
+    plan: starter
+    numInstances: 1
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn --config gunicorn_render.py server:app
+    healthCheckPath: /
+    autoDeployTrigger: off
+    disk:
+      name: trunks-records
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.11
+      - key: TRUNKS_STATE
+        value: /var/data/trunks
+      - key: TRUNKS_PUBLIC_URL
+        value: https://trunksbar.dev
+      - key: TRUNKS_OWNER_PIN
+        sync: false

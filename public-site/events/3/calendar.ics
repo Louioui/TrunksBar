@@ -1,0 +1,15 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Trunks//Events//EN
+BEGIN:VEVENT
+UID:event-3-2027-02-22@trunksbar.local
+SEQUENCE:0
+DTSTAMP:20261209T033237Z
+DTSTART:20270222T190000Z
+DTEND:20270223T100000Z
+SUMMARY:National Margarita Day
+DESCRIPTION:Join us at Trunks on Santa Monica Boulevard.
+LOCATION:Trunks Bar\, 8809 Santa Monica Blvd\, West Hollywood\, CA 90069
+URL:https://trunksbar.dev/events/3
+END:VEVENT
+END:VCALENDAR

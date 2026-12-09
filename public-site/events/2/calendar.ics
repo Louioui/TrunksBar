@@ -1,0 +1,15 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Trunks//Events//EN
+BEGIN:VEVENT
+UID:event-2-2026-12-31@trunksbar.local
+SEQUENCE:0
+DTSTAMP:20261209T033237Z
+DTSTART:20261231T190000Z
+DTEND:20270101T100000Z
+SUMMARY:New Year’s Eve
+DESCRIPTION:Join us at Trunks on Santa Monica Boulevard.
+LOCATION:Trunks Bar\, 8809 Santa Monica Blvd\, West Hollywood\, CA 90069
+URL:https://trunksbar.dev/events/2
+END:VEVENT
+END:VCALENDAR
