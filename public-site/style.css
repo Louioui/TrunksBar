@@ -51,7 +51,7 @@
 .art-coral{--art:#ff977e}.art-rose{--art:#ff9ac2}.art-cyan{--art:#72e2ee}.art-sapphire{--art:#9db4ff}
 .event-grid article[class^=art-]{border-top-color:var(--art,#ffbd58);background:radial-gradient(ellipse at top right,color-mix(in srgb,var(--art,#ffbd58),transparent 73%),transparent 80%),#12121a}
 .next-event{position:relative;overflow:hidden;width:100%;max-width:none;margin-inline:0;padding-inline:5.5%!important;border-top:3px solid var(--art,#ffbd58);background:radial-gradient(ellipse at top right,color-mix(in srgb,var(--art,#ffbd58),transparent 77%),transparent 80%),#12121a;padding-block:28px!important}
-.christmas-scene{background:linear-gradient(90deg,#07152aee 0%,#07152acc 38%,#07152a55 100%),url('/assets/christmas-pixel-scene.png') center/cover!important;border-top-color:#ffbd58!important;min-height:220px;animation:holiday-drift 9s ease-in-out infinite alternate}
+.christmas-scene{background:linear-gradient(90deg,#07152aee 0%,#07152acc 38%,#07152a55 100%),url('/assets/christmas-living-scene.webp') center 58%/cover!important;border-top-color:#ffbd58!important;min-height:220px;animation:holiday-drift 9s ease-in-out infinite alternate}
 .christmas-scene::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#07152aee 0%,transparent 55%);pointer-events:none}
 .new-year-scene{background:linear-gradient(90deg,#050a20ee 0%,#050a2077 42%,#050a2018 100%),url('/assets/new-year-pixel-scene.png') center/cover!important;border-top-color:#ffbd58!important;min-height:220px}
 .new-year-scene::after{content:"✦　✹　✦";position:absolute;right:10%;top:8px;color:#f7d27a;font-size:28px;letter-spacing:16px;animation:fireworks-pop 1.8s steps(3,end) infinite;text-shadow:0 0 10px #ffbd58;pointer-events:none}
