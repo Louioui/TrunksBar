@@ -1760,7 +1760,13 @@ def install(app, db, require_owner, public_link):
         team_shift = request.args.get('team_shift')
         if request.method == 'POST':
             action = request.form.get('action')
-            if action == 'add' and request.files.get('photo'):
+            if action == 'clear-owner-updates':
+                with conn:
+                    conn.execute('BEGIN IMMEDIATE')
+                    conn.execute('DELETE FROM team_owner_updates')
+                session['owner_team_notice'] = 'Recent team updates cleared. Audit history is still available.'
+                return redirect(url_for('team.owner', _anchor='team-updates'), 303)
+            elif action == 'add' and request.files.get('photo'):
                 return 'Employee photos are no longer supported.', 400
             if action in ('manager-policy', 'split-barback', 'allocate-barback', 'tip-policy',
                           'barback-visibility', 'card', 'revoke', 'lost', 'enable-badge'):

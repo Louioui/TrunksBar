@@ -110,6 +110,7 @@
 {% if not filters.get('shift') %}
 <section class="team-controls team-closing" aria-labelledby="closing-summary">
 <h2 id="closing-summary">Today’s activity</h2>
+<p class="team-help">A live snapshot of today’s punches, reported earnings, and items that may need your review. Open a linked item to see its full timecard.</p>
 <div class="clock-metrics"><div><span>Working now</span><strong>{{ closing.current|rejectattr('on_break')|list|length }}</strong></div><div><span>On break</span><strong>{{ closing.current|selectattr('on_break')|list|length }}</strong></div><div><span>Completed today</span><strong>{{ closing.completed_count }}</strong></div></div>
 <div class="team-closing-columns">
 <div>
@@ -138,16 +139,25 @@
 </div>
 </div>
 <h3>Reported earnings for {{ closing.day_label }}</h3>
+<p class="team-help">These totals come from employees’ end-of-shift reports. They are records for review; this console does not calculate or pay out a tip split.</p>
 <p>{{ closing.report_count }} submitted · {{ money(closing.total) }} total reported</p>
 <p>{{ closing.completed_count }} completed shifts · {{ closing.worked_minutes // 60 }}h {{ closing.worked_minutes % 60 }}m worked</p>
 <h3>Recent corrections</h3>
+<p class="team-help">A record of recent owner or employee-requested timecard changes, including who made each change.</p>
 <ul>
 {% for change in closing.recent_corrections %}
 <li><a href="{{ url_for('team.owner', shift=change.shift) }}">{{ change.name }}</a> · {{ change.kind }} by {{ change.actor }} · {{ timestamp(change.at) }}</li>
 {% else %}<li>No corrections recorded.</li>{% endfor %}
 </ul>
 <details id="team-updates">
-<summary>Recent team updates</summary>
+<summary>Recent team updates <span class="team-hint">Schedule changes and employee requests</span></summary>
+<p class="team-help">Review recent schedule notifications and employee updates. Select an item to open the related schedule or timecard.</p>
+{% if owner_updates %}
+<form method="post" class="team-update-clear" onsubmit="return confirm('Clear the recent team updates list? Audit history will remain available.');">
+{{ csrf('clear-owner-updates') }}
+<button class="btn" type="submit">Clear updates</button>
+</form>
+{% endif %}
 <ul>
 {% set active_schedule_ids = scheduled_shifts|map(attribute='id')|list %}
 {% for update in owner_updates %}
@@ -162,10 +172,12 @@
 </details>
 </section>
 {% endif %}
-<section class="team-controls" aria-labelledby="team-employees">
+<section class="team-controls owner-workspace owner-workspace-employees" aria-labelledby="team-employees">
+<p class="owner-kicker">People</p>
 <h2 id="team-employees">Employees</h2>
-<p>Add employees, reset PINs, or replace and disable sign-in badges from an employee’s profile.</p>
+<p>Add employees, reset PINs, and update employee details here. Contact your Trunks IT support person to issue, replace, or disable an NFC or QR badge.</p>
 <h3>Add employee</h3>
+<p class="team-help">Create a team account with the employee’s name and role. Leave Personal PIN blank to create a private setup code they can use to choose their own PIN.</p>
 <form method="post" class="team-form">
 {{ csrf('add') }}
 <label>Full name<input name="name" required maxlength="100" value="{{ employee_draft.get('name', '') }}"></label>
@@ -193,34 +205,7 @@
 {% if employee.deactivated_at is not none %}<p>Account deactivated {{ timestamp(employee.deactivated_at) }}</p>{% endif %}
 <p><a href="{{ url_for('team.audit_history', employee=employee.id) }}">View employee activity</a></p>
 {% if employee.active %}
-<div class="team-credentials">
-{% set badge = badges.get(employee.id) %}
-<h4>Badge and sign-in access</h4>
-<p>Replacing a badge stops the previous badge from working. The employee can still use their PIN.</p>
-<p>NFC: {{ 'Ready' if badge and badge.nfc else 'Disabled' if badge and badge.nfc_disabled else 'Not assigned' }} · QR: {{ 'Ready' if badge and badge.qr else 'Disabled' if badge and badge.qr_disabled else 'Not assigned' }}</p>
-<form method="post" class="team-form">
-{{ csrf('register-nfc') }}<input type="hidden" name="member" value="{{ employee.id }}">
-<input type="hidden" name="credential" data-owner-nfc>
-<button type="button" class="btn" data-owner-nfc-read>Read card</button>
-{% for badge_code in demo_nfc_badges %}<button type="button" class="btn" data-demo-nfc-assign="{{ badge_code }}">Read sample {{ 'card' if loop.first else 'keyfob' }}</button>{% endfor %}
-<button class="btn" data-owner-nfc-save disabled>{{ 'Replace' if badge and badge.nfc else 'Assign' }} NFC card</button>
-<span role="status" data-owner-nfc-status></span>
-</form>
-<form method="post" class="team-form">
-{{ csrf('issue-qr') }}<input type="hidden" name="member" value="{{ employee.id }}">
-<button class="btn">{{ 'Replace' if badge and badge.qr else 'Issue' }} QR badge</button>
-{% if badge and badge.qr %}<a class="btn" href="{{ url_for('team.owner_qr_badge', member_id=employee.id) }}">Download QR badge</a>{% endif %}
-</form>
-{% for kind, ready in [('NFC', badge and badge.nfc), ('QR', badge and badge.qr)] if ready %}
-<details><summary>Disable {{ kind }} badge</summary>
-<p>This badge will stop working immediately. The employee can still sign in with their PIN.</p>
-<form method="post" class="team-form">
-{{ csrf('disable-credential') }}<input type="hidden" name="member" value="{{ employee.id }}"><input type="hidden" name="kind" value="{{ kind }}">
-<button class="btn">Confirm disable {{ kind }} badge</button>
-</form>
-</details>
-{% endfor %}
-</div>
+<p class="team-help">Update contact details or role below. Use Reset PIN if they cannot sign in; their timecards stay on file.</p>
 <form method="post" class="team-form">
 {{ csrf('edit-employee') }}
 <input type="hidden" name="member" value="{{ employee.id }}">
@@ -247,7 +232,7 @@
 </form>
 </details>
 <details><summary>Reset PIN</summary>
-<p>The old PIN stops working and current sessions end. Timecards stay on file. Give the employee the new setup code privately.</p>
+<p>Use if the employee cannot sign in. Their current PIN and sessions stop working; timecards stay on file. Give the one-time setup code to the employee privately so they can choose a new PIN.</p>
 <form method="post">
 {{ csrf('reset-pin') }}<input type="hidden" name="member" value="{{ employee.id }}">
 <button class="btn">Reset PIN and issue setup code</button>
@@ -264,9 +249,10 @@
 {% else %}<p>No employees added.</p>{% endfor %}
 </section>
 {% if not filters.get('shift') %}
-<section class="team-controls" aria-labelledby="team-schedule">
+<section class="team-controls owner-workspace owner-workspace-schedule" aria-labelledby="team-schedule">
+<p class="owner-kicker">Plan the week</p>
 <h2 id="team-schedule">Shift schedule</h2>
-<p>Assign a shift to send an in-account notification. Employees still clock in when they arrive.</p>
+<p class="team-help">Assign a shift to notify the employee in Team Clock. The schedule is a plan; employees still clock in and out when they work.</p>
 {% if schedule_error %}<p class="team-validation" role="alert">{{ error }}</p>{% endif %}
 {% set schedule_add = request.form if schedule_error and request.form.get('action') == 'schedule-add' else {} %}
 {% set schedule_edit = request.form if schedule_error and request.form.get('action') == 'schedule-edit' else {} %}
@@ -288,6 +274,7 @@
 {% set editing_shift = scheduled_shifts|selectattr('id', 'equalto', schedule_edit.get('scheduled_shift')|int)|first|default(none) if schedule_edit else schedule_link %}
 <details class="team-schedule-editor" id="schedule-editor"{% if schedule_edit or schedule_link %} open{% endif %}>
 <summary>Edit or cancel an assigned shift</summary>
+<p class="team-help">Choose a scheduled shift to change its employee, role, or times, or cancel it. The employee receives an update when you save.</p>
 <form method="post" action="{{ url_for('team.owner') }}#team-schedule" class="team-form" data-schedule-editor>
 <input type="hidden" name="csrf" value="{{ session.csrf }}">
 <input type="hidden" name="scheduled_shift" value="{{ schedule_edit.get('scheduled_shift', '')[:20] if schedule_edit else schedule_link.id if schedule_link else '' }}">
@@ -303,7 +290,10 @@
 </details>
 {% endif %}
 {% else %}<p>Add an active employee before assigning a shift.</p>{% endif %}
+<section class="owner-subpanel" aria-labelledby="owner-coverage">
+<p class="owner-kicker">Employee requests</p>
 <h3 id="owner-coverage">Shift coverage inbox</h3>
+<p class="team-help">When an employee offers a shift to a teammate, review the request here. Approving assigns the shift to the replacement; denying keeps the original assignment.</p>
 {% set unread_coverage = coverage_requests | rejectattr('owner_seen') | list | length %}
 {% if unread_coverage %}<p><strong>{{ unread_coverage }} new coverage {{ 'update' if unread_coverage == 1 else 'updates' }}</strong></p>{% endif %}
 {% for offer in coverage_requests %}
@@ -334,6 +324,7 @@
 {% endif %}
 </article>
 {% else %}<p>No coverage requests yet.</p>{% endfor %}
+</section>
 </section>
 {% endif %}
 {% elif manager %}
@@ -495,9 +486,11 @@
 {% if not kiosk %}<p><a href="/team-setup">Set up your employee account</a> · <a href="/team-clock?kiosk=1">Open shared kiosk</a></p>{% endif %}
 {% endif %}
 {% if owner or manager or (member and not kiosk) %}
-<section>
+<section class="{% if owner %}owner-workspace owner-workspace-records{% endif %}">
+{% if owner %}<p class="owner-kicker">Review &amp; keep records</p>{% endif %}
 <h2 id="team-reports">{{ 'Team shift records' if owner or manager else 'My shift record' if selected_record else 'My shift records' }}</h2>
 <p>Report generated {{ report_date }}.{% if owner %} Shifts are grouped by their Pacific start date.{% endif %}</p>
+{% if owner %}<p class="team-help">Use date shortcuts or filters to find shifts. Open a timecard to review punches and reported earnings, then print or export the records you need.</p>{% endif %}
 {% if selected_record %}
 <p class="team-controls"><a href="{{ url_for('team.clock') }}">Back to Team Clock</a></p>
 {% endif %}
@@ -512,6 +505,7 @@
 {% for label, href in report_presets %}<a class="btn" href="{{ href }}">{{ label }}</a>{% endfor %}
 </nav>
 <form class="team-controls team-form" method="get">
+<p class="team-help">Leave a filter set to “All” or “Any” to include every employee, role, or status.</p>
 {% if team_window %}<input type="hidden" name="team_shift" value="{{ team_window.id }}">{% endif %}
 <label>From<input type="date" name="from" value="{{ filters.get('from','') }}"></label>
 <label>Through<input type="date" name="through" value="{{ filters.get('through','') }}"></label>
@@ -528,7 +522,8 @@
 {% if owner and employees %}
 {% set missed_shift = request.form if failed_action == 'record-missed-shift' else {} %}
 <details class="team-controls"{% if missed_shift %} open{% endif %}>
-<summary>Record a missed shift</summary>
+<summary>Record a missed shift <span class="team-hint">Use when a worker could not clock in or out</span></summary>
+<p class="team-help">Use this only when the employee worked but a punch was missed or the clock system was unavailable. Enter the actual clock-in and clock-out times from the paper record, then add why you’re entering it. This creates a completed timecard and an audit-history entry; it does not change the employee’s schedule.</p>
 <form method="post" class="team-form">
 {{ csrf('record-missed-shift') }}
 {% if missed_shift %}<p class="team-validation">{{ error }}</p>{% endif %}
@@ -544,7 +539,7 @@
 {% endif %}
 {% if owner and filters.get('shift') %}<h3>Correct a record</h3><p>Use the controls on the selected timecard. Every correction needs a reason and appears in audit history.</p>{% endif %}
 {% if owner %}<h3 class="team-controls" id="team-print">Printing and exports</h3>
-<p class="team-controls">Print or download the records shown by your current filters.</p>{% endif %}
+<p class="team-controls team-help">Print or download the records shown by your current date and employee filters. CSV opens in spreadsheet apps; print can be saved as a PDF.</p>{% endif %}
 <p class="team-controls">{% if report_page_info %}<a class="btn" href="{{ report_page_info.print_all }}">Open full printable report</a>
 {% else %}<button class="btn" type="button" data-team-print>Print or save PDF</button>{% endif %}
 {% if owner %}<a href="{{ csv_url }}">Download CSV</a>

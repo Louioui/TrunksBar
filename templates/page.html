@@ -130,7 +130,6 @@
               <img class="artwork-thumb" src="{{ url_for('asset', name=image) }}" alt="" loading="lazy" decoding="async">
             {% else %}
               <span class="artwork-thumb artwork-default" aria-hidden="true"></span>
-              {% if key == 'amber' %}<small>Matches Christmas, New Year’s Eve, and National Margarita Day by title.</small>{% endif %}
             {% endif %}
           </label>
           {% endfor %}
@@ -167,7 +166,8 @@
   {% endif %}
 </section>
 <h2 id="staff-events">Events</h2>{{feedback('staff-events')}}{{editor('event')}}{% for e in events %}{{editor('event',e)}}{% endfor %}
-<h2 id="happy-hours" tabindex="-1">Happy hour</h2>
+<details class="happy-hour-panel" open>
+<summary><h2 id="happy-hours" tabindex="-1">Happy hour</h2><span class="details-chevron" aria-hidden="true">⌄</span></summary>
 {% set schedule = settings[0] %}
 {% set mode = happy_override or 'schedule' %}
 {% set selected_mode = hours_draft.mode if hours_draft else mode %}
@@ -194,6 +194,7 @@
   <p class="happy-help" data-hours-preview role="status">Choose your hours, then save to apply them.</p>
   <button class="btn primary" data-hours-save>Save &amp; apply</button>
 </form>
+</details>
 <h2 id="staff-drinks">Drink menu</h2>
 {{feedback('staff-drinks')}}
 <div class="staff-drink-filters" data-staff-drink-filters hidden>

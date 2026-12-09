@@ -93,6 +93,13 @@
   .worker-view .team-heading-title { justify-content: center; }
   .worker-view .team-heading-title img { width: 1.8rem; height: 1.8rem; }
   .team-page .team-login, .shift-panel, .team-page .team-closing { background: linear-gradient(145deg,#202022,#161619); border: 1px solid var(--clock-line); border-radius: 1rem; padding: clamp(1.2rem,4vw,2.6rem); }
+  .owner-workspace { margin: 1.5rem 0 2rem; padding: clamp(1.1rem, 2.6vw, 2rem); border: 1px solid var(--clock-line); border-radius: 1rem; background: linear-gradient(145deg,#202022,#151518); box-shadow: 0 16px 40px #00000016; }
+  .owner-workspace > h2 { margin-top: .15rem; }
+  .owner-kicker { margin: 0 0 .35rem; color: var(--clock-gold); font-size: .76rem; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+  .owner-subpanel { margin-top: 1.75rem; padding: 1.15rem; border: 1px solid #55535d; border-radius: .75rem; background: #141417; }
+  .owner-subpanel > h3 { margin-top: .1rem; }
+  .owner-workspace-records > form.team-form, .owner-workspace-records > nav, .owner-workspace-records > details { padding: 1rem; border: 1px solid var(--clock-line); border-radius: .7rem; background: #18181c; margin-block: .85rem; }
+  .owner-workspace-records > h3.team-controls { margin-top: 1.5rem; }
   .team-page .team-login { width: min(100%,30rem); margin: 1.5rem auto; gap: 1rem; }
   .worker-view .team-login + p { text-align: center; }
   .clock-symbol { width: 3.3rem; height: 3.3rem; border: 3px solid var(--clock-gold); border-radius: 50%; position: relative; margin: .3rem auto 0; box-shadow: 0 0 1.3rem #ffbb4f20; }
@@ -141,3 +148,5 @@
   }
 }
 @keyframes clock-saving { to { transform: rotate(1turn); } }
+.team-hint{display:block;margin-top:5px;color:var(--muted,#b7b3c2);font-size:.86em;font-weight:400}.team-help{max-width:760px;margin:12px 0;color:var(--muted,#b7b3c2);line-height:1.55}
+.team-update-clear{margin:0 0 12px}

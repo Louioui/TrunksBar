@@ -1,0 +1,13 @@
+{% macro photo(item, sizes='(max-width: 600px) 50vw, 33vw', caption=false) -%}
+<a class="night-photo" href="/assets/photography/{{item[0]}}-large.webp" data-night-photo data-caption="{{item[1]}}">
+  <img src="/assets/photography/{{item[0]}}-small.webp" srcset="/assets/photography/{{item[0]}}-small.webp 427w, /assets/photography/{{item[0]}}-large.webp 1067w" sizes="{{sizes}}" width="1067" height="1600" alt="{{item[2]}}" loading="lazy" decoding="async">
+  {% if caption %}<span class="night-photo-caption">{{item[1]}}<span aria-hidden="true">↗</span></span>{% endif %}
+</a>
+{%- endmacro %}
+{% macro viewer() -%}
+<dialog class="night-viewer" aria-label="Trunks photo viewer">
+  <div class="night-viewer-toolbar"><p data-photo-count aria-live="polite"></p><button type="button" data-photo-close aria-label="Close photo viewer">Close <span aria-hidden="true">×</span></button></div>
+  <div class="night-viewer-stage"><button type="button" data-photo-prev aria-label="Previous photo">←</button><img data-photo-full alt=""><button type="button" data-photo-next aria-label="Next photo">→</button></div>
+  <p class="night-viewer-caption" data-photo-caption></p>
+</dialog>
+{%- endmacro %}

@@ -1,0 +1,28 @@
+.night-eyebrow{color:var(--amber);text-transform:uppercase;letter-spacing:.18em;font-size:11px;font-weight:700;margin:0 0 16px}
+.night-photo{position:relative;display:block;overflow:hidden;background:#17171c;text-decoration:none;border-radius:2px;isolation:isolate}
+.night-photo img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .5s ease,filter .5s ease}
+.night-photo:hover img{transform:scale(1.025);filter:brightness(1.06)}
+.night-photo:focus-visible{outline:3px solid var(--amber);outline-offset:5px}
+.night-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding-block:40px 0}
+.night-strip .night-photo{aspect-ratio:3/4}
+.night-strip .night-photo:nth-child(even){margin-top:26px;margin-bottom:-26px}
+.night-strip-caption{display:flex;align-items:center;justify-content:space-between;padding-top:42px;color:var(--muted);font-size:13px;gap:20px}
+.night-strip-caption a,.night-back{color:var(--ivory);text-decoration:underline;text-underline-offset:6px}
+.night-vibe{display:grid;grid-template-columns:1fr 1.1fr;gap:7%;align-items:center;padding-block:80px}
+.night-vibe-copy h2{margin-bottom:24px}.night-vibe-copy>p:not(.night-eyebrow){color:var(--muted);max-width:34ch;line-height:1.7}
+.night-vibe-copy .vibe-list{grid-template-columns:1fr}.night-vibe-copy .vibe-list h3{font-size:17px}
+.night-vibe-copy>a{display:inline-block;margin-top:28px;color:var(--amber);text-decoration:underline;text-underline-offset:6px}
+.night-vibe-mosaic{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.night-vibe-mosaic .night-photo:first-child{grid-row:span 2}.night-vibe-mosaic .night-photo:not(:first-child){aspect-ratio:1}
+.night-gallery-heading{padding:36px 0 55px;max-width:720px}.night-gallery-heading h1{font-size:clamp(78px,10vw,150px);margin:0 0 24px;line-height:.9}.night-gallery-heading h1 span{color:var(--amber)}
+.night-gallery-heading>p:not(.night-eyebrow){color:var(--muted);font-size:18px;margin-bottom:28px}
+.night-gallery-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px 18px}
+.night-gallery-grid .night-photo{aspect-ratio:2/3}
+.night-photo-caption{position:absolute;inset:auto 0 0;padding:48px 18px 18px;background:linear-gradient(transparent,#000b);color:#fff;font-size:14px;display:flex;justify-content:space-between;gap:12px}
+.night-gallery-end{padding:70px 0 25px;display:flex;align-items:center;justify-content:space-between;gap:20px}.night-gallery-end p{font-family:Display,Impact,sans-serif;font-size:clamp(36px,5vw,64px);text-transform:uppercase;margin:0}
+.night-viewer{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;box-sizing:border-box;background:#09090df7;color:#fff;border:0;padding:20px 28px}.night-viewer[open]{display:flex;flex-direction:column}.night-viewer::backdrop{background:#050507}
+.night-viewer-toolbar{display:flex;justify-content:space-between;align-items:center;height:48px;flex-shrink:0}.night-viewer button{border:1px solid #ffffff40;background:#17171c;color:white;padding:10px 16px;min-width:48px;min-height:48px;border-radius:30px;font-size:16px;cursor:pointer}.night-viewer button:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
+.night-viewer-stage{display:flex;justify-content:space-between;align-items:center;gap:16px;flex:1;min-height:0;padding-block:16px}.night-viewer-stage img{min-width:0;width:calc(100% - 140px);height:100%;object-fit:contain}.night-viewer-caption{text-align:center;margin:10px 0;flex-shrink:0}.night-viewer-open{overflow:hidden}
+@media(max-width:750px){.night-vibe{grid-template-columns:1fr;gap:32px;padding-block:65px}.night-vibe-copy .vibe-list{grid-template-columns:1fr 1fr;gap:20px}.night-vibe-mosaic{max-height:650px}.night-gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.night-photo-caption{padding:40px 10px 12px;font-size:12px}.night-strip{gap:7px;padding-top:24px}.night-strip .night-photo{aspect-ratio:2/3}.night-strip-caption{font-size:12px;padding-top:36px}.night-viewer{padding:12px}.night-viewer-stage{gap:6px}.night-viewer-stage img{width:calc(100% - 108px)}.night-viewer button{padding:10px;min-width:44px;min-height:44px}.night-gallery-end{flex-direction:column;text-align:center}}
+@media(prefers-reduced-motion:reduce){.night-photo img{transition:none}.night-photo:hover img{transform:none}}
+@media(max-width:750px){.night-viewer-stage{position:relative}.night-viewer-stage img{width:100%}.night-viewer-stage button{position:absolute;z-index:1;top:50%;transform:translateY(-50%);background:#101015c9}.night-viewer-stage [data-photo-prev]{left:0}.night-viewer-stage [data-photo-next]{right:0}}

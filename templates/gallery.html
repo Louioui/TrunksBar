@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#09090d">
+<title>A Night at Trunks | Trunks Bar West Hollywood</title>
+{% from 'share_metadata.html' import share_metadata %}
+{{ share_metadata('A Night at Trunks | Trunks Bar', 'The people, the drinks, and the nights at Trunks Bar in West Hollywood. Explore photographs from inside the bar.', canonical, canonical_origin ~ '/assets/photography/mtg4163-large.webp', 'Friends laughing together at Trunks') }}
+<link rel="icon" href="/assets/favicon.svg"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/photography.css"><script defer src="/neon.js"></script><script defer src="/photography.js"></script></head>
+<body class="night-gallery-page"><a class="skip" href="#main">Skip to content</a>
+<header><nav class="wrap subnav" aria-label="Main navigation"><a class="brand" href="/" aria-label="Trunks Bar home"><span id="logo"></span></a><a href="/menu">Drink menu</a><a href="/events">Events</a><a href="/#visit">Visit us</a></nav></header>
+<main id="main" class="wrap section"><div class="night-gallery-heading"><p class="night-eyebrow">Trunks, in the moment</p><h1>A night<br>at Trunks<span>.</span></h1><p>The people. The pours. The nights you come back for.</p><a class="night-back" href="/">← Back to Trunks</a></div>
+{% from 'photo_macros.html' import photo, viewer %}
+<div class="night-gallery-grid">{% for item in photos %}{{ photo(item, caption=true) }}{% endfor %}</div>
+<div class="night-gallery-end"><p>See you at the bar.</p><a class="btn primary" href="/#visit">Plan your visit ↗</a></div>
+</main>{{viewer()}}</body></html>

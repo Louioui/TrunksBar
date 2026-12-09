@@ -30,7 +30,7 @@ with tempfile.TemporaryDirectory(prefix='trunks-public-') as temporary:
     client = app.test_client()
     with app.test_request_context('/'):
         event_ids = [event['id'] for event in public_events()]
-    paths = ['/', '/menu', '/events', '/happy-hour', '/groups', '/qr.png',
+    paths = ['/', '/menu', '/events', '/happy-hour', '/groups', '/gallery', '/qr.png',
              '/menu/qr.png', '/robots.txt', '/sitemap.xml']
     for event_id in event_ids:
         paths += [f'/events/{event_id}', f'/events/{event_id}/calendar.ics']
@@ -57,11 +57,11 @@ with tempfile.TemporaryDirectory(prefix='trunks-public-') as temporary:
                 html = re.sub(r'<form method="post" action="/groups".*?</form>',
                               '<p>Call Trunks to discuss your group size, date, and availability.</p>'
                               '<a class="btn primary" href="tel:+13106521015">Call (310) 652-1015</a>', html, flags=re.S)
-            body = html.encode()
+            body = ('\n'.join(line.rstrip() for line in html.splitlines()) + '\n').encode()
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(body)
 
-    for name in ['style.css', 'app.js', 'neon.js', 'site.js', 'venue-clock.js']:
+    for name in ['style.css', 'app.js', 'neon.js', 'site.js', 'venue-clock.js', 'photography.css', 'photography.js']:
         content = (ROOT / name).read_text()
         if name == 'site.js':
             content = content.replace("if (syncing || document.visibilityState !== 'visible') return;",

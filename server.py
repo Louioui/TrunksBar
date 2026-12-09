@@ -27,16 +27,15 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 ROOT = Path(__file__).resolve().parent
 ARTWORK_LIBRARY = {
+    "Defaults": {
+        "Default artwork": (
+            ("amber", "Automatic for holiday events", None),
+        ),
+    },
     "Happy Hour": {
         "Happy Hour": (
             ("happy-hour-amber-glass", "Amber Glass", "happy-hour-amber-glass.png"),
             ("happy-hour-illustrated-lounge", "Illustrated Lounge", "happy-hour-illustrated-lounge.png"),
-        ),
-    },
-    "Defaults": {
-        "Default artwork": (
-            ("amber", "Automatic for holiday events", None),
-            ("classic-amber", "Classic Amber", None),
         ),
     },
     "Holidays": {
@@ -958,6 +957,17 @@ def event_index():
     past = [e for e in reversed(published) if e['end_instant'] <= now]
     return render_template('page.html',page='events',title='Events',events=future,past=past,canonical=public_link('/events'))
 
+@app.get('/gallery')
+def photo_gallery():
+    from photography import PHOTOS
+    return render_template('gallery.html', photos=PHOTOS, canonical=public_link('/gallery'),
+                           canonical_origin=PUBLIC_URL or request.host_url.rstrip('/'))
+
+@app.get('/photography.css')
+@app.get('/photography.js')
+def photography_static():
+    return send_from_directory(ROOT, request.path.lstrip('/'))
+
 @app.get('/happy-hour')
 def happy_hour():
     state = public_menu_state()
@@ -971,7 +981,7 @@ def robots():
 
 @app.get('/sitemap.xml')
 def sitemap():
-    paths = ['/', '/menu', '/groups', '/events', '/happy-hour']
+    paths = ['/', '/menu', '/groups', '/events', '/happy-hour', '/gallery']
     paths.extend(f'/events/{e["id"]}' for e in upcoming())
     urls = ''.join(f'<url><loc>{escape(public_link(path))}</loc></url>' for path in paths)
     return Response(f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>',mimetype='application/xml')

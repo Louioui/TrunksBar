@@ -4,7 +4,7 @@
 {% set description = 'Browse cocktails, beer, wine, daily happy-hour specials, events and directions to Trunks Bar in West Hollywood.' if compact else 'Explore cocktails, beer, wine, daily happy-hour specials, events and directions to Trunks Bar at 8809 Santa Monica Boulevard in West Hollywood.' %}
 <title>{{title}}</title>
 {{share_metadata(title, description, canonical, schema.image, 'Rainbow Trunks Bar neon sign')}}
-<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="stylesheet" href="/style.css">{% if not compact %}<link rel="preload" as="image" type="image/webp" href="{{url_for('asset',name='bar-hero-preview.webp')}}" fetchpriority="high">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/photography.css"><script defer src="/photography.js"></script>{% if not compact %}<link rel="preload" as="image" type="image/webp" href="{{url_for('asset',name='bar-hero-preview.webp')}}" fetchpriority="high">
 <link rel="preload" as="image" type="image/webp" href="{{url_for('asset',name='bar-hero-mobile.webp')}}" media="(max-width:750px)">
 <link rel="preload" as="image" type="image/webp" href="{{url_for('asset',name='bar-hero.webp')}}" media="(width > 750px)"><script nonce="{{script_nonce()}}">
 {
@@ -50,6 +50,13 @@
   <div id="next-events" data-version="{{ events_version }}">{{ next_events(events) }}</div>
 </div>
 <div class="facts"><div class="wrap fact-grid"><div><i data-icon="clock"></i><span><small>Happy Hour</small><span class="happy-times">Daily · {{hours.opens|clock(false)}}–{{hours.ends|clock(false)}}</span></span></div><div><i data-icon="pin"></i><span><small>Find Us</small>8809 Santa Monica Blvd</span></div><div><i data-icon="door"></i><span><small>Bar Hours</small>Mon–Sat 1 PM–2 AM · Sun noon–2 AM</span></div></div></div>
+{% from 'photo_macros.html' import photo, viewer %}
+<div class="wrap"><div class="night-strip" aria-label="Photographs from inside Trunks">
+{{photo(('mtg3967','Behind the bar','A bartender pouring drinks at Trunks'), '(max-width:750px) 25vw, 25vw')}}
+{{photo(('mtg4163','Good company','Three friends laughing together at Trunks'), '25vw')}}
+{{photo(('mtg3971','Here’s to tonight','Fresh drinks held together over the bar'), '25vw')}}
+{{photo(('mtg3955','A full house','The crowd beneath colorful lights inside Trunks'), '25vw')}}
+</div><div class="night-strip-caption"><span>Real nights. Good company.</span><a href="/gallery">A night at Trunks ↗</a></div></div>
 {% endif %}
 <section class="wrap section" id="menu"><div class="section-head">{% if compact %}<h1 class="menu-heading">Drink Menu<span>.</span></h1>{% else %}<h2>Drink Menu<span>.</span></h2>{% endif %}<label class="search"><i data-icon="search"></i><input type="search" disabled aria-label="Search drinks" placeholder="Search drinks…" enterkeyhint="search" autocapitalize="none" autocorrect="off" spellcheck="false"></label></div>{% if compact %}<p class="menu-note"><span id="menu-updated-date">{% if hours.menu_updated %}Last updated {{hours.menu_updated|date}} · {% endif %}</span><a href="/happy-hour">Happy-hour specials</a> · <a href="/">Trunks home</a> <span id="menu-update-status" aria-hidden="true"></span></p>{% endif %}<div class="tabs" role="group" aria-label="Drink categories">
   {% for name in ['All', 'Happy Hour'] + (public_menu.keys()|sort|reject('equalto','Happy Hour')|list) %}
@@ -67,7 +74,11 @@
   {% if not (menu.values()|select|list) %}<p>No drinks are listed right now.</p>{% endif %}
 </div></section>
 {% if not compact %}
-<section class="band" id="vibe"><div class="wrap section"><h2>The Vibe<span>.</span></h2><div class="vibe-list"><article><h3>Pool & sports</h3><p>Rack up on the restored pool table or catch the game on screens around the bar.</p></article><article><h3>On the speakers</h3><p>Hip-hop, R&B and throwback pop from the ’90s and 2000s.</p></article></div></div></section>
+<section class="band" id="vibe"><div class="wrap night-vibe"><div class="night-vibe-copy"><p class="night-eyebrow">Inside Trunks</p><h2>The Vibe<span>.</span></h2><p>The people. The pours. The nights you come back for.</p><div class="vibe-list"><article><h3>Pool & sports</h3><p>Rack up on the restored pool table or catch the game on screens around the bar.</p></article><article><h3>On the speakers</h3><p>Hip-hop, R&B and throwback pop from the ’90s and 2000s.</p></article></div><a href="/gallery">See the night →</a></div><div class="night-vibe-mosaic">
+{{photo(('mtg4029','Your kind of crowd','Friends posing together during a night at Trunks'), '(max-width:750px) 50vw, 25vw')}}
+{{photo(('mtg4016','Raise a glass','Guests raising drinks underneath the disco ball'), '25vw')}}
+{{photo(('mtg4178','All together','A group of friends gathering for a photo'), '25vw')}}
+</div></div></section>{{viewer()}}
 <section class="wrap section" id="events">
   <div class="section-head"><h2 id="events-heading" tabindex="-1">Events<span>.</span></h2><a class="lineup-more" href="/events">See all events →</a></div>
   <div id="home-lineup">{{ lineup(events, featured) }}</div>
