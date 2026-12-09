@@ -919,32 +919,6 @@ def install(app, db, require_owner, public_link):
             owner_update(conn, 'Break times corrected', member=shift['member'], shift=shift['id'])
         return None
 
-    def record_missed_shift(conn):
-        reason = request.form.get('reason', '').strip()
-        started = correction_time('started', None)
-        ended = correction_time('ended', None)
-        now = int(time.time())
-        if not reason or len(reason) > 500 or started is None or ended is None or not 0 < started < ended <= now:
-            return 'Enter a reason and valid Pacific clock times for a completed shift.'
-        with conn:
-            conn.execute('BEGIN IMMEDIATE')
-            employee = conn.execute('SELECT id,name,role FROM team_members WHERE id=?',
-                                    (request.form.get('member', ''),)).fetchone()
-            if not employee:
-                return 'Select an employee.'
-            if conn.execute("""SELECT 1 FROM team_shifts WHERE member=?
-                            AND started<? AND (ended IS NULL OR ended>?)""",
-                            (employee['id'], ended, started)).fetchone():
-                return 'These times overlap another shift for this employee.'
-            shift = conn.execute('INSERT INTO team_shifts(member,role,started,ended,employee_name) VALUES (?,?,?,?,?)',
-                                 (employee['id'], employee['role'], started, ended, employee['name'])).lastrowid
-            capture_schedule_snapshot(conn, shift, employee['id'], employee['role'], started)
-            conn.execute('INSERT INTO team_manual_shifts VALUES (?,?,?)', (shift, now, reason))
-            audit(conn, employee['id'], f'Owner recorded missed shift: shift {shift} · '
-                  f'{timestamp(started)} to {timestamp(ended)} · {reason}')
-            owner_update(conn, 'Missed shift recorded', member=employee['id'], shift=shift)
-        return None
-
     def reassign_timecard(conn):
         reason = request.form.get('reason', '').strip()
         if not 1 <= len(reason) <= 500:
@@ -1951,7 +1925,7 @@ def install(app, db, require_owner, public_link):
             elif action == 'correct-break':
                 error = correct_break(conn)
             elif action == 'record-missed-shift':
-                error = record_missed_shift(conn)
+                abort(404)
             elif action in ('allow-tip-exception', 'record-missing-tip'):
                 error = handle_missing_tip(conn, action)
             elif action == 'reassign-time':
@@ -2004,7 +1978,7 @@ def install(app, db, require_owner, public_link):
             else:
                 error = 'Enter a name, role and a personal PIN of 6–12 digits.'
             if not error and not invitation:
-                if action in ('correct-time', 'correct-break', 'record-missed-shift'):
+                if action in ('correct-time', 'correct-break'):
                     session['owner_team_notice'] = 'Correction saved. The change and reason are recorded in Audit history.'
                 elif action == 'add':
                     session['owner_team_notice'] = 'Employee added. They can sign in with their personal PIN.'

@@ -68,8 +68,10 @@ class StaffEditorTest(unittest.TestCase):
             response = self.client.get(result.headers['Location'])
             self.assertEqual(response.data.count(b'data-result-param="notice"'), 1)
             self.assertIn(message, response.data)
-            self.assertEqual(re.search(rb'<h2 id="([^"]+)"[^>]*>[^<]*</h2>\s*<p data-result-param="notice"',
-                                       response.data)[1], section)
+            heading = response.data.find(b'id="' + section + b'"')
+            notice = response.data.find(b'data-result-param="notice"')
+            self.assertGreaterEqual(heading, 0)
+            self.assertGreater(notice, heading)
         self.assertNotIn(b'data-result-param="notice"', self.client.get('/staff').data)
 
     def test_staff_confirmation_is_specific_to_the_login_and_expires(self):

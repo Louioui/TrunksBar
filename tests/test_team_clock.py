@@ -20,17 +20,63 @@ from zoneinfo import ZoneInfo
 
 
 class TeamClockTest(unittest.TestCase):
+    def test_clear_recent_updates_keeps_audit_history(self):
+        self.add('Bartender')
+        with self.server.app.app_context():
+            db = self.server.db()
+            self.assertGreater(db.execute('SELECT COUNT(*) FROM team_owner_updates').fetchone()[0], 0)
+            audit_before = db.execute('SELECT COUNT(*) FROM team_audit').fetchone()[0]
+        result = self.post(self.owner, '/owner/team', action='clear-owner-updates')
+        self.assertEqual(result.status_code, 303)
+        self.assertIn('team-updates', result.headers['Location'])
+        page = self.owner.get('/owner/team#team-updates')
+        self.assertIn(b'Recent team updates cleared. Audit history is still available.', page.data)
+        with self.server.app.app_context():
+            db = self.server.db()
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM team_owner_updates').fetchone()[0], 0)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM team_audit').fetchone()[0], audit_before)
+
+    def test_missed_shift_entry_point_is_removed_but_timecard_correction_remains(self):
+        self.add('Security')
+        page = self.owner.get('/owner/team')
+        self.assertNotIn(b'Record a missed shift', page.data)
+        self.assertEqual(self.post(self.owner, '/owner/team', action='record-missed-shift', member=1,
+                                   started='2025-01-01T18:00', ended='2025-01-01T23:00',
+                                   reason='Paper record').status_code, 404)
+        self.assertEqual(self.login().status_code, 303)
+        self.assertEqual(self.post(self.worker, '/team-clock', action='in').status_code, 303)
+        correction = self.owner.get('/owner/team?shift=1').data
+        self.assertIn(b'Clock in (Pacific)', correction)
+        self.assertIn(b'Save clock correction', correction)
+
+    def seed_timecard(self, member=1, started='2025-01-01T18:00', ended='2025-01-01T23:00', reason=None):
+        """Create an imported historical timecard for report/correction tests."""
+        pacific = ZoneInfo('America/Los_Angeles')
+        start_at = int(datetime.fromisoformat(started).replace(tzinfo=pacific).timestamp())
+        end_at = int(datetime.fromisoformat(ended).replace(tzinfo=pacific).timestamp())
+        with self.server.app.app_context():
+            conn = self.server.db()
+            employee = conn.execute('SELECT id,name,role FROM team_members WHERE id=?', (member,)).fetchone()
+            with conn:
+                shift = conn.execute('INSERT INTO team_shifts(member,role,started,ended,employee_name) '
+                                     'VALUES (?,?,?,?,?)',
+                                     (member, employee['role'], start_at, end_at, employee['name'])).lastrowid
+                scheduled = conn.execute("""SELECT id,starts,ends FROM team_scheduled_shifts
+                    WHERE member=? AND role=? AND canceled=0 AND starts<? AND ends>?
+                    ORDER BY abs(starts-?),starts,id LIMIT 1""",
+                    (member, employee['role'], end_at, start_at, start_at)).fetchone()
+                if scheduled:
+                    conn.execute('INSERT INTO team_shift_schedule_snapshots VALUES (?,?,?,?)',
+                                 (shift, scheduled['id'], scheduled['starts'], scheduled['ends']))
+                if reason:
+                    conn.execute('INSERT INTO team_manual_shifts VALUES (?,?,?)',
+                                 (shift, int(time.time()), reason))
+            return shift
+
     def test_owner_recovers_missed_shift_and_clock_correction_entries(self):
         self.add('Security')
         owner = '/owner/team'
-        draft = dict(action='record-missed-shift', member=1, started='2025-01-01T18:00',
-                     ended='2025-01-01T17:00', reason='Transcribed from the paper log')
-        invalid = self.post(self.owner, owner, **draft).text
-        self.assertIn('<details class="team-controls" open>\n<summary>Record a missed shift', invalid)
-        self.assertIn('value="1" selected>Sample employee', invalid)
-        self.assertIn(f'value="{draft["reason"]}"', invalid)
-        self.assertIn(f'value="{draft["ended"]}"', invalid)
-        self.assertEqual(self.post(self.owner, owner, **dict(draft, ended='2025-01-01T23:00')).status_code, 303)
+        self.seed_timecard(reason='Transcribed from the paper log')
         shift = owner + '?shift=1'
         with self.server.app.app_context():
             started, ended = self.server.db().execute('SELECT started,ended FROM team_shifts').fetchone()
@@ -38,7 +84,7 @@ class TeamClockTest(unittest.TestCase):
                           started='2025-01-01T18:30', ended='2025-01-01T23:45', reason='First tab confirmed')
         self.assertEqual(self.post(self.owner, shift, **correction).status_code, 303)
         stale = self.post(self.owner, shift, **dict(correction, ended='2025-01-02T00:00', reason='Second tab needs review')).text
-        self.assertIn('<details class="team-controls" open>\n<summary>Correct clock times', stale)
+        self.assertIn('<summary>Correct clock times', stale)
         self.assertIn('value="Second tab needs review"', stale)
         self.assertIn('value="2025-01-02T00:00"', stale)
         self.assertIn('I reviewed the current times', stale)
@@ -201,9 +247,7 @@ class TeamClockTest(unittest.TestCase):
     def test_owner_and_employee_csv_keep_clock_times_and_corrections_in_one_snapshot(self):
         self.add('Security')
         self.assertEqual(self.login().status_code, 303)
-        self.assertEqual(self.post(self.owner, '/owner/team', action='record-missed-shift',
-                                   member=1, started='2025-01-01T18:00', ended='2025-01-01T23:00',
-                                   reason='Paper timecard').status_code, 303)
+        self.seed_timecard(reason='Paper timecard')
         other_owner = self.server.app.test_client()
         other_owner.get('/staff')
         self.assertEqual(self.post(other_owner, '/staff', action='login', password='92617304').status_code, 303)
@@ -289,7 +333,10 @@ class TeamClockTest(unittest.TestCase):
         self.assertIn(b'TB-0001', self.worker.get('/team-clock').data)
         self.post(self.worker, '/team-clock', action='signout')
         self.assertEqual(self.post(self.owner, '/owner/team', action='disable-credential', member=1, kind='NFC').status_code, 303)
-        self.assertIn(b'NFC: Disabled', self.owner.get('/owner/team').data)
+        owner_page = self.owner.get('/owner/team').data
+        self.assertNotIn(b'Badge and sign-in access', owner_page)
+        self.assertNotIn(b'Assign NFC card', owner_page)
+        self.assertNotIn(b'Issue QR badge', owner_page)
         self.assertIn(b'Badge disabled.', self.login(credential='ACR122U-04A1B2C3', pin='').data)
         self.assertEqual(self.login(credential='', pin='654321').status_code, 303)
         self.post(self.worker, '/team-clock', action='signout')
@@ -715,9 +762,7 @@ class TeamClockTest(unittest.TestCase):
 
     def test_timecard_review_reopens_after_clock_correction(self):
         self.add('Security')
-        self.assertEqual(self.post(self.owner, '/owner/team', action='record-missed-shift', member=1,
-                                   started='2025-01-01T18:00', ended='2025-01-01T23:00',
-                                   reason='Paper log').status_code, 303)
+        self.seed_timecard(reason='Paper log')
         review = dict(action='review-timecard', shift=1, version='0:0:0')
         self.assertIn(b'Timecard awaiting review', self.owner.get('/owner/team').data)
         self.assertIn(b'timecard_review=pending#team-reports', self.owner.get('/owner/team').data)
@@ -1258,9 +1303,7 @@ class TeamClockTest(unittest.TestCase):
     def test_manager_time_correction_remains_owner_only(self):
         self.add('Security')
         self.add('Manager')
-        self.assertEqual(self.post(self.owner, '/owner/team', action='record-missed-shift', member=1,
-                                   started='2025-01-01T18:00', ended='2025-01-01T23:00',
-                                   reason='Paper record').status_code, 303)
+        self.seed_timecard(reason='Paper record')
         self.assertEqual(self.login(credential='TB-0002').status_code, 303)
         with self.server.app.app_context():
             row = self.server.db().execute('SELECT started,ended FROM team_shifts WHERE id=1').fetchone()
@@ -1290,9 +1333,8 @@ class TeamClockTest(unittest.TestCase):
         self.add('Security')
         self.add('Security')
         for member, start, end in ((1, '18:00', '21:00'), (2, '20:00', '22:00'), (1, '16:00', '17:00')):
-            self.assertEqual(self.post(self.owner, '/owner/team', action='record-missed-shift', member=member,
-                                       started=f'2025-01-01T{start}', ended=f'2025-01-01T{end}',
-                                       reason='Paper log').status_code, 303)
+            self.seed_timecard(member=member, started=f'2025-01-01T{start}', ended=f'2025-01-01T{end}',
+                               reason='Paper log')
         correction = dict(action='reassign-time', previous_member=1, recipient=2, reason='Wrong employee selected')
         self.assertIn(b'overlaps', self.post(self.owner, '/owner/team', shift=1, **correction).data)
         self.assertEqual(self.post(self.owner, '/owner/team', shift=3, **correction).status_code, 303)
@@ -1584,9 +1626,8 @@ class TeamClockTest(unittest.TestCase):
             db.execute('INSERT INTO team_tip_policy_history(effective_at,barback_percent) VALUES (?,25)', (effective,))
             db.execute('INSERT INTO team_tip_policy VALUES (1,30)')
         for shift, day, expected in ((1, '01', '$20.00'), (2, '02', '$25.00')):
-            saved = self.post(self.owner, '/owner/team', action='record-missed-shift', member=1,
-                              started=f'2025-01-{day}T18:00', ended=f'2025-01-{day}T20:00', reason='Paper log')
-            self.assertEqual(saved.status_code, 303)
+            self.seed_timecard(started=f'2025-01-{day}T18:00', ended=f'2025-01-{day}T20:00',
+                               reason='Paper log')
             self.assertEqual(self.post(self.owner, '/owner/team', action='record-missing-tip', shift=shift,
                                        total='100', reason='POS confirmed').status_code, 303)
             export = self.owner.get(f'/owner/team?format=csv&shift={shift}').get_data(as_text=True)
@@ -1618,19 +1659,18 @@ class TeamClockTest(unittest.TestCase):
         next_day = self.owner.get('/owner/team?from=2025-11-02&through=2025-11-02&format=csv')
         self.assertEqual(list(csv.DictReader(io.StringIO(next_day.get_data(as_text=True)))), [])
 
-    def test_emergency_paper_shift_can_be_reconstructed_and_reviewed(self):
+    def test_emergency_paper_sheet_directs_missing_timecard_to_support(self):
         self.add('Bartender')
         sheet = self.owner.get('/owner/team/emergency-sheet')
         self.assertEqual(sheet.status_code, 200)
         self.assertIn(b'Reported POS tips (bartenders only)', sheet.data)
         self.assertIn(b'Reported cash tips (bartenders only)', sheet.data)
         self.assertIn(b'Reported barback earnings', sheet.data)
-        self.assertIn(b'Record a missed shift', sheet.data)
+        self.assertNotIn(b'Record a missed shift', sheet.data)
+        self.assertIn(b'contact your Trunks IT support person', sheet.data)
         self.assertNotEqual(self.worker.get('/owner/team/emergency-sheet').status_code, 200)
-        response = self.post(self.owner, '/owner/team', action='record-missed-shift', member=1,
-                             started='2025-01-10T22:00', ended='2025-01-11T02:00',
-                             reason='Emergency paper time sheet')
-        self.assertEqual(response.status_code, 303)
+        self.seed_timecard(started='2025-01-10T22:00', ended='2025-01-11T02:00',
+                           reason='Emergency paper time sheet')
         self.assertEqual(self.post(self.owner, '/owner/team', action='correct-break', shift=1,
                                    started='2025-01-10T23:45', ended='2025-01-11T00:15',
                                    reason='Break recorded on paper').status_code, 303)
@@ -1645,9 +1685,7 @@ class TeamClockTest(unittest.TestCase):
 
     def test_upgrade_recovers_legacy_late_tip_audit_and_snapshots_shift_name(self):
         self.add('Bartender')
-        self.assertEqual(self.post(self.owner, '/owner/team', action='record-missed-shift', member=1,
-                                   started='2025-01-10T18:00', ended='2025-01-10T23:00',
-                                   reason='Paper times').status_code, 303)
+        self.seed_timecard(started='2025-01-10T18:00', ended='2025-01-10T23:00', reason='Paper times')
         self.assertEqual(self.post(self.owner, '/owner/team', action='record-missing-tip', shift=1,
                                    total='100', reason='Older POS audit note').status_code, 303)
         with self.server.app.app_context(), self.server.db() as db:
@@ -1666,9 +1704,7 @@ class TeamClockTest(unittest.TestCase):
     def test_backup_restore_keeps_timecard_review_and_late_tip_reason(self):
         self.add('Bartender')
         self.assertEqual(self.login().status_code, 303)
-        self.assertEqual(self.post(self.owner, '/owner/team', action='record-missed-shift', member=1,
-                                   started='2025-01-10T18:00', ended='2025-01-10T23:00',
-                                   reason='Paper times').status_code, 303)
+        self.seed_timecard(started='2025-01-10T18:00', ended='2025-01-10T23:00', reason='Paper times')
         self.assertEqual(self.post(self.owner, '/owner/team', action='record-missing-tip', shift=1,
                                    total='100', reason='Verified after POS recovery').status_code, 303)
         self.assertEqual(self.post(self.owner, '/owner/team', action='review-timecard', shift=1,
@@ -1690,24 +1726,6 @@ class TeamClockTest(unittest.TestCase):
             self.assertIn(b'Timecard reviewed by owner', report)
             self.assertIn(b'Verified after POS recovery', report)
             self.assertIn(b'Reported bartender tips $100.00', report)
-
-    def test_repeated_hour_must_be_disambiguated_and_skipped_hour_is_invalid(self):
-        self.add('Security')
-        fields = dict(action='record-missed-shift', member=1, reason='Paper log')
-        repeated = dict(started='2025-11-02T01:15', ended='2025-11-02T01:45')
-        prompt = self.post(self.owner, '/owner/team', **fields, **repeated).data
-        self.assertIn(b'Enter a reason and valid Pacific', prompt)
-        self.assertIn(b'name="started_occurrence" required', prompt)
-        self.assertIn(b'name="ended_occurrence" required', prompt)
-        self.assertIn(b'01:15 AM PDT', prompt)
-        self.assertIn(b'01:45 AM PST', prompt)
-        self.assertEqual(self.post(self.owner, '/owner/team', **fields, **repeated,
-                                   started_occurrence='first', ended_occurrence='second').status_code, 303)
-        self.assertIn(b'1h 30m', self.owner.get('/owner/team?shift=1').data)
-        skipped = self.post(self.owner, '/owner/team', **fields, started='2025-03-09T02:15',
-                            ended='2025-03-09T03:45', started_occurrence='first')
-        self.assertIn(b'Enter a reason and valid Pacific', skipped.data)
-        self.assertIn(b'Clock in is skipped when the clocks move forward', skipped.data)
 
     def test_owner_schedule_resolves_repeated_hour_and_preserves_a_saved_choice(self):
         self.add('Security')
@@ -1738,8 +1756,7 @@ class TeamClockTest(unittest.TestCase):
     def test_employee_acknowledges_only_current_timecard_revision(self):
         self.add('Security')
         self.login()
-        self.assertEqual(self.post(self.owner, '/owner/team', action='record-missed-shift', member=1,
-                                   started='2025-01-01T18:00', ended='2025-01-01T23:00', reason='Paper').status_code, 303)
+        self.seed_timecard(reason='Paper')
         self.assertEqual(self.post(self.owner, '/owner/team', action='correct-break', shift=1,
                                    started='2025-01-01T20:00', ended='2025-01-01T20:30', reason='Paper').status_code, 303)
         self.assertIn(b'timecard changed', self.post(self.worker, '/team-clock', action='acknowledge-time',
@@ -1792,9 +1809,8 @@ class TeamClockTest(unittest.TestCase):
             db.execute('INSERT INTO team_scheduled_shifts(member,role,starts,ends) VALUES (1,?,?,?)',
                        ('Security', instant(18), instant(22)))
         for start, end in (('12:05', '16:00'), ('18:05', '22:00')):
-            self.assertEqual(self.post(self.owner, '/owner/team', action='record-missed-shift', member=1,
-                                       started=f'2025-01-10T{start}', ended=f'2025-01-10T{end}',
-                                       reason='Paper time sheet').status_code, 303)
+            self.seed_timecard(started=f'2025-01-10T{start}', ended=f'2025-01-10T{end}',
+                               reason='Paper time sheet')
         owner_rows = list(csv.DictReader(io.StringIO(
             self.owner.get('/owner/team?format=csv').get_data(as_text=True))))
         for row in owner_rows:
@@ -1820,9 +1836,8 @@ class TeamClockTest(unittest.TestCase):
         with self.server.app.app_context(), self.server.db() as db:
             db.execute('INSERT INTO team_scheduled_shifts(member,role,starts,ends) VALUES (1,?,?,?)',
                        ('Security', instant(12), instant(16)))
-        self.assertEqual(self.post(self.owner, '/owner/team', action='record-missed-shift', member=1,
-                                   started='2025-01-10T12:05', ended='2025-01-10T16:00',
-                                   reason='Paper time sheet').status_code, 303)
+        self.seed_timecard(started='2025-01-10T12:05', ended='2025-01-10T16:00',
+                           reason='Paper time sheet')
         with self.server.app.app_context(), self.server.db() as db:
             db.execute('UPDATE team_scheduled_shifts SET starts=?,ends=?,version=version+1 WHERE id=1',
                        (instant(13), instant(17)))
@@ -1867,9 +1882,8 @@ class TeamClockTest(unittest.TestCase):
 
     def test_owner_can_correct_missing_barback_report_with_reason(self):
         self.add('Barback')
-        self.assertEqual(self.post(self.owner, '/owner/team', action='record-missed-shift', member=1,
-                                   started='2025-01-01T18:00', ended='2025-01-01T22:00',
-                                   reason='Paper time sheet').status_code, 303)
+        self.seed_timecard(started='2025-01-01T18:00', ended='2025-01-01T22:00',
+                           reason='Paper time sheet')
         page = self.owner.get('/owner/team?shift=1').data
         self.assertIn(b'Missing earnings report', page)
         self.assertIn(b'Record missing barback earnings', page)

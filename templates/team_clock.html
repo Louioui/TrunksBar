@@ -519,24 +519,6 @@
 <a href="/owner/team">Clear filters</a>
 </form>
 {% endif %}
-{% if owner and employees %}
-{% set missed_shift = request.form if failed_action == 'record-missed-shift' else {} %}
-<details class="team-controls"{% if missed_shift %} open{% endif %}>
-<summary>Record a missed shift <span class="team-hint">Use when a worker could not clock in or out</span></summary>
-<p class="team-help">Use this only when the employee worked but a punch was missed or the clock system was unavailable. Enter the actual clock-in and clock-out times from the paper record, then add why you’re entering it. This creates a completed timecard and an audit-history entry; it does not change the employee’s schedule.</p>
-<form method="post" class="team-form">
-{{ csrf('record-missed-shift') }}
-{% if missed_shift %}<p class="team-validation">{{ error }}</p>{% endif %}
-<label>Employee<select name="member" required><option value="">Choose employee</option>{% for employee in employees %}<option value="{{ employee.id }}"{% if employee.id|string == missed_shift.get('member') %} selected{% endif %}>{{ employee.name }} · TB-{{ '%04d'|format(employee.id) }}</option>{% endfor %}</select></label>
-<label>Clock in (Pacific)<input name="started" type="datetime-local" value="{{ missed_shift.get('started', '')[:19] }}" required></label>
-<label>Clock out (Pacific)<input name="ended" type="datetime-local" value="{{ missed_shift.get('ended', '')[:19] }}" required></label>
-{{ clock_change_choice(missed_shift, 'started', 'Clock in') }}
-{{ clock_change_choice(missed_shift, 'ended', 'Clock out') }}
-<label>Reason<input name="reason" maxlength="500" value="{{ missed_shift.get('reason', '')[:500] }}" required></label>
-<button class="btn">Record shift</button>
-</form>
-</details>
-{% endif %}
 {% if owner and filters.get('shift') %}<h3>Correct a record</h3><p>Use the controls on the selected timecard. Every correction needs a reason and appears in audit history.</p>{% endif %}
 {% if owner %}<h3 class="team-controls" id="team-print">Printing and exports</h3>
 <p class="team-controls team-help">Print or download the records shown by your current date and employee filters. CSV opens in spreadsheet apps; print can be saved as a PDF.</p>{% endif %}

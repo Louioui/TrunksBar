@@ -49,7 +49,8 @@ assert 'Owner preview.' in get('/staff').text
 assert 'Tap sample card' in get('/team-clock').text
 assert 'Tap sample keyfob' in get('/team-clock').text
 assert submit('/owner/team', action='add', name='Demo Bard', role='Bartender', pin='682903').status_code == 303
-assert 'Read sample keyfob' in get('/owner/team').text
+assert 'Badge and sign-in access' not in get('/owner/team').text
+assert 'Assign NFC card' not in get('/owner/team').text
 for sample in ('DEMO-NFC-CARD', 'DEMO-NFC-KEYFOB'):
     assert submit('/owner/team', action='register-nfc', member=1, credential=sample).status_code == 303
     assert submit('/team-clock', action='login', credential=sample, credential_kind='NFC').status_code == 303
