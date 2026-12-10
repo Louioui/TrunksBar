@@ -1,0 +1,920 @@
+# Trunks Bar release evidence
+
+December 9, 2026 · America/Los_Angeles
+
+**Release decision: NOT READY.** The expanded three-file acceptance specification
+is still in progress. The local results below do not prove deployment readiness,
+four-hour endurance, cross-browser compatibility, or unassisted owner usability.
+Confidence is medium for the tested local staff flows and low for the full
+expanded release scope until the outstanding checks have evidence.
+
+## Current verified results
+
+All new data in these checks was disposable and synthetic. Database rehearsals
+use an isolated PostgreSQL instance with the staff schema, grants and repository
+used by the Supabase integration. Most profiles are local; the separately named hosted branch profile below uses actual Supabase Auth and PostgreSQL. None establishes hosted production capacity. Flask tests use a WSGI test client, not network browsers.
+
+| Check | Result | Evidence and limit |
+| --- | --- | --- |
+| Python baseline | 190 tests, 182 passed, 8 skipped, 0 failed | Latest full run: 55.212 s, output `/tmp/trunks-free-trial-unit-results.txt`, ResourceWarnings treated as errors. All 190 cases completed without ResourceWarnings after fixing static-response cleanup in the new test. The eight skips are not counted as passes. Skips are legacy owner badge management and automatic allocations removed by product requirements, and are not passes. The earlier diagnostic warnings and their fixes are recorded in QA-10. |
+| JavaScript regression suite | 27 passed, no failures/skips | `node --test tests/*.test.cjs`. Includes malformed sign-in/setup confirmations, lost punch replies, stale kiosk recovery, simulated readers and PIN fallback. VM/DOM fixtures do not substitute for browser tests. |
+| Customer gallery and navigation | Complete local Chrome run passed | Four widths (320/390/768/1180) × normal/slow/failed photographs passed gallery recovery, menu search/categories, event detail/reload/back, phone/map link targets, home navigation and width checks. Browser plugin not available; Playwright fallback. The same run passed stalled image timeout/retry and offline reconnection with no unexpected console/page errors in the viewport matrix. Latest evidence after accessibility/contrast fixes: `trunks-public-quality-mw02go40/results.json` in the temporary evidence parent below. Native Safari normal smoke checks now pass; mobile hardware and Safari network-failure coverage remain outstanding. |
+| Public output boundaries and build guard | Passed locally | All 24 customer snapshot files matched built bytes; 55 internal link/image targets returned 200; 16 private route/file probes returned 404. A bounded local HTTP run returned 200 for 200 requests at concurrency 50. Recognizable database credentials, privileged JWTs and secret key patterns were absent in scanned text. Build tests reject private routes, CSVs, backup ZIPs, hidden environment files, secret patterns and symlinks while preserving the prior output. Pattern scanning is not proof that arbitrary secrets can never appear. |
+| Repeated employee shift load | 1,000 completed timecards, 680 earnings reports, 0 duplicates | `TRUNKS_CHECK_PYTHON=/tmp/trunks-pilot-check-env/bin/python bash scripts/check_staff_schema.sh --punch-load 20 20`. Fifty employees, twenty rounds, twenty parallel requests. 2,000 clock-in calls and 2,000 clock-out calls include replays. Each new round signs in afresh. |
+| Load database integrity | Passed | Exact employee-to-role and per-employee shift counts, exact reported amounts and audit counts, no remaining open timecards and no negative durations. |
+| Load response timing | Passed local budgets | Per-batch p50/p95/p99 emitted by fixture. Largest observed punch p95 was 0.039 s; largest fresh shared sign-in p95 was 1.804 s. Timings exclude executor queue, network, proxy and browser. Peak Python process RSS was 700.8 MiB. Deployed memory limits remain unverified. |
+| Generated report cases | 1,200 cases passed in one deterministic test | `tests/test_staff_report_properties.py`: all roles, blank/zero tips, open/completed/corrected records, Unicode, commas/newlines/quotes, literal spreadsheet text, overnight/date boundaries, DST, leap day and year end. Independently checks CSV headers, dates, money and elapsed minutes. Does not prove browser/PDF/database equivalence for these 1,200 records. |
+| Report mutation sensitivity | Baseline and all seven mutants passed expectations | `python scripts/check_staff_report_mutations.py`. Temporary serializer copies deliberately break time zone, blank tips, duration rounding, correction flags, totals, spreadsheet text protection and column naming. All trigger assertion failures. Worktree modules are untouched. No authorization or concurrency mutation coverage is claimed. |
+| Report/export regressions | 12 passed | `python -m unittest discover -s tests -p 'test_staff_report*.py' -v`. Includes interrupted checkpoint recovery, archive preservation, overlapping jobs, failed query retry, missed-week catch-up, Pacific cutoff and 10,000-row serialization. |
+| Golden report reconciliation | Passed locally | Fifty employees, 500 scheduled shifts/timecards and 200 audited corrections matched independent expected values across PostgreSQL, owner API/CSV, employee-history API, rendered Owner Console cells and the 47-page Pride Ledger. Includes zero and blank earnings, overnight shifts, late arrivals and early departures. One hundred HTTP owner reports at concurrency ten and one hundred weekly CSV files matched the snapshot. One hundred repeated PDF generations used a clearly filtered ten-row report. Persisted database rows and the 500-row weekly CSV matched after an isolated restore. See evidence below. |
+| Process-level scheduled export recovery | Passed locally | Three real workers were terminated before write, before atomic publication, and after publication before checkpoint advancement. The next eligible scheduled invocation recovered each case. One hundred scheduled checks in ten parallel processes created exactly one archive. Another 100 manual-versus-scheduled process pairs preserved one checked snapshot each. Two private-volume restores matched CSV/journal/checkpoint hashes and did not rewrite source archives. Evidence: `trunks-export-crash-4s10ghcp/result.json`. The hosted scheduler remains unverified; owner retry UI is tested separately. |
+| Stale kiosk/owner race | Passed | `bash scripts/check_staff_schema.sh --correction-race`. A stale session is rejected with HTTP 409 after another device closes the shift. A held owner transaction with a backdated closure also blocks then rejects the stale clock-in. Fresh sign-in permits a deliberate new shift; original receipt replay remains stable. |
+| Owner correction and employee earnings | Passed | Same correction fixture tests both update orders, original corrected timestamps, one tip report, pending earlier earnings with another shift open, stale owner edit conflicts and identical correction replay. An old checkout function that omits earnings returns 503 rather than false success. |
+| Repeated coverage races | 300 passed with final assignment and audit checks | `bash scripts/check_staff_schema.sh --coverage-races 100`: 100 competing accept/decline pairs, 100 competing approve/deny pairs, 100 acceptance/cancellation pairs. Employee responses use the real Flask API with a database-backed session; owner operations use the restricted backend role. One deterministic held-lock cancellation also passed. These are local PostgreSQL/WSGI checks, not browser or hosted-load results. |
+| Sign-in and revocation | Passed local fixtures | `bash scripts/check_staff_schema.sh --demo-sign-ins`: PIN and simulated NFC card/keyfob/QR for three roles; owner session expiry/revocation; owner PIN quota/reset; employee setup expiry/reissue/concurrent redemption. Physical equipment excluded. |
+| Generated application workflows | 1,000 passed | Seed 12092026, actual local PostgreSQL and Flask routes: 349 bartender, 323 barback, 328 security scenarios. Includes invalid amounts, expired/revoked sessions, lost replies, unknown timecards and stale kiosks. Exact one-card-per-scenario, audit counts, earnings ownership, no partial writes, owner values and CSV totals checked. Latest report-precision evidence: `trunks-workflow-properties-ywdwbz11/result.json`. This is distinct from 1,200 serializer/calendar cases. |
+| Owner access and schedule races | 300 passed | 100 competing PIN resets, 100 setup-code issues and 100 assigned-shift edits returned one success and one explicit conflict. Desktop and 390px real Chrome windows verified stale access recovery and redemption of the winning code. Evidence: `trunks-owner-access-browser-jhgi7rmo`; provider sign-in alone was stubbed. |
+| Punch/correction races | 400 passed | 100 pairs each for two-device clock-in, two-device clock-out, correction/checkout and correction/stale clock-in. 300 timecards, 200 earnings reports and $10,400 reported matched database/API/CSV. Local WSGI p50/p95/p99 0.0089/0.0898/0.0910 seconds. Evidence: `trunks-punch-races-6whfwjod/result.json`. An added held-owner-lock probe passed separately in `trunks-punch-races-c0jbeor6`. The existing correction fixture also passed owner-first and employee-first paths after the fix. |
+| Export status and owner retry UI | Passed local Chrome and focused tests | 320/390/1180px views: failed export shown, temporary retry outage explained, deliberate retry saved one checked archive, downloaded bytes matched, and later tip changes did not rewrite it. Evidence: `trunks-export-ui-b2n15_g6/result.json`. Four tests cover pending termination, checksum damage, lock contention and authorization/organization boundaries. |
+| Backup restore | Passed local fixture | `bash scripts/check_staff_schema.sh --restore-check`: sixteen staff tables and restricted grants restored into an isolated database; corrections, earnings, schedule, audit and CSV preserved; backed-up app sessions excluded; current owner PIN and fresh employee sign-in verified. Hosted managed restore remains outstanding. |
+| Restore interruption, races and restored ledger | Passed locally | `--restore-chaos 100`: 100 backup/correction races and 100 restore/report races, repeated restore equality, real dump termination, actual pre-commit restore termination and rollback, fresh recovery, source-database CONNECT denied to restored login, and old sessions rejected. A fresh restored Owner Console and one-page Pride Ledger matched recorded tips. Evidence: `trunks-restore-chaos-9lowm38s/result.json`. Browser provider login alone was stubbed; the restored owner session was stored and validated by the restored database. |
+| Browser response and session recovery | Eighteen grouped cases passed | Latest standalone `--browser-failures` evidence: `trunks-browser-failures-t_u2r8fd/result.json`. Adds Enter-key PIN-reset cancellation and explicit confirmation to six malformed overview collection variants, malformed action receipts, 5/30-second replies, offline/reconnect, refresh after commit, tab closure after checkout, owner/employee expiry, conflict-aware private draft recovery, cross-owner isolation, and 200% text at 320/768/1180px. Real local Chrome/HTTP/database; provider login alone is stubbed. Injected 401/503/offline console entries are recorded separately; unexpected errors fail the run. |
+| Runtime role/resource matrix | 121 passed | `--authorization-matrix`, two synthetic businesses, three roles each, real owner and employee sessions. Owner actions/report resources denied to employees and anonymous/unknown/expired sessions; cross-business edits and employee-targeted queries do not reveal or alter other records. Disabled employee sessions cannot punch. No correction, tip or extra timecard was created by denied operations. Evidence: `trunks-authorization-matrix-v0zr49ai/result.json`. This declared matrix is not an exhaustive authorization or hosted RLS audit. |
+| Workflow mutation sensitivity | Eight baseline profiles and ten mutants passed expectations | Latest evidence `trunks-workflow-mutations-nyk9ds0m/result.json`. Includes token/tenant/stale/receipt/access/coverage/export guards, omitted PDF row total and an incomplete overview row. Only assertion failures count; invalid/import/timeout failures do not. Temporary source copies and disposable databases; worktree modules were unchanged. An earlier invalid duplicate mutant was rejected rather than counted. Together with the seven serializer mutants this covers seventeen selected defects, without claiming an exhaustive mutation score. |
+| Concurrent CSV/PDF generation | 100 overlapping pairs passed | Latest report-precision reconciliation `trunks-golden-reports-qhy0mnpm/result.json` includes 100 barrier-started real HTTP 500-row CSV jobs overlapping browser generation of the explicitly filtered ten-row Pride Ledger. Each CSV matches the full snapshot; each PDF retains precisely its ten scoped rows. `csv-pdf-overlap.json` records measured overlap intervals. The 500-row full ledger, 200 corrections and isolated restore still match. |
+| Expanded competing coverage | 500 pairs passed | The latest `--coverage-races 100` reran the original three families and added 100 named-recipient-versus-other-employee acceptance pairs and 100 competing offers to two different teammates. One permitted outcome and one audit trail survive each case. These are targeted offers, not an open-shift claim board. Output: `/tmp/trunks-coverage-expanded-output.txt`. |
+| Coverage state transitions | Ten groups / 46 API requests passed | `trunks-coverage-states-wg5f9_7_/result.json`: offer/accept/approve and idempotent replays; decline/deny/cancel terminal states; owner decision before acceptance; past-shift removal; overlapping replacement; self/wrong-role/unknown teammate; wrong recipient and disabled recipient. Employee schedules/coverage and owner overview reflect each permitted transition; rejected requests create no partial transfer or audit event. Real WSGI/PostgreSQL sessions; browser rendering of these states remains separate. |
+| Ten concurrent owner write workflows | 100 workflows / 1,100 requests passed | Ten stored owner sessions × ten rounds: employee creation, PIN setup with access revision, shift assignment, employee punches/earnings, audited correction, and report/CSV review. Exactly 100 completed timecards, 100 earnings reports totaling $1,400, 100 corrections attributed to the ten owners, no duplicate/open/negative records. WSGI p50/p95/p99/max 0.0089/0.4256/0.7733/0.8660 s, 10.85 s total. Evidence: `trunks-owner-workflow-load-f5we2y7o/result.json`. Excludes provider/network/proxy/production capacity. |
+| Public large text and keyboard access | 48 groups and 44 axe scans passed | `trunks-public-readability-3dpx80_z/result.json`: 320/390/768/1180px × 100/200% root text × home/menu/events/gallery/groups, accessible names, reduced-motion check, keyboard menu/gallery focus return and four failed-thumbnail states. Selected WCAG A/AA rules report no violations; image/gradient contrast entries remain marked incomplete and require contextual review. Separate 84-run white-photo contrast checks pass. No unexpected browser errors. This is bounded evidence, not full WCAG conformance. |
+| PDF edge cases | Passed normal and failed-font runs | `trunks-pdf-edges-x9ajku4a/result.json`: 120-character unbroken name, literal HTML/formula-like punctuation, accented text, maximum input amounts, zero versus missing earnings and overnight rows. Both two-page PDFs retain values, cell/row geometry and nonblank pages; an empty filter clears print pages and hides print actions. First page rendered and visually inspected. Provider login alone is stubbed; native viewers/printer remain due. |
+| Hosted public site | Boundaries passed; local public fixes not deployed | Confirmed customer address `https://trunksbar.dev` by user reply. Latest HTTPS probe returns 200 with certificate verification. Sixteen unauthenticated private GET probes return 404; their bodies were never read. Seventeen of 24 customer files now match byte for byte; three calendars have identical fields after line-ending normalization, giving twenty content-equivalent files. Photography CSS/JS and the home/gallery HTML differ from the updated local recovery/accessibility build. Evidence: `trunks-public-deployed-oyt41lvr/result.json`. No hosted writes, credentials or load test. |
+| Live public interactions | Phone and desktop normal flows passed; known viewer recovery gap reproduced | `trunks-public-live-browser-lgye7ypc/result.json`: 390/1180px home/navigation, drink search without prices, event detail/reload/back, phone-link target and gallery next/Escape/focus return all pass with no console/page errors. Browser-only image abortion reproduces the deployed viewer's missing retry control. No production files, contacts or records were changed and no load test was run against the live site. |
+| Hosted Supabase catalog and advisors | Read-only checks completed | Pilot `nggdfbegihlthuaoiasz` ACTIVE_HEALTHY; all sixteen staff tables have RLS, no anonymous schema access, no anonymous/authenticated SELECT on four credential/session tables, and backend role has no LOGIN/superuser/BYPASSRLS. Advisor security/performance/health checks completed, with no reported security issue and informational performance items. Coverage/correction lock changes are absent from the deployed functions/migration history. Evidence: `/tmp/trunks-hosted-audit.8dvt0q/configuration.json`. No employee rows, credentials or hosted data changes. Data API schema setting returned null, so exposure settings remain unverified. |
+| Release dependency resolution and advisories | Passed bounded checks | Current test environment `pip check` has no broken requirements. A non-installing Python 3.13/Linux x86_64 wheel resolution succeeds for the declared Render target and twelve resolved packages. OSV returned no known advisory for those exact twelve package versions on December 9. Evidence: `/tmp/trunks-render-dependency-resolution.txt` and `/tmp/trunks-dependency-advisories.json`. This is neither a hosted build nor a native browser/OS/PostgreSQL binary vulnerability audit. [OSV batch API reference](https://google.github.io/osv.dev/post-v1-querybatch/). |
+
+## Bug record TRUNKS-QA-02
+
+- Severity: High; affected employees using two kiosks/devices and owners closing
+  an active shift through correction.
+- Preconditions: Two employee sessions exist before a shift is completed.
+- Reproduction: Device A clocks in and out; Device B submits its stale clock-in.
+  Also test the owner closing the timecard with a backdated end while B waits.
+- Expected: Reject the stale action and request a fresh sign-in without another
+  timecard. Replays of an already confirmed punch return its original receipt.
+- Original observation: A second open timecard could be created from the old
+  screen. The session's lack of a receipt did not prove a new shift was intended.
+- Fix: Lock the active timecard, check shift completion and owner closure audit
+  since session creation before insertion, and return `stale_clock_in` on
+  conflict. Team Clock returns to sign-in and exposes current punch status.
+- Regression: `tests/staff_correction_race_fixture.py` and
+  `tests/supabase_clock_recovery.test.cjs`. Both passed in the current worktree.
+- Release effect: Fixed locally; staff app deployment remains unverified.
+
+## Current source security review
+
+Codex Security Standard scan `cd72b781-f67f-4e58-98bb-b913c5e402bb` completed
+and was sealed on December 9, 2026 at 2:34 PM Pacific. It established no
+reportable vulnerability on the six reviewed surfaces: pilot sessions,
+organization scoping/grants, coverage/timecard authority, private report files,
+public publication/rendering, and legacy entry controls. This was a read-only
+offline review by one reviewer, with no independent baseline reviewer. It is
+not proof that every file or deployed setting is secure.
+
+The [canonical security report](/Users/mac/.codex/state/plugins/codex-security/scans/TrunksBar/unversioned_20261209T223009Z_ygf271t_/report.md)
+records inspected source, counterevidence, deployment assumptions and remaining
+questions. The [threat model](/Users/mac/.codex/state/plugins/codex-security/scans/TrunksBar/unversioned_20261209T223009Z_ygf271t_/threatmodel.md)
+and canonical findings JSON are alongside it. In particular, the Render Gunicorn
+configuration trusts forwarded HTTPS and must stay behind Render's managed
+ingress; do not use that configuration for a directly exposed server. Hosted
+schema exposure, grants, durable archive storage and the full runtime role matrix
+still need verification. No external credentials were used to validate secrets.
+
+The optional account advisory reported Daybreak access not granted. That did not
+block this local source scan; protected results may not be displayable in the
+service. Usage observations are partial while this goal's turn continues; final
+usage accounting belongs to the host.
+
+The later read-only Supabase check established that the hosted pilot still uses
+the previous coverage/correction functions. Both source fingerprints and missing
+lock-order markers were recorded without reading employee rows. Apply and verify
+the tested patches as part of the intended staff release; local race results do
+not validate the current hosted functions. All staff tables have RLS, but catalog
+flags do not substitute for authenticated Data API tests or exposed-schema settings.
+
+Supabase's completed advisor checks returned no security finding. Informational
+performance items include seventeen foreign keys without covering indexes,
+two unused indexes in the young pilot and a fixed ten-connection Auth allocation.
+These are not classified as data-integrity bugs from this evidence. Review actual
+query/load measurements before changing indexes or account settings. References:
+[foreign-key advisory](https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys),
+[unused-index advisory](https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index),
+[production preparation](https://supabase.com/docs/guides/deployment/going-into-prod).
+
+The Vercel connector could not list projects because both available connections
+lacked team grants; the local CLI was logged out. No consent flow, registration,
+DNS edit or deployment was initiated. Bounded public HTTPS checks succeeded via
+the confirmed `trunksbar.dev` address. Project-level release/proxy/cache settings
+still require an authenticated configuration review.
+
+## Bug record TRUNKS-QA-05
+
+- Severity: High; two owner windows could silently overwrite an employee's PIN
+  or replace a setup code another owner had just issued.
+- Reproduction: Read the same employee in two owner sessions, then submit
+  distinct PIN resets or setup-code requests simultaneously. Before the fix,
+  both returned 200, although one owner's confirmed credential no longer worked.
+- Root cause: Access mutations had no optimistic precondition.
+- Fix: Return an opaque HMAC access revision in the overview and compare it
+  after locking the employee. Missing revisions return 400; stale ones return
+  409. PIN hashes and setup hashes are removed from every overview result.
+  The owner gets inline conflict feedback and **Refresh employee access**.
+- Regression: `tests/staff_owner_conflict_fixture.py` ran 100 PIN-reset pairs,
+  100 setup-code pairs and 100 schedule-edit pairs. Each preserves one winning
+  action and its audit record. The real desktop/mobile UI rejected stale forms,
+  refreshed the revision and redeemed only the winning setup code. Targeted API
+  tests reject missing/stale revisions and prove secrets are absent.
+- Release effect: Fixed locally. Deploy the owner JavaScript and API together;
+  this access revision needs no new schema field. Hosted deployment is pending.
+
+## Bug record TRUNKS-QA-06
+
+- Severity: High; owner correction and employee checkout could deadlock and
+  return 503, making a core action fail temporarily.
+- Reproduction: Run simultaneous bartender checkout and owner closure of its
+  open timecard. The pre-fix 100-repeat run failed shortly after iteration ten.
+  PostgreSQL confirmed SQLSTATE `40P01` in
+  `/tmp/trunks-pg-check.zyqrvo/postgres.log` at 2:17:53 PM Pacific.
+- Root cause: The correction held a strong owner lock while waiting for the
+  timecard. Checkout held the timecard while its owner-notification foreign-key
+  check waited for the owner lock. Corrections also reached timecards before
+  taking the employee lock used by punches.
+- Fix: Corrections lock the employee before the timecard. The owner uses
+  `FOR NO KEY UPDATE`, permitting notification key checks. Times, earnings,
+  correction conflict validation and original-value audit data are retained.
+- Database patch: `supabase/staff-correction-lock-order.sql`, applied twice by
+  the isolated schema runner. Existing grants are unchanged. No hosted database
+  was modified. [PostgreSQL lock compatibility reference](https://www.postgresql.org/docs/current/explicit-locking.html).
+- Regression: `tests/staff_punch_race_fixture.py` passed 100 pairs each in four
+  punch/correction families. A test-only advisory gate also proved checkout can
+  notify and commit while an owner operation is paused, followed by a safe 409
+  for the stale correction. Original SQL is restored in `finally`. The older
+  correction fixture passed both update orders and preserved earnings/audits.
+- Release effect: Fixed locally; apply the SQL patch and verify staff deployment
+  before release. Endurance was restarted with the corrected schema.
+
+## Outstanding acceptance evidence
+
+These are unfinished requirements, not passing checks or confirmed defects.
+
+| Required scope | Remaining work |
+| --- | --- |
+| Owner workflows | Complete the requested mobile/tablet/desktop matrix, offline and session-expiry form preservation, any editable employee profile conflicts, keyboard/screen-reader review, and unassisted business-owner walkthrough. PIN/setup conflicts now pass 100 API pairs each and desktop/mobile browser recovery; schedule edits pass 100 API pairs. |
+| Employee and coverage state machines | Ten named coverage state groups have API/database evidence, including past/cancelled/disabled/overlapping cases and role/recipient denials. Two competing employee/offer variants pass 100 pairs each. Ten phone/desktop browser groups now verify offer/accept/approve, decline, deny, ignored and cancelled states across three browser time zones. The broader presentation matrix and generated schedule/coverage/export combinations remain due. |
+| Generated workflow cases | The 1,200 CSV cases and 1,000 real application workflow scenarios now pass. Generated schedule/coverage/export state combinations remain broader than these two declared profiles. |
+| Repeated races | Sixteen named families now pass 100 repetitions each, including CSV/PDF overlap and two competing employee/offer variants. This is 1,600 required-profile pairs, excluding earlier reruns and rehearsals. Separate controlled fixtures exercise owner-first closure and both punch/correction update orders. |
+| Required load volumes | Named local profiles now include 500 schedules, 200 corrections, 500 coverage race pairs, 100 concurrent HTTP report/CSV responses, 100 weekly CSV files, 100 filtered PDFs, ten concurrent owner write workflows across ten rounds, public concurrency fifty and the earlier 1,000-timecard punch load. These are declared local profiles, not proof of production capacity. |
+| Failure injection | Export, dump and restore termination retain their evidence. Eighteen browser groups now cover malformed/invalid receipts, 5/30-second replies, owner recovery, refresh after commit, tab closure after checkout and employee checkout expiry. Public export route/publication failures retain the previous snapshot. Broader storage/PDF process failures remain separate. |
+| Four-hour soak | Current run uses a frozen private copy of templates, clients, assets and public snapshot; session `3549`, evidence `trunks-soak-evidence-1bq7_gtx`. The previous run ended at cycle 57 after 1,777.30 s with browser login timeout while source/template changes were being served; no failure screenshot was captured, so its exact browser cause is unproven. It cannot establish fixed-build endurance. A 65.91-second frozen-build rehearsal passed twelve cycles, two reauthentications and final restore (`trunks-soak-evidence-yi496d8o`). No four-hour pass is claimed. |
+| Public website | Local width/network/failed-photo and larger-text/keyboard smoke checks pass. Empty events/menu/happy-hour states now pass phone/desktop Chrome; malformed dates and missing event links have regression tests. Failed/stalled event posters recover in a freshly exported synthetic snapshot. Live phone/desktop normal interactions, snapshot comparison and sixteen private status probes have evidence. The live viewer still lacks the locally fixed recovery behavior. Native Safari normal and controlled failed-image recovery now pass; mobile Safari, general native offline/latency and full accessibility review remain due. Snapshot comparison does not prove synchronization with a live owner database. |
+| Differential reports | The 500-record golden dataset matches the named surfaces, including employee-history timestamps/role/total. After report precision changed, `trunks-golden-reports-qhy0mnpm` reconfirmed all 500 rows, 200 corrections, full PDF, restored CSV and 100 filtered PDF overlaps. Empty, failed-font and long-name/max-amount PDF cases now pass; native Preview now passes; Acrobat and physical printing remain due. |
+| Scheduled archive metadata | Private per-week journals now record idempotency key, attempts, pending/failed/completed state, timestamps, filename, row count and SHA-256. Owner status/retry/download works in the local browser and actual process-interruption recovery passed. Verify the deployment uses durable shared private storage for web and scheduler. Legacy files without journals retain their older validation path until recovered/upgraded; this is not hosted Supabase Storage. |
+| Recovery | Isolated restoration matches all persisted golden rows, audit history, schedules, earnings and regenerated CSV. Two archive/journal/checkpoint volume restores pass. A separate 100-repeat fixture proves interrupted/repeated database restore, backup/correction consistency, restored-login source isolation and a fresh restored Owner Console/Pride Ledger. Native Preview passes a normal ledger smoke check; Acrobat, hosted Auth restoration and managed Supabase restore remain unverified. The running soak will compare its final restored dataset at completion. |
+| Security | Current offline source review completed across six authority/publication/reporting surfaces with no reportable vulnerability established. It had one reviewer and makes no exhaustive file-coverage or deployment claim. Still run the full runtime resource/role matrix and verify actual exposed schemas, proxy/TLS, grants, logs and private storage on the intended release deployment. See source scan below. |
+| Mutation coverage | Seven serializer and ten workflow/browser/PDF mutants are detected. These demonstrate sensitivity to seventeen selected defects, not exhaustive mutation coverage. |
+| Deployment | Current staff build, permanent owner enrollment, production isolation/configuration, backup/rollback and public host verification remain open. |
+| Hardware | The real ACR122U/card now passes the isolated legacy local workflow with a new test employee. The PIN-only Supabase pilot still needs its physical-reader integration. On-site iMac, fob, QR and paper printer tests remain separate. |
+
+## Reproduction
+
+Use the project's installed Python environment with psycopg and Flask. PostgreSQL
+CLI tools must be available on PATH. The shell runner creates and stops its own
+isolated instance and does not take a production DSN.
+
+```sh
+python -m unittest discover -s tests
+node --test tests/*.test.cjs
+python scripts/check_staff_report_mutations.py
+TRUNKS_CHECK_PYTHON=/path/to/python bash scripts/check_staff_schema.sh --punch-load 20 20
+TRUNKS_CHECK_PYTHON=/path/to/python bash scripts/check_staff_schema.sh --correction-race
+TRUNKS_CHECK_PYTHON=/path/to/python bash scripts/check_staff_schema.sh --demo-sign-ins
+TRUNKS_CHECK_PYTHON=/path/to/python bash scripts/check_staff_schema.sh --restore-check
+TRUNKS_CHECK_PYTHON=/path/to/python bash scripts/check_staff_schema.sh --reconcile-reports 100
+TRUNKS_CHECK_PYTHON=/path/to/python bash scripts/check_staff_schema.sh --export-crash-recovery
+TRUNKS_CHECK_PYTHON=/path/to/python bash scripts/check_staff_schema.sh --owner-conflicts 100
+TRUNKS_CHECK_PYTHON=/path/to/python bash scripts/check_staff_schema.sh --punch-races 100
+TRUNKS_CHECK_PYTHON=/path/to/python bash scripts/check_staff_schema.sh --workflow-properties 1000
+TRUNKS_CHECK_PYTHON=/path/to/python bash scripts/check_staff_schema.sh --export-ui
+TRUNKS_CHECK_PYTHON=/path/to/python bash scripts/check_staff_schema.sh --restore-chaos 100
+```
+
+Next action: complete interruption/restore and browser failure coverage while
+the corrected four-hour workload runs, then review its final resource trends.
+Keep the release decision at NOT READY until the expanded requirements have
+current evidence or an explicitly accepted condition.
+
+## Golden report and real export interruption evidence
+
+The deterministic golden week is November 30 through December 6, 2026, Pacific.
+It contains fifty fictional employees with ten timecards each, split among
+bartender, barback and security roles. Night shifts cross midnight, selected
+shifts arrive ten minutes late or leave fifteen minutes early, and two hundred
+timecards have a five-minute owner correction. All two hundred audit records
+preserve the original and corrected times and the stated reason. Blank reports
+remain distinct from explicit zero reports; security has no tip report.
+
+Independent totals are 1,995 hours 50 minutes, $1,963.50 POS tips, $280.50 cash
+tips and $663.00 barback earnings. These sums report employee-entered data and
+do not allocate tips or calculate payouts. Each API value is checked against
+the generated source dataset. All fifty employees sign in with disposable PINs
+and retrieve the correct ten personal-history records, with matching timestamps,
+role and combined reported earnings. Raw PINs and session tokens are not saved
+in the evidence report.
+
+The browser checks all five hundred visible rows against CSV cells and all
+five hundred print rows against extracted PDF text. Summary totals are checked
+independently. The full ledger is forty-seven landscape Letter pages, with
+repeating headings and an owner review page. DOM geometry checks keep table
+rows above the footer and page numbers within page bounds. Poppler renderings
+of the first, middle and final pages were inspected separately; text extraction
+alone is not the layout check. The initial PDF test counted a selected employee's
+name in both its legitimate filter heading and its rows; the fixture now counts
+the name-and-ID row identity instead.
+
+The passing full profile in
+`/var/folders/04/292x6mqn79gbjprkxp37ttfm0000gn/T/trunks-golden-reports-yre0khyv`
+includes one hundred filtered ten-row PDFs as well as the complete ledger,
+one hundred concurrent HTTP reports, one hundred private weekly CSV files and
+an isolated sixteen-table restore. Sessions were deliberately omitted. The
+restored CSV matched and fresh employee PIN sign-in worked; old sessions failed.
+The final latency-instrumented full run also passed in
+`/var/folders/04/292x6mqn79gbjprkxp37ttfm0000gn/T/trunks-golden-reports-9biiax1k`.
+Its hundred owner HTTP reports at concurrency ten had p50 0.182 s, p95 0.219 s,
+p99 0.259 s and max 0.268 s. Those timings include HTTP and JSON parsing on this
+Mac and exclude executor queue time. All one hundred PDF generations, the
+isolated restore and fresh restored employee sign-in passed in that run.
+
+Actual export termination evidence is in
+`/var/folders/04/292x6mqn79gbjprkxp37ttfm0000gn/T/trunks-export-crash-09wyph3k/result.json`.
+The tests pause a disposable child process at a known boundary, verify its
+on-disk state, terminate that exact child, and start a fresh scheduled invocation
+at the next eligible simulated check. Killing before rename leaves only a private
+staging file, which is never offered as an archive. Killing after publication
+leaves the checkpoint behind; retry advances it without replacing the CSV.
+After changing the current tip amount, later checks still preserve the original
+archive hash. Ten parallel processes then perform one hundred checks for a new
+archive directory and save exactly one final CSV. Failure/status metadata and
+owner retry controls remain a separate incomplete requirement.
+
+## Endurance workload in progress
+
+Command: `TRUNKS_CHECK_PYTHON=/tmp/trunks-pilot-check-env/bin/python bash scripts/check_staff_schema.sh --soak 14400 30`
+
+Current evidence: `/var/folders/04/292x6mqn79gbjprkxp37ttfm0000gn/T/trunks-soak-evidence-1bq7_gtx`.
+`manifest.json` records source hashes, requested duration and scope.
+`samples.jsonl` records each completed cycle. `result.json` is written only
+when the workload terminates. Confirm the live tool session or process before
+deciding it has stopped. The isolated PostgreSQL instance stops on runner exit.
+
+The loop runs a local HTTP service and an installed headless Chrome browser.
+Browser plugin not available; Playwright is the skill-directed fallback. The
+flow is Owner Console entry → synthetic sign-in → database-backed overview and
+report → generated Pride Ledger → parsed row-count and nonblank-page checks.
+Only the browser's provider-login response is stubbed. All subsequent owner
+requests validate a real stored owner session. This does not test hosted Auth.
+
+Each cycle creates bartender/barback/security shifts, replays punches, rejects
+blank tips, alternates explicit zero and nonzero earnings, verifies sign-out,
+corrects a timecard, and resolves a coverage offer. It compares CSV row counts
+and corrections, checks actual scheduled archive checksum preservation, and
+prints/parses the current growing ledger. The first and every tenth cycle
+perform a concurrent private database dump and a database-outage/recovery check.
+Expected 400/401/404/503 responses are counted separately from successful calls.
+
+Samples include p50/p95/p99/max HTTP latency, Python peak RSS and CPU time,
+database size/connections, idle transactions, browser errors, PDF pages and
+record counts. Enforced local budgets: p95 HTTP below 2 s, max below 5 s, Python
+peak RSS below 512 MiB, no idle transactions and no more than eight database
+connections at the checkpoint. Browser/Gunicorn/hosted resource use is not
+measured by Python RSS. Resource trends still require review after completion.
+
+A separate OS observer started approximately four minutes into the current
+run. It records the fixture's process subtree, installed Chrome processes,
+sampled CPU percentage and evidence-directory growth every thirty seconds in
+`process-observations.jsonl`. Observer session `22443` follows Python PID
+`61071` and stops when that process exits. This is a different measure from
+Python's peak RSS and has no claimed coverage before the observer started.
+The PostgreSQL daemon is not in that subtree. Evidence-directory bytes include
+the frozen static build and are not all newly generated workload storage.
+Review final trends and `process-observation-result.json` before drawing a
+memory-growth conclusion. No pass is implied by an initial sample.
+
+On completion the runner dumps/restores the full staff dataset into a separate
+database, compares every table except deliberately omitted app sessions, checks
+restored CSV equality, rejects the backed-up owner session, and exercises a fresh
+employee sign-in. A short rehearsal passed this path, restoring sixteen tables;
+that rehearsal is not evidence for four hours of endurance. Its result is in
+`/var/folders/04/292x6mqn79gbjprkxp37ttfm0000gn/T/trunks-soak-evidence-fdxil13e/result.json`.
+
+The earlier run in `trunks-soak-evidence-6kiavqeh/result.json` ended with a
+test-harness assertion at the application's thirty-minute session limit. It
+completed 58 cycles before failure; it is not passing endurance evidence. The
+corrected harness keeps that security limit intact, renews the synthetic owner
+session every twenty minutes and proves the revoked token is rejected. A short
+reauthentication/restore rehearsal passed in
+`trunks-soak-evidence-w7487rxo/result.json`. Long-duration results remain pending.
+
+The subsequent `trunks-soak-evidence-5mthlkuw` run ended with a browser login
+timeout at cycle 57 / 1,777.30 seconds. Its clients/templates changed while its
+Python backend remained imported, and Flask can cache old templates while
+serving new JavaScript. This made the run unsuitable for fixed-build acceptance;
+the exact failed browser state was not captured and remains unproven. That run's
+26 OS samples cover only 781.75 observer seconds and are retained as failed-run
+evidence. The current harness freezes served content before startup and records
+client/template/backend hashes. It now saves browser failure diagnostics. A new
+short rehearsal `trunks-soak-evidence-yi496d8o` passed twelve cycles and the final
+restore in 65.91 seconds before starting the current four-hour run.
+
+`followup-source-change.json` records the later overview row-validation change
+to `supabase-owner.js`. The running service continues serving its frozen original
+copy, so its result applies to that manifest, not four hours on the later guard.
+The current client passed a separate 66-second rehearsal with twelve cycles,
+two reauthentications and final restore in `trunks-soak-evidence-xq44z2a6`.
+
+## Bug record TRUNKS-QA-07
+
+The additional fixes QA-11 through QA-15 below were made after the frozen
+four-hour workload started. Its eventual result does not establish four hours
+on these later changes. Focused current-source evidence is recorded separately.
+
+- Severity: Medium; successful but malformed API replies could expose parser
+  errors or falsely confirm an action and clear an unfinished form.
+- Reproduction: Commit an employee through the actual API, then replace its
+  response with malformed JSON or null/array/empty-object/boolean data. Also
+  corrupt a committed bartender checkout response before it reaches the browser.
+- Fix: Both clients require a JSON object and validate named action receipts.
+  Read responses validate the fields needed by their view. Unconfirmed owner
+  actions preserve input and direct the owner to refresh before retrying.
+  Unconfirmed checkout retains fixed tip values and retries its original receipt.
+- Verification: The browser fixture finds exactly one committed employee after
+  refresh and exactly one completed bartender timecard with $30.00 total after
+  retry. Five-second success and a thirty-second response after the twelve-second
+  timeout also preserve one employee and clear recovery guidance.
+- Regression: `tests/staff_browser_failure_fixture.py` and the 27-test JavaScript
+  suite. Evidence `trunks-browser-failures-rfj6d2sz`. This code was added after
+  the sealed security scan's snapshot; that scan is not an exact-build review.
+
+## Bug record TRUNKS-QA-08
+
+- Severity: Medium; an expired owner session discarded unsaved employee,
+  correction or assigned-shift form input after reauthentication.
+- Fix: Keep a whitelisted fifteen-minute recovery copy only in this window's
+  memory. Bind it to the authenticated owner and business from the overview.
+  Never retain PINs, setup codes, tokens or earnings in that copy. Clear private
+  rendered content immediately on expiry; restore only after same-owner login.
+  Explicit sign-out, reload/closure, timeout or another owner discards the copy.
+  Nothing is submitted automatically. A temporary overview outage during login
+  preserves the copy for the next same-owner attempt.
+- Conflict protection: Restore a correction/editor only if original punch times
+  or assigned-shift version still match. Otherwise display a read-only recovery
+  copy with a message to review the newer record. The API's preconditions remain
+  required when an owner deliberately submits the reviewed form.
+- Verification: Actual Chrome tests passed employee draft recovery, simultaneous
+  correction/schedule drafts, changed-record recovery without overwriting,
+  reauthentication outage/retry, different owner/business isolation, fifteen-minute
+  expiry and no browser storage use. The full Python suite passed after adding
+  the authenticated owner identity response; the runtime matrix verifies that
+  the response identity and records derive from the stored session.
+- Evidence: `trunks-browser-failures-rfj6d2sz/result.json`, including screenshots
+  `owner-expired-form-recovered.png` and `owner-malformed-recovered.png`.
+
+## Bug record TRUNKS-QA-09
+
+- Severity: Medium; an incomplete overview row could open an apparently signed-in
+  owner dashboard containing undefined employee details and unusable selections.
+- Reproduction: Keep a genuine authenticated overview response but replace its
+  employee collection with `[{}]`. The pre-fix browser fixture failed because
+  the login form was hidden and a misleading dashboard was accepted. Failure
+  evidence: `trunks-browser-failures-ulpo0101/result.json` and its captured test
+  assertion. This was controlled client fault injection, not an observed hosted
+  data corruption event.
+- Root cause: The top-level confirmation checked arrays but not the row fields
+  used to display identities, access revisions, assignments and audit entries.
+- Fix: Validate each of the overview's six collections against the fields its
+  view needs. Reject incomplete rows before rendering or completing sign-in.
+  Show confirmation/recovery guidance and clear private dashboard content.
+- Verification: All six malformed collection variants reject the response. The
+  subsequent seventeen-group real browser run passes, including normal login,
+  PIN-related owner views, schedules and timecards. The 500-row golden report and
+  current-client short endurance/restore rehearsal also pass. Removing this
+  employee-row guard in a temporary source copy triggers the browser assertion.
+- Regression: `tests/staff_browser_failure_fixture.py`,
+  `scripts/check_staff_workflow_mutations.py`. Latest standalone evidence:
+  `trunks-browser-failures-gvjqgb29` and `trunks-workflow-mutations-axrqpden`.
+- Scope: This client change postdates the sealed source security scan and the
+  four-hour run's frozen snapshot; both limitations remain explicit above.
+
+## Bug record TRUNKS-QA-10
+
+- Severity: Low; the existing local badge-enrollment helper returned without
+  deterministically closing its SQLite connection. Repeated enrollments retained
+  resources until garbage collection.
+- Reproduction: Run the full suite with `-W always::ResourceWarning -X tracemalloc=3`.
+  Allocation traces identify three calls to `enroll()` in the existing simulated
+  card/keyfob regression and `nfc_bridge.py`'s bare connection context. Evidence:
+  `/tmp/trunks-resource-audit-unit-results.txt`. That diagnostic run passed its
+  177 tests (eight skipped) but emitted the connection warnings, so warnings were
+  not counted as proof of clean resource behavior.
+- Fix: Wrap the enrollment connection in `closing()` while retaining its inner
+  transaction context. Success commits; rejected enrollment rolls back; both
+  close the connection before returning. Physical reader logic is unchanged.
+- Regression: A real temporary SQLite connection must reject later queries as
+  closed after both successful enrollment and an attempted cross-employee card
+  assignment. The original active assignment remains intact after rejection.
+  The targeted Team Clock run passed 87 tests (79 passed/eight skipped) in
+  39.080 s with no ResourceWarning output.
+  The subsequent full suite passed 178 tests (170 passed/eight skipped) in
+  53.598 s with ResourceWarnings enabled and none emitted.
+- Test-harness cleanup: The existing loopback bridge test now closes the four
+  expected HTTPError responses. These resources belonged to the test client;
+  their warnings were distinct from the enrollment helper's connection defect.
+- Scope: Existing mock-capable badge support only. No physical ACR122U test,
+  new reader feature, hosted change or production enrollment was performed.
+
+## Bug record TRUNKS-QA-03
+
+- Severity: High; affects owner schedule changes concurrent with an employee
+  responding to a coverage offer. A core workflow could return a temporary
+  failure when PostgreSQL selected it as the deadlock victim.
+- Preconditions: A pending offer exists for a future scheduled shift. An owner
+  transaction holds the schedule lock while an employee response starts.
+- Reproduction: Hold the schedule row for update, start the employee response,
+  confirm it is blocked by that owner transaction, then cancel the shift in
+  the held transaction. The original response held the coverage row while
+  waiting for the schedule; cancellation waited for the coverage row.
+- Before fix: The disposable database returned SQLSTATE `40P01` (deadlock).
+- Fix: Coverage responses and decisions lock the schedule before the coverage
+  row, matching schedule edits. Employee coverage locks use `FOR NO KEY UPDATE`
+  so foreign-key validation can proceed without conflicting with an unnecessary
+  employee key lock. Schedule and offer state are checked after the locks.
+- After fix: The owner cancellation commits and the response returns a safe
+  conflict/unavailable result. Three families of 100 races preserve the single
+  winning outcome, official assignment and one audit record per saved action.
+- Regression: `tests/staff_coverage_race_fixture.py`, including the held-lock
+  reproduction and 300 simultaneous request pairs. The API-backed employee
+  responses passed as well as the earlier direct database rehearsal.
+- Coverage API regressions reject missing/wrong session formats and non-boolean
+  decisions, return safe conflict messages without database details, and prevent
+  caching. All fourteen targeted API tests passed. These use mocked repositories
+  for response validation; the separate race fixture uses actual PostgreSQL.
+- Database update: `supabase/staff-coverage-lock-order.sql` updates only the
+  three coverage functions inside one transaction. The local schema runner
+  successfully reapplied it twice, then passed the repeated race checks.
+- Release effect: Fixed in worktree; hosted migration and app deployment remain
+  outstanding. No live database was modified in this continuation.
+
+## Bug record TRUNKS-QA-04
+
+- Severity: Medium; affects customers opening photos during network/image
+  failures. The photo viewer displayed a broken image without a recovery action.
+- Reproduction: Abort gallery photography requests, open the first photo at
+  320 px width, and inspect the open viewer. The pre-fix regression failed
+  because no photo status or retry control existed.
+- Fix: Failed thumbnails show a styled fallback with an accessible link label.
+  The viewer shows a loading message, hides the broken image, times out after
+  twelve seconds, explains the failure and offers **Try again**. Previous/next,
+  Escape, close and focus restoration remain available. Retrying makes a new
+  image request so a cached failure does not trap the customer.
+- Verification: Twelve gallery width/network combinations passed. The focused
+  timeout/offline run passed after correcting the test fixture to keep the
+  original image stalled while allowing a deliberate retry through. Removing a
+  request interceptor first could otherwise let the original image recover
+  before the test clicked its now-hidden retry button.
+- Evidence: Failed-image proof and twelve-case gallery results in
+  `/var/folders/04/292x6mqn79gbjprkxp37ttfm0000gn/T/trunks-public-quality-9vlua20j`.
+  Full navigation cases also passed in `trunks-public-quality-gr94ia6i` under
+  the same parent temporary directory. The later combined run's
+  `trunks-public-quality-i400g7v1/failure.json` records all width/network cases
+  passing before the interceptor fixture failure. The focused corrected run
+  `trunks-public-quality-byvm5bm6/results.json` passed the timeout/offline checks,
+  55 link/image targets, sixteen private probes and snapshot/secret-pattern checks.
+- Regression command: `python tests/public_site_browser_check.py` after
+  `node scripts/build_public.cjs`. The script uses installed Playwright/Chrome
+  and saves evidence outside the repository. `--recovery-only` runs the focused
+  stall/offline checks plus public file/link boundaries.
+- Final combined verification passed in
+  `/var/folders/04/292x6mqn79gbjprkxp37ttfm0000gn/T/trunks-public-quality-5gsvnkzu`.
+  It includes the full width/network matrix, timeout and offline recovery,
+  source/build hashes, link/image targets and private path probes. Screenshots
+  include `failed-320.png` and `home-1180.png`. The test-server backlog was set
+  explicitly to 128 for the bounded concurrency check; Python's default backlog
+  otherwise caused connection resets in the test server, not evidence about
+  Vercel capacity. Expected disconnects when leaving a throttled page are
+  ignored by the test server while unexpected exceptions remain visible.
+- Release effect: Fixed in source and customer snapshot; local build succeeds.
+  No customer deployment has been published in this continuation.
+
+## Bug record TRUNKS-QA-11
+
+- Severity: Medium; accidental owner PIN replacement could terminate an employee's sessions.
+- Reproduction: Select an employee, type a replacement PIN, then press Enter. The previous UI immediately submitted the reset. Failure was recorded in `/tmp/trunks-pin-confirmation-output.txt` before its successful rerun.
+- Root cause: The reset form had no distinct confirmation step.
+- Fix: A named-employee confirmation explains that the PIN and active sessions change. Cancelling clears the proposed PIN and confirms existing access is unchanged; no reset request is sent.
+- Verification: `trunks-browser-failures-t_u2r8fd/result.json` checks Enter, cancel, database credential preservation, explicit acceptance and the new PIN. `trunks-owner-access-browser-v4hov0p7` reconfirms conflict recovery on desktop and phone.
+- Release effect: Fixed locally; deployment remains unverified.
+
+## Bug record TRUNKS-QA-12
+
+- Severity: Medium; one malformed imported event date could break multiple public pages.
+- Reproduction: Add a synthetic visible event with `not-a-date` or a reversed time range and request the home/events/menu-data/sitemap routes. Before-fix evidence: `/tmp/trunks-public-content-before-fix.txt`.
+- Root cause: Public event processing assumed every stored row contained valid local dates.
+- Fix: Validate each row and omit invalid ranges from public output without deleting the source records. Log only a bounded count/list of event IDs, without raw input or credentials.
+- Verification: Two public-content regressions pass, including valid neighboring events, empty states and missing event/calendar/poster recovery. Calendar/startup tests also pass; output `/tmp/trunks-public-content-results.txt` and `/tmp/trunks-public-calendar-startup-results.txt`.
+- Release effect: Fixed locally; invalid imported content still needs owner correction in its source.
+
+## Bug record TRUNKS-QA-13
+
+- Severity: Medium; an interrupted customer export could leave a partially updated public snapshot.
+- Reproduction: Inject a gallery-route failure after earlier pages were written. Previous output hashes changed before the fix; `/tmp/trunks-public-export-before-fix.txt` retains the failed regression.
+- Root cause: The exporter replaced destination files incrementally.
+- Fix: Render and validate a separate sibling directory, then publish it only after every route succeeds. Retain and restore the previous directory if publication raises an error. Build guards also reject staff links and working forms in customer HTML.
+- Verification: Both route failure and publication-rename failure preserve all previous file hashes, report no success and remove staging files. Build regressions reject private files, links, forms, secrets and symlinks. Six snapshot tests passed in 2.301 seconds, `/tmp/trunks-public-export-atomic-results.txt`.
+- Limit: Publication uses two portable directory renames. It does not prove zero-gap serving or recovery from SIGKILL between those renames; deployments should consume a completed build artifact.
+- Release effect: Fixed locally for tested failures.
+
+## Bug record TRUNKS-QA-14
+
+- Severity: High; an explicit public-content export could silently publish defaults instead of saved owner content.
+- Reproduction: Prepare an empty synthetic source and export with `--state`. The output incorrectly contains seeded events, and the source directory gains a literal `bar.sqlite?mode=ro` file. Evidence: `trunks-public-empty-cnl9r3s4` and `/tmp/trunks-public-state-before-fix.txt`.
+- Root cause: The SQLite URI lacked the `file:` prefix, so `mode=ro` became part of a new filename rather than enforcing read-only access to the intended database.
+- Fix: Use the resolved file URI plus read-only mode. Explicitly close both backup connections. Missing source databases fail before publication.
+- Verification: Snapshot regressions export an independently saved synthetic event/menu item from a path containing spaces and punctuation, preserve the source database hash, omit drink prices and reject a missing source. Empty events, menu and happy-hour pages pass Chrome at 390/1180px in `trunks-public-empty-h95wdxaa/result.json`.
+- Release effect: Fixed locally; regenerate a reviewed artifact from the intended content source before deployment. No live owner content was read or changed.
+
+## Bug record TRUNKS-QA-15
+
+- Severity: Low; failed event posters showed a broken-image icon without recovery.
+- Reproduction: Abort a synthetic event poster request in Chrome; `/tmp/trunks-event-image-before-fix.txt` and `trunks-event-image-5795wdri/result.json` retain the failure.
+- Root cause: The event detail image had no failed/stalled request state.
+- Fix: Hide the broken image, show a clear fallback and deliberate retry button, and retain event details/calendar links. A twelve-second timer handles stalled artwork. A successful retry restores the image without leaving focus on a hidden control.
+- Verification: `trunks-event-image-espjg9a3/result.json` passes failed-image/retry at 390/1180px and a genuinely held request followed by timeout/retry in a freshly exported synthetic snapshot.
+- Release effect: Fixed in the source template/client/style; the saved/live event snapshots have not been regenerated or deployed by these tests.
+
+## Actual HTTPS application integration
+
+`bash scripts/check_staff_schema.sh --full-server` imports the real `server.py`,
+uses a disposable PostgreSQL schema and a temporary self-signed localhost TLS
+certificate, then drives installed Chrome. Evidence:
+`trunks-full-server-i5n432ze/result.json` and `https-pride-ledger.pdf`.
+Only the external provider password exchange is substituted; the owner PIN
+comparison/quota, stored owner sessions, employee PIN, real HTTP punches, owner
+refresh, report rendering and database writes are exercised.
+
+The run verifies that plain HTTP staff access fails, a forged forwarded HTTPS
+header from a non-loopback peer fails, and the explicitly enabled loopback proxy
+path works. Cookie-only private API requests fail; four private file probes
+return 404 and an unrelated origin receives no CORS grant. HTTPS pages retain
+CSP, no-store, frame denial and nosniff. One bartender clock-in/out saves exactly
+one timecard and POS $12.25/cash $3.50; the rendered Pride Ledger contains $15.75.
+Unexpected browser errors fail the run. The staff templates now use the existing
+favicon so ordinary page loading does not request a missing favicon. This is
+local middleware/TLS evidence, not verification of managed production ingress.
+
+## Bug record TRUNKS-QA-16
+
+- Severity: Medium; visible gallery wording did not match accessible control names, affecting voice-control and assistive-technology users.
+- Reproduction: Run axe WCAG A/AA checks on the gallery and abort thumbnail requests. Initial failures are retained in `trunks-public-readability-mz_nli34` and `trunks-public-readability-slkgljp0`, rule `label-content-name-mismatch`.
+- Root cause: The home logo's label omitted visible location text. Failed thumbnails replaced their link names with image descriptions, omitting or interrupting visible caption/fallback text.
+- Fix: Match the full branded home label and start failed-photo accessible names with the contiguous visible caption and recovery wording, followed by the useful image description. Source templates and saved public gallery/client were updated together.
+- Verification: `trunks-public-readability-c3hwg0vc/accessibility-summary.json` passes 44 axe scans (40 normal page/text/width states and four failed-thumbnail states), with no violations in the selected WCAG 2.0/2.1 A/AA rules. All 48 readability/keyboard/failed-thumbnail groups passed. A first partial scan encountered a local test-server connection reset; its original evidence is retained. The standalone harness backlog was increased; the completed rerun has no unexpected errors.
+- Release effect: Fixed locally; public deployment still needs the reviewed updated artifact.
+
+## Accessibility and native-viewer evidence
+
+Axe-core 4.14.1 was obtained from the official npm registry into a temporary tool
+directory. The tarball's registry SHA-512 integrity and the engine SHA-256 were
+verified; no package lifecycle script was run and no scanner was added to the
+customer bundle. Manifest: `trunks-axe-engine-15hkrlxi/manifest.json`.
+The public run above covers four widths, 100/200% text, five public pages and
+failed thumbnails. Six additional owner-sign-in, signed-in-console and employee
+clock scans at 390/1180px passed in
+`trunks-coverage-browser-8wg_llxv/accessibility-summary.json`. Its ten coverage
+browser state groups also pass, using Pacific, Tokyo and London contexts.
+Automated checks do not establish full WCAG compliance; manual screen-reader
+and contextual image/contrast review remain separate, as the
+[axe ruleset documentation explains](https://docs.deque.com/devtools-for-web/4/en/rulesets/).
+
+Native Safari smoke checks used a fresh tab on a separate localhost-only public
+build server. Observed outcomes: home rendering; menu anchor/search returning
+one Trunks Bull result; gallery open/next/Escape with focus restored to its
+original photo; event list/detail/reload/back; and the group phone-link target.
+The test tab was closed and the temporary server stopped. These checks did not
+exercise Safari network failures, phone hardware, the staff service or its
+console-error stream.
+
+Native Preview opened `trunks-full-server-i5n432ze/https-pride-ledger.pdf`.
+Its accessibility tree and rendered page showed the branded report, table,
+Pacific timestamps, POS $12.25, cash $3.50, total $15.75, review lines and page
+1 of 1 without clipping or overlap. The test document was closed without edits.
+These native observations are recorded in this chat's computer-use results;
+no unrelated desktop content was saved as a test artifact. Acrobat was not
+installed in the inspected Applications directory; physical printing remains due.
+
+## Calendar and client-clock integration
+
+`trunks-full-server-r7rk88m0/result.json` repeats the complete real HTTPS staff
+workflow with a Tokyo browser, browser clock skewed forward 48 hours and actual
+server-stamped punches. Stored punches remain between the real request start
+and finish. Owner form entries for month-end/year-end overnight shifts, leap day,
+spring DST and fall DST retain independently expected UTC instants and real
+elapsed hours when read through a Tokyo PostgreSQL session. Nonexistent spring
+and ambiguous fall wall times return 400, save no schedule and preserve both
+entered fields. These two expected console errors are counted separately;
+other browser errors still fail the fixture. No system clock was changed.
+
+A current-source short rehearsal also passed 33 growing-report cycles and final
+isolated restore in 66.59 seconds: `trunks-soak-evidence-f0xh7ndw/result.json`.
+This supplements the frozen long run and does not replace four-hour evidence.
+Read-only Supabase branch inventory found no existing development branch; no
+branch was created, no additional compute was purchased and no hosted data was
+modified.
+
+## Bug record TRUNKS-QA-17
+
+- Severity: Medium; a sufficiently bright gallery photo could make its small white caption hard to read.
+- Reproduction: Fulfill photo requests with a white synthetic image and sample the rendered background below each caption's text runs. Before-fix ratios included 2.406:1 and 3.193:1, below the 4.5:1 normal-text target. Evidence: `trunks-photo-contrast-30dakv3v/result.json` and `/tmp/trunks-photo-contrast-before-fix.txt`.
+- Root cause: The transparent-to-dark caption gradient did not provide a minimum dark backdrop behind the complete text run, particularly when it wrapped on a phone.
+- Fix: Give the gradient a dark minimum opacity while preserving the photographic layout. Update source and saved public styles together. The home photo strip also now has a semantic group role for its existing accessible label, resolving an axe incomplete ARIA warning.
+- Verification: `trunks-photo-contrast-xf9rhww2/result.json` passes all 84 caption/width runs against white photos. Text-run geometry is sampled conservatively after making only foreground text transparent; original and backdrop screenshots are retained. Full normal/slow/failed-photo browser checks pass in `trunks-public-quality-mw02go40`; current 48-group/44-scan accessibility evidence is `trunks-public-readability-3dpx80_z`.
+- Limit: This verifies the tested gallery caption design against a bright backdrop. It does not establish contrast for every hero image, theme or meaningful graphic.
+- Release effect: Fixed locally; the updated public build has not been deployed.
+
+## Gunicorn HTTP load and dispatch wait
+
+`bash scripts/check_staff_schema.sh --gunicorn-load` passed 261 real HTTP
+requests with twenty concurrent employee workflows and ten concurrent owner
+readers. It imports the shipped Gunicorn settings, adds observation hooks and
+binds only an inherited loopback socket; one worker and four threads are used.
+Forwarded HTTPS/client headers emulate explicitly trusted local ingress.
+External Auth is not contacted; owner sessions are real stored disposable
+sessions. Punches and earning writes use the actual `server.py` routes.
+
+The result contains twenty completed timecards, fourteen earnings reports and
+exactly $140 reported, with no duplicate/open/negative cards. Clock-in/out replay
+receipts retain their original card IDs and the owner CSV contains twenty rows.
+Client response p50/p95/p99/max: 0.1067/0.4173/0.5012/0.5134 seconds.
+Client issuance to worker-hook start p50/p95/p99/max:
+0.0954/0.3996/0.4233/0.4530 seconds. This latter measure includes local transport,
+request parsing and dispatch; it is an upper bound on pre-worker waiting, not a
+pure internal queue-length measurement. Sampled server-process subtree peak RSS
+was 216.64 MiB, below the declared 512 MiB local test budget. No credentials/PINs
+appear in the checked server log. The test shuts down its own Gunicorn process
+group and database. Evidence: `trunks-gunicorn-load-6unf3ytw/result.json`,
+`requests.json`, `dispatch.jsonl` and `process-observations.json`.
+
+The first harness rehearsal asked for an archive when no archive directory was
+configured and received the expected 404. It was corrected to read the live
+owner report/CSV snapshot. It is not counted as a passing capacity run. Local
+results do not establish hosted TLS, provider latency, Render memory behavior,
+or safe direct exposure of the managed-ingress Gunicorn configuration.
+
+## Bug record TRUNKS-QA-18
+
+- Severity: Medium; second-bearing shifts could give a visible report total that disagreed with the sum of the displayed rows and CSV minute components.
+- Reproduction: Four synthetic shifts last 59, 59, 7,199 and 3,601 seconds. The owner summary showed `3h 01m`, while its visible rows/CSV durations summed to `2h 59m`. Actual stored total was 10,918 seconds. Before-fix evidence: `trunks-report-precision-71f_9mzx/observed.json`, its owner screenshot and `/tmp/trunks-report-precision-before-fix.txt`.
+- Root cause: Individual display/CSV durations dropped seconds, while the summary added stored seconds before converting to minutes. The database instants and earnings were preserved; the representations lost precision differently.
+- Fix: Show a seconds component when it is nonzero in the Owner Console, Pride Ledger and readable CSV duration. Append **Elapsed seconds** after the existing CSV columns for exact spreadsheet totals. Keep existing column order, whole-hour/minute components and old saved archive bytes.
+- Verification: `trunks-report-precision-5_lqav76/result.json` matches all four database durations, screen rows/total, CSV and PDF at exactly `3h 01m 58s`. The seeded 1,200-row report property now independently checks exact seconds and readable durations. New regressions show that an old fifteen-column archive is adopted and retried without rebuilding its file. Twelve focused report tests and the full 185-test suite pass; seven serializer mutants are still detected. The initial archive test used a one-off file generator rather than the archived retry path; the corrected regression exercises scheduled adoption followed by owner retry.
+- Larger verification: `trunks-golden-reports-qhy0mnpm` reconfirms 500 screen/database/CSV rows, 200 corrections, the 47-page full ledger, 100 overlapping filtered PDF/CSV pairs, 100 standalone weekly files and isolated restored CSV equality with the new format. The 1,000 generated application workflows also passed again with the precise format (`trunks-workflow-properties-ywdwbz11`).
+- Release effect: Fixed locally. Earlier saved archives intentionally retain their original schema and precision. This change followed the first frozen endurance start and requires current-build evidence.
+
+## Current-build endurance candidate
+
+A separate endurance candidate started after QA-18 at approximately 4:44 PM Pacific
+on December 9. It runs the full 14,400-second workload with its clients,
+report serializer and templates frozen at startup. Session `86842`, Python PID
+`9783`, evidence `trunks-soak-evidence-tn8bns1e`, output
+`/tmp/trunks-final-build-soak.txt`. Its four-hour result is pending.
+
+The original session `3549` remains a frozen earlier-build baseline with its own
+archive and manifest. It cannot establish four hours on the later precision and
+accessibility changes. No production source will be changed simply to improve
+a test count. Check each run's manifest and result independently.
+
+Observer session `55685` follows the final candidate's process subtree and writes
+`process-observations.jsonl` and, on exit, `process-observation-result.json`.
+Observation starts shortly after the first workload cycle, so initial startup
+has no full OS sample coverage. Python self-resource samples cover the workload;
+PostgreSQL remains outside the browser/Python subtree. An initial sample is not
+a memory-leak verdict. Compare warm and final trends after completion.
+
+QA-19's later outgoing-coverage read query and presentation are outside both
+long-run manifests. They have their own browser, authorization, HTTPS and short
+endurance checks below. Neither frozen run will be presented as four hours of
+the later coverage display. The short current-build result cannot substitute
+for four-hour evidence.
+
+The current owner guide now distinguishes the Vercel customer site, private
+Supabase pilot routes/PIN/setup flows and separately retained legacy SQLite
+instructions. It explains precise duration totals, unchanged historical
+archives, coverage approvals, paper fallback and IT-owned badge support.
+
+## Bug record TRUNKS-QA-19
+
+- Severity: Medium; the employee offering a shift could not see the teammate's response or owner decision in their own Team Clock.
+- Reproduction: Offer a future shift, have the teammate accept or decline, then refresh the original employee's screen. The existing response list only showed incoming active offers. Before-fix evidence: `/tmp/trunks-sender-coverage-before-fix.txt` and its retained browser profile.
+- Root cause: The status query returned incoming offers only. Owner notifications did not provide a sender-facing status history.
+- Fix: Add a bounded, most-recent-first list of the authenticated employee's outgoing offers, with explicit organization joins. Show the teammate, Pacific shift time, pending/accepted/declined/approved/denied/cancelled state and whether the original employee is still scheduled. Approval remains an owner action. No database schema, grants or transfer logic changed.
+- Verification: `trunks-coverage-browser-b6gjjlbq/result.json` passes ten phone/desktop state groups across Pacific, Tokyo and London browser zones. It verifies the sender's updates, the recipient's incoming offer, final database ownership and no unexpected console errors. Six axe A/AA scans report no violations or incomplete entries. `trunks-authorization-matrix-v0zr49ai/result.json` passes 127 route/resource checks, including actual offers in two businesses, sender-only outgoing visibility, intended-recipient incoming visibility, unrelated-peer exclusion and forged employee/organization query parameters. `trunks-full-server-akl670z_/result.json` reconfirms actual HTTPS middleware, owner PIN, employee punches and Pride Ledger.
+- Diagnostic rehearsal: The first implementation ordered by a nonexistent `created_at` column and correctly returned a safe 503 instead of employee data. It was corrected to the schema's `offered_at`; the failed rehearsal is retained at `/tmp/trunks-sender-coverage-results.txt`. A new authorization fixture initially expected a status string from a UUID-returning repository method; its assertion was corrected to the documented request UUID before counting the passing run.
+- Release effect: Fixed locally; hosted deployment and longer current-build endurance remain unverified.
+
+The post-fix short endurance profile `trunks-soak-evidence-j5f80_tu` passed
+43 cycles in 92.26 seconds: 129 completed timecards, 86 earnings reports,
+four owner reauthentications, one database connection, no idle transactions,
+no unexpected browser errors, preserved archive checksum and equal restoration
+of sixteen tables and the CSV. HTTP p95/p99/max were 0.0899/0.0955/0.1414 seconds;
+Python peak RSS was 115.4 MiB. Expected denial and injected-outage statuses are
+retained separately. This is a short regression, not a four-hour soak.
+
+## Native Safari image-failure recovery
+
+`trunks-safari-photo-recovery-garco6i8/result.json` records a native Safari check
+through CUA against a loopback-only current public snapshot. The disposable
+server returns 503 for initial photograph requests and serves an explicit retry.
+Safari displayed useful unavailable-thumbnail links and a viewer error with
+**Try again**; retry rendered the actual photograph. **Next** remained usable
+through another failed photo, and Escape closed the dialog and restored focus
+to the opening thumbnail. AX states and screenshots were emitted in chat, and
+the safe request journal proves the failed and recovered image requests.
+Only the temporary test tab/server were closed. No production content changed.
+This adds native failed-image recovery evidence, not mobile Safari, general
+offline/slow-network testing or console instrumentation.
+
+## Count interpretation and current confidence
+
+The latest baseline suites contain **212 automated tests: 204 passed, 8 skipped,
+0 failed** (185 Python plus 27 JavaScript). Database/browser/load/property
+profiles below are separate exercises and are not added to this count; the
+1,200 generated serializer examples are inside one Python test. The
+1,000 application workflows, 1,600 required race pairs, seventeen selected
+mutants, 127 authorization checks, 48 public readability groups/44 axe scans,
+ten coverage browser groups/six axe scans and 261 Gunicorn HTTP load requests
+retain their own evidence and scope. Earlier reruns and failed diagnostic
+rehearsals are not counted as extra passes.
+
+There are **18 documented locally fixed findings (QA-02 through QA-19):
+5 High, 11 Medium, 2 Low; no Critical finding established**. Local regression
+results do not close deployed risk: the coverage and correction lock patches
+are confirmed absent from the hosted database, while current staff deployment,
+exposed-schema settings, durable shared archive storage, scheduled jobs and
+managed restoration remain unverified. These are release blockers. The live
+customer viewer still lacks the locally verified image-recovery updates.
+
+Confidence is high within the named local punch/report/recovery profiles,
+medium for the broader locally rendered workflows and low for deployment
+readiness. Owner/employee usability without instructions requires actual
+participants; automated completion does not establish that human outcome.
+The release decision remains **NOT READY** while the long endurance workload
+and hosted release requirements remain unfinished. No claim of complete WCAG
+conformance, production capacity or absence of undiscovered defects is made.
+
+## Real NFC card and new test employee
+
+The user authorized a new test employee and left a physical card on the connected
+ACS ACR122U. macOS USB enumeration and repeated PC/SC card reads passed. The
+existing native bridge is running for a dedicated **local SQLite test station**.
+The card maps to **NFC Test Employee · Bartender · TB-0001** in that station only.
+No raw UID, PIN or private state appears in the exported evidence; the card's
+contents were not rewritten.
+
+Actual Chrome actions verified NFC identification without a second PIN, clock-in,
+another NFC identification, clock-out with zero POS and cash tips, one completed
+timecard, no remaining open card and owner visibility. This validates real reader
+and card behavior through the existing legacy workflow. It does **not** enroll
+the card in hosted Supabase or add physical reader support to the PIN-only
+Supabase pilot.
+
+Safe evidence: `trunks-nfc-hardware-test-2026-12-09/result.json` in the durable
+visualization folder. The private station data stays outside the curated release
+evidence. Local user review link:
+`http://127.0.0.1:53945/team-clock?kiosk=1&station=NFC+hardware+test`.
+The station and bridge are left running for the user. Do not reuse this test
+employee code as proof of any identity in another database.
+
+
+## December 9 evening: live customer release, hosted rehearsal and paper
+
+The user authorized publication for an owner trial and selected **free hosting**,
+synthetic records, current CSV/PDF downloads and saved weekly archives disabled.
+This does not waive the full release requirements or authorize real employee use.
+The overall release decision remains **NOT READY** while owner trial provisioning,
+unassisted usability, endurance completion and full archive hosting are unfinished.
+
+### Customer deployment
+
+Commit `68a590095bde0e640c74c66865ebab7d948f9da9` was pushed to Master after
+its Vercel preview reached Ready and actual Chrome photo navigation/Escape/focus
+return passed. The public snapshot publishes only customer pages/artwork.
+`trunks-public-deployed-8cehdsp4/result.json` confirms the live
+`https://trunksbar.dev` serves all 24 intended customer text files: 21 exact byte
+matches and three calendars equivalent after line-ending normalization. All
+sixteen private route/export/source probes returned 404; private bodies were not
+read. `trunks-public-live-browser-wds31x72/result.json` passes normal phone390/
+desktop1180 flows and client-injected failed-photo recovery, with no unexpected
+browser errors. This supersedes the earlier deployed viewer recovery gap.
+
+The protected preview cannot be compared by unauthenticated HTTP: those requests
+reached Vercel authentication rather than customer content. That run is retained
+as unverified, not a private-data exposure or a passing boundary check.
+
+The managed diff scan launcher rejected the valid checkout with “Review changes
+requires a non-bare Git worktree with a resolvable HEAD.” Local Git confirms a
+non-bare worktree and exact HEAD. No scan ID or canonical result was created; no
+replacement no-findings report is claimed. The earlier sealed Standard source
+review retains its original limited scope and predates later changes.
+
+### Actual hosted Supabase rehearsal
+
+A data-less disposable branch `codex-release-readiness-20261209` used actual
+Supabase Auth, a restricted expiring backend login and database TLS verify-full
+with the official Supabase CA. No parent staff rows were copied. Branch-only
+coverage and correction lock migrations were applied and exercised. The shipped
+server ran on local HTTPS with the dedicated staff-host guard enabled.
+
+`trunks-hosted-branch-ahg40o9x/result.json` passes provider PIN sign-in, current
+report reads, revocation/denial, manual role earnings, zero tips, an overnight
+corrected two-hour card, archive retry preservation and a real hosted pg_dump
+restored into isolated local PostgreSQL17. All sixteen staff tables match, CSV
+matches, restored sessions are excluded. Six current completed cards total
+$46.00 manual earnings; the separate previous-week zero card makes seven cards.
+
+The actual phone/desktop browser/PDF proof is retained from
+`trunks-hosted-branch-9rqth291` and reused by the continued backend/restore run;
+this was not one uninterrupted clean run. Harness corrections included an
+incorrect expectation for another owner under PIN-owner-scoped login, UUID
+serialization, same-major pg_dump, and stable `COLLATE "C"` row comparison
+between source en-US and restored C.UTF-8 locales. Canonical multiset comparison
+proved the collation-only mismatch was not lost backup rows. No QA product bug
+was invented for those harness errors.
+
+`trunks-hosted-api-boundary-74bjj4d9/result.json` passes 24 zero-row Data API
+probes across six private tables, two schemas and anonymous/authenticated-owner
+actors. Actual provider logout revoked the linked Trunks session.
+`trunks-parent-data-api-readonly-fsmrraay/result.json` separately passes twelve
+anonymous zero-row probes on the original Pilot. Parent owner credentials and
+private response rows were not read. Runtime settings beyond those probes retain
+their documented limits. This is not managed Supabase PITR/project restoration.
+
+The disposable branch was deleted after evidence collection; a subsequent branch
+listing confirms only the original default branch remains. Its private test
+credentials and backups stay outside public/curated evidence.
+
+### Dedicated staff hosting preparation
+
+`TRUNKS_STAFF_ONLY=1` requires the Supabase API, redirects `/` to the owner
+console, serves a minimal public health response and necessary static assets,
+and returns 404 for legacy/customer routes. Three unit cases pass; actual HTTPS
+middleware/calendar/browser profile `trunks-full-server-_i1fphhh` and the hosted
+branch rehearsal above also pass this mode. No hosting service has been created.
+
+`deploy/render-staff-pilot.yaml` prepares one free Oregon service with
+`gunicorn --config gunicorn_render.py server:app`, four threads, automatic deploys
+off, simulations off and private secret placeholders. Customer Vercel hosting
+remains separate. The public Supabase CA certificate is included for verified
+TLS. The free host will sleep and cannot retain local archives across restart;
+the user explicitly selected archived reports disabled for the trial. The
+existing paid SQLite Blueprint is not the selected trial configuration.
+
+The parent Pilot still requires the reviewed lock updates, owner enrollment and
+restricted runtime credential provisioning before this staff service can go live.
+The owner has not yet performed the unassisted walkthrough. Publishing a login
+page alone will not be counted as a functioning deployed trial.
+
+### Physical Pride Ledger print
+
+`trunks-physical-print-tvfs7xk7/result.json` records one synthetic one-page Letter
+Pride Ledger sent once to queue `HP_OfficeJet_8010_series`, job42. The user
+identifies the printer as **HP OfficeJet8015e**. CUPS completed and the user
+confirmed **“Printed clearly”**, including readable text and no cut-off columns.
+The PDF hash is recorded. This closes the one-page paper check; other printers,
+large reports on paper, Acrobat and on-site devices retain separate scope.
+
+
+### Free trial provisioning follow-up
+
+After the user selected free hosting, the reviewed transactional coverage and
+correction lock patches were applied to the original Pilot as migration
+`trunks_staff_free_trial_lock_safety`. Pre-change staff function definitions are
+retained privately and the three changed function hashes were verified. This
+supersedes earlier statements that these patches are absent. Existing employee
+rows were not modified.
+
+A separate synthetic trial organization and Auth owner were enrolled with a
+hashed random service password and hashed owner PIN. The dedicated
+`trunks_staff_free_trial` database login inherits the existing restricted backend
+role, has a six-connection limit and timeouts, and has no superuser, BYPASSRLS,
+role-creation or database-creation powers. No real employee or owner credentials
+were reused. Private Render configuration and the separate test PIN are outside
+the repository/evidence collection. This provisioning does not mean Render is
+running; actual deployed HTTPS, browser operation and restart persistence remain
+required before handing the owner a functioning trial link.

@@ -1,61 +1,61 @@
-# Trunks Bar staff guide
+# Trunks Bar owner and team guide
 
-Open the Trunks homepage and choose **Owner sign-in** in the footer. Using that link on the same site guests visit keeps your changes and their QR menu on the same server.
+The customer website is [trunksbar.dev](https://trunksbar.dev). Trunks IT supplies separate private bookmarks for the Owner Console and Team Clock. The pilot paths on that private staff service are `/api/staff/owner/console` and `/api/staff/team/clock`. Keep the owner bookmark in the owner's browser profile and the Team Clock bookmark at the shared station.
 
-- **Drink menu.** Open a drink, edit the name or category, and select **Save drink**. Clear **Published** to hide it temporarily. Use **Add drink** for a new item.
-- **Happy Hour.** Under **How should Happy Hour work?**, choose **Automatically every day**, set the start and end times in Pacific time, and select **Save & apply**. To change the current shift, choose **Turn on now until closing** or **Turn off now until closing**, then select **Save & apply**. Website settings show when the daily hours resume. To return to the daily hours early, select **Automatically every day** and save again.
-- **Events.** Open **Add event** or an existing event and enter the start and end dates in Pacific time. Under **Change artwork**, use **Trunks Essentials** for the suggested choices, **Animated artwork** for moving scenes, or **All themes** for the entire library. Select a design to preview it. **Save event** publishes it. Editing an existing event preserves any annual repeat and homepage feature settings it already has.
-- **Group inquiries.** Open an inquiry to see the request and the email address to reply to. Confirm availability with the guest directly. An inquiry does not reserve a space.
-- **If two people edit the same item.** Website settings show the saved values and keeps your draft. Review both before saving again. If you selected a new event image, select it again before submitting.
-- **QR menu.** Download the menu QR from the homepage footer. After launch, scan a print proof from a phone on cellular data before printing copies. Menu edits keep the same QR link.
+The release test decision and remaining launch work are recorded in [RELEASE-READINESS.md](RELEASE-READINESS.md). This guide describes the current Supabase pilot. The [legacy SQLite guide](docs/legacy-sqlite-owner-guide.md) is retained for IT maintaining an older installation.
+
+## Owner sign-in and employee access
+
+Use the owner PIN supplied privately by Trunks IT. Owner PINs have 10–12 digits; employee personal PINs have 6–12 digits. Staff never need the owner's PIN.
+
+Under **Employees**, enter the employee's name, ID and role, then select **Add employee**. A personal PIN can be set directly or the owner can give the employee a private setup code. On Team Clock, the employee opens **Set up your PIN** and chooses their PIN before the code expires. A setup code lasts 24 hours and can be used once.
+
+To replace a forgotten employee PIN, select that employee in the access form. **Create setup code** lets the employee choose their own replacement. **Set PIN directly** asks for confirmation before replacing the PIN and ending that employee's active sessions. Cancelling the confirmation keeps their current access. Give PINs and setup codes privately.
+
+**Deactivate selected employee** also asks for confirmation. Their existing timecards remain available for reporting. Contact Trunks IT about badge issuance, replacement or loss. The pilot screen currently uses personal PINs; NFC/QR simulation checks do not establish physical reader readiness.
 
 ## Team Clock
 
-From **Website settings**, open **Team Clock Owner Console**. Add each employee with the role they work. Leave the PIN blank to generate a one-time setup code. Give the code to the employee privately and have them set their PIN at `/team-setup` within 24 hours. The owner schedules shifts and reviews submitted records.
+1. Enter a personal PIN. Check the displayed employee name and ID.
+2. Choose **Clock in** when arriving. The station confirms the save and returns to sign-in.
+3. At the end of the shift, enter the PIN again and choose **Clock out**.
+4. A bartender enters **POS-reported tips** and **Cash tips** separately. A barback enters **Reported earnings**. Security has no earnings boxes. Enter `0` when the amount is zero; blank required fields are incomplete.
+5. Wait for the saved confirmation before leaving the station.
 
-- **Shared station.** Bookmark `/team-clock?kiosk=1&station=Front+Bar` in a dedicated browser profile on the bar’s iMac or tablet. Open the Owner Console in the owner’s own profile or on a separate device. Employees use a card, keyfob, QR badge, or **Sign in with PIN**. If the browser offers to save a PIN, choose **Not Now** or the equivalent. Their name, employee ID, and shift status appear before they confirm a punch. After a save, the kiosk confirms the action and returns to sign-in. Use the regular `/team-clock` page to view, print, or download personal shift records. The owner resets forgotten PINs and gives employees a new setup code.
-- **NFC card or keyfob.** Plug the ACS ACR122U into the kiosk Mac, then run `python3 nfc_bridge.py --origin https://YOUR-WEBSITE-HOST` on that Mac and leave it open. In the Owner Console, open the employee under **Employees**, select **Read card**, hold the card or keyfob on the reader, and select **Assign NFC card**. Use the same controls to replace it. The tap signs the employee in directly. If the reader is unavailable, employees can use their PIN.
-- **Reader troubleshooting.** A connected reader with no card shows a waiting message. If the Team Clock says the reader is unavailable, check the USB connection and that the bridge is running on the same Mac. If it says the website address does not match, restart the bridge with the exact address in the browser, including `http` or `https` and the port if shown. Employees can use their PIN while the reader is fixed.
-- **NFC and QR badges.** Contact your Trunks IT support person to issue, replace, or disable a badge. A worker can use an active badge for direct sign-in; the personal PIN remains an independent option. Keep QR badge images private.
-- **Clock-out.** Bartenders enter POS tips and cash tips in separate boxes; the recorded total is their sum. Barbacks enter their own reported earnings. Each box accepts zero. Security clocks out without an earnings field. The system records these amounts; it does not calculate shares or handle payment. If a bartender cannot report at clock-out, the owner can approve an exception and correct the missing report later with a reason.
-- **Scheduling.** Open **Schedule** in the Owner Console, choose an employee and shift role, then enter the start and end in Pacific time. Use **Edit or cancel an assigned shift** to select an existing assignment. Assigning, changing, or canceling a shift creates a notification in that employee’s personal **Team Clock → My schedule** view. Employees can mark notices as read. A scheduled shift is separate from the employee’s actual clock punches. New timecards keep the scheduled hours captured when the employee clocks in, so a later schedule edit does not rewrite those records.
-- **Shift coverage.** In **My schedule**, an employee opens **Request coverage** on a future shift and enters a teammate’s employee ID. The teammate responds in their personal Team Clock account. The **Shift coverage inbox** in the Owner Console flags new requests and responses. The owner can approve accepted coverage, deny an open request, or assign the shift before the teammate responds. The original employee stays scheduled until the owner transfers the shift. An overlapping assignment prevents approval, and editing or canceling the original shift closes the request.
-- **Closing and reports.** Use **Needs attention** to find missed punches, pending timecard reviews, and missing bartender or barback reports. Mark completed timecards reviewed after checking hours and breaks. Open a timecard to correct times, breaks, or earnings; every owner correction requires a reason and is logged. Use **Today**, **Last week**, or a custom date range for reports. Print, save a PDF, or export CSV. Print spare **Emergency time sheets** before a shift. If the connection drops, verify whether the last action saved before entering a paper correction.
-- **Forgotten PIN.** In **Employees**, use **Reset PIN and issue setup code**. This ends the employee’s existing Team Clock sessions.
+Employees report the amounts they counted. Report totals add those entered amounts. The application records hours and earnings without splitting tips or handling payments.
 
-### Verify the shared station at Trunks
+If the connection fails after a punch, use **Check your last punch** or the offered retry to check the same submission. Check whether it is already on file before entering it again. If the connection stays unavailable, tell the manager and use the paper log. A stale screen asks the employee to sign in again before starting another shift.
 
-Use the bar’s actual kiosk, browser, ACR122U, NFC card, keyfob, QR scanner or camera, and printer. Open the private HTTPS pilot site with its own database and use sample employees and amounts. Keep this site separate from the customer website and live timecards. Record the date, browser, and whether each check passed, failed, or is still waiting for equipment. Leave PINs and badge codes out of the notes.
+## Schedules and coverage
 
-1. **Watch the owner work through the console.** Ask the owner to add employees for bartender, barback, and security roles, schedule each one, and reset one sample PIN. Give them the task without naming the buttons. Ask a sample employee to sign in to their personal Team Clock and find the assigned shift. Record any step where the owner or employee asks for help.
-2. **Try each sign-in by itself.** Assign the physical NFC card to the sample bartender and the keyfob to the sample barback. Issue a QR badge for the sample security employee. On the kiosk, tap the card, tap the keyfob, scan the QR badge, and enter a personal PIN on separate sign-ins. Check the name and role on each result. One valid method is enough to sign in. Disable a sample badge and confirm it stops signing the employee in while their PIN still works.
-3. **Run one sample closing.** Clock all three employees in. At clock-out, enter **$35.20 POS tips and $18.65 cash tips** for the bartender, and **$12.50 reported earnings** for the barback. Security clocks out without entering earnings. The owner should find three completed timecards and the reported amounts, including the bartender’s **$53.85** total.
-4. **Test recovery.** Unplug the reader, select **Tap NFC card or keyfob**, and verify the PIN fallback is available. Reconnect the reader, retry, and confirm it recognizes the same physical badge. Correct one sample timecard using the reason **Pilot correction**. Check that the original and corrected times both appear in the record.
-5. **Print and compare.** Use the bar’s printer for one corrected sample timecard and export the matching CSV. Check the employee role, Pacific times, total hours, applicable earnings, and correction. Record the printer used and any missing or clipped content on paper.
-6. **Confirm the launch address.** Once the approved production HTTPS site is available, open the customer homepage, Team Clock, and Owner Console on the venue’s network. Confirm the Team Clock opens without a demo viewer password, and that the Owner Console still requires the owner’s PIN. Keep sample punches on the pilot site unless the owner has specifically approved a production test account.
+In **Shift schedule**, select the employee and role, enter both dates/times in Pacific time and assign the shift. The employee sees an in-account notice and the assignment under **My schedule** after signing in or selecting **Refresh schedule and updates**. Changes do not send email or text messages in this pilot.
 
-## Private owner demo
+Use **Edit or cancel** beside an assignment to change it. Cancelling requires confirmation and notifies the employee. Scheduled hours remain separate from actual punches. A conflicting edit in another window asks the owner to refresh and review the saved version.
 
-Use sample information in the demo. It runs from a separate data directory marked with `.owner-demo`. The viewer password opens the private preview, and the owner signs in again with their PIN at **Owner sign-in**. The demo QR points back to the same protected preview, so a phone may ask for the viewer password. Demo inquiries appear in the demo’s website settings. Email delivery is disabled for this data directory.
+To offer a future shift, an employee selects it under **My schedule**, enters a teammate's employee ID and chooses **Offer shift**. That teammate can accept or decline. Acceptance waits for the owner's decision. The owner sees **Offered** or **Accepted** and can approve or deny the request. The original employee remains scheduled until the owner approves the transfer. An unanswered offer stays offered. Overlapping assignments prevent transfer, and cancelling the shift closes its coverage offer.
 
-To rehearse without the NFC reader, open a sample employee in the demo Owner Console. Choose **Read sample card** or **Read sample keyfob**, then save the NFC badge. In the demo Team Clock, tap the matching sample button to sign in. Each sample badge can belong to one demo employee at a time, and replacing the employee’s NFC badge disables the previous one.
+## Timecards, tips and Pride Ledger
 
-## Launch checklist
+Open **Timecards and reported tips**, choose the date range or filters, then apply them. Dates and displayed punches use Pacific time. Overnight shifts stay grouped by the Pacific date of clock-in. A zero tip is shown as zero; an absent earnings report remains distinct.
 
-1. Use Python 3.11 or later. Install with `python -m pip install -r requirements.txt` in the service environment. Run Gunicorn from this directory with `server:app` behind an HTTPS reverse proxy. Keep SQLite on a persistent volume attached to a single app instance. Set `TRUNKS_STATE` to a private folder on that volume and `TRUNKS_PUBLIC_URL` to the final HTTPS origin with no trailing path.
-   For a reverse proxy running on the same host, bind the app to loopback, have the proxy replace `X-Forwarded-For` with the verified client address and `X-Forwarded-Proto` with the original connection scheme, and set `TRUNKS_TRUST_LOOPBACK_PROXY=1`. Leave it unset for other setups until the hosting provider confirms how the app receives the real client address and HTTPS scheme. Team Clock permits direct local development on loopback. Access from a tablet or another computer requires the configured HTTPS site.
-   Allow at least 5 MB of request body on `/staff` so a 4 MB event poster and its form fields reach the app. In nginx, set `client_max_body_size 5m;` inside `location = /staff` and use the same upstream and forwarded headers as the other routes.
-   If nginx runs without root, set `client_body_temp_path` to a directory writable by its service account.
-2. Run `flask --app server reset-owner-pin` using the production environment. Set an 8–12 digit owner PIN and share it privately. Changing the PIN this way ends existing owner sessions. The owner sign-in opens website settings and the Team Clock Owner Console. Create individual Team Clock accounts for employees and managers.
-3. Configure the mail provider’s STARTTLS endpoint with `TRUNKS_SMTP_HOST`, `TRUNKS_SMTP_PORT` (defaults to 587), `TRUNKS_SMTP_USER`, `TRUNKS_SMTP_PASSWORD`, `TRUNKS_MAIL_FROM`, and `TRUNKS_MAIL_TO`. Use a verified sender and the inbox approved by Trunks. Schedule `flask --app server retry-inquiry-mail` every minute under the service account with the app environment. Website settings receive inquiries immediately. The scheduled command sends new notifications and retries failed deliveries. Submit a test inquiry and check both Website settings and the inbox after the scheduled run.
-   If two runs overlap, the second reports that delivery is already running. Keep the scheduler pointed at the same private `TRUNKS_STATE` folder as the web app.
-4. Schedule `flask --app server backup` daily under the service account with the same environment. A successful run prints the path to an integrity-checked SQLite snapshot in `TRUNKS_STATE/backups`. Copy completed snapshots to private off-host storage under the venue’s retention policy. Use the restore drill below to check a snapshot before relying on it.
-5. Confirm hours, prices, holiday events, the Google listing and inquiry details with Trunks. Add the public domain in Search Console, submit `/sitemap.xml`, and update the website URL on the authorized Google Business Profile. Scan the production QR, check social previews, and confirm event times in an imported calendar.
-6. Agree on the launch date and the proposed 30-day support window with Trunks. Record the contact for menu, event, and inquiry issues during that period.
+The screen, live CSV and Pride Ledger show seconds in elapsed durations when needed, so the visible rows add to the displayed total. The CSV keeps its existing column order and appends **Elapsed seconds** for precise totals. **Duration hours** and **Duration minutes** remain whole-hour/minute components; use **Elapsed seconds** when summing exact recorded durations. Previously saved archives keep their original format and bytes.
 
-## Verify a backup restore
+Choose **Print or save PDF** for the Pride Ledger. Use US Letter, Landscape, and turn off the browser's own headers and footers. Check the preview before printing. Choose the CSV download for spreadsheet work.
 
-1. Give the service account a new private directory on a separate volume. Copy a completed snapshot into that directory as `bar.sqlite`, keeping its owner-only permissions. Keep the original state directory available for rollback.
-2. Start a separate loopback instance with `TRUNKS_STATE` set to the restore directory. Leave SMTP unconfigured and use a temporary owner PIN for the drill.
-3. Check that `/menu` has no drink prices, and verify a saved event, the daily happy-hour times, and a known inquiry in `/staff`. In Team Clock, verify a known employee, completed shift, and submitted earnings report. Everyone must sign in again. Issue fresh setup codes for employees whose invitations were still pending. Restored state uses the saved daily schedule and delivery retries start empty. Review any records created after the backup timestamp separately.
-4. Stop the drill instance. For an approved production recovery, point the service at the verified restore directory during a maintenance window, confirm sign-in and the public pages, and switch back to the previous directory if the checks fail.
+When correcting an existing timecard, review its original times, enter the corrected times and a reason, then save. Corrections stay in the audit history. If no timecard exists, retain the paper record and contact Trunks IT. This pilot does not provide **Record a missed shift**.
+
+## Saved weekly reports and recovery
+
+**Saved reports and export status** shows pending, failed and completed weekly archives when IT has configured the private reporting service. Select **Retry** for a failed export. If another export is running, wait and refresh. A completed archive keeps the values it had when saved; later corrections appear in a new live report.
+
+If a saved file cannot be verified, contact Trunks IT to restore its verified backup. Repeated retries preserve completed archives. The web service and scheduled export process need the same durable private archive storage.
+
+**Clear updates** removes recent notices from the owner's list while preserving audit history. Use **Refresh overview** to check the latest activity. Sign out when finished.
+
+If an owner sign-in expires while editing, sign back in in the same window within fifteen minutes to recover the temporary draft. Review it before saving. Changed records are shown for comparison. PINs and setup codes must be entered again. Reloading or closing the window discards this temporary draft.
+
+## Customer content and IT handoff
+
+Drink names, happy-hour hours, events, photographs and contact links are customer content. Publishing reviewed changes to the Vercel customer site requires a fresh public export/build from the intended saved content source. A change saved in a local content editor needs that publishing step before customers see it. Drink prices stay private.
+
+Before pilot launch, Trunks IT must verify the intended staff deployment, hosted database patches and permissions, durable weekly archives, scheduled retries and managed backup recovery. Complete the unassisted owner walkthrough and on-site iMac, reader/card/keyfob, phone QR and paper printer checks separately. Physical NFC work remains deferred while the PIN-based pilot is validated.

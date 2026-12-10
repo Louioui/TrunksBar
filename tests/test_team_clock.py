@@ -372,6 +372,26 @@ class TeamClockTest(unittest.TestCase):
         self.assertIn(b'QR code not recognized', unknown_qr.data)
         self.assertNotIn(token.encode(), unknown_qr.data)
 
+    def test_badge_enrollment_closes_the_connection_after_success_or_rejection(self):
+        import sqlite3
+        from nfc_bridge import enroll
+        self.add('Security')
+        self.add('Security')
+        with self.server.app.app_context():
+            path = self.server.db().execute('PRAGMA database_list').fetchone()[2]
+        for member, rejected in ((1, False), (2, True)):
+            connection = sqlite3.connect(path)
+            with patch('nfc_bridge.sqlite3.connect', return_value=connection):
+                if rejected:
+                    with self.assertRaisesRegex(ValueError, 'already assigned'):
+                        enroll(path, member, '04A1B2C3')
+                else:
+                    enroll(path, member, '04A1B2C3')
+            with self.assertRaisesRegex(sqlite3.ProgrammingError, 'closed database'):
+                connection.execute('SELECT 1')
+        with self.server.app.app_context():
+            self.assertEqual(self.server.db().execute("SELECT member FROM team_badges WHERE status='Active'").fetchone()[0], 1)
+
     def test_fake_acr122u_and_qr_scans_sign_in_directly_and_replacement_revokes_old_card(self):
         from nfc_bridge import credential, enroll, issue_qr
         self.add('Bartender')
@@ -1702,7 +1722,16 @@ class TeamClockTest(unittest.TestCase):
             self.assertEqual(tuple(shift), ('Sample employee', 10000))
 
     def test_backup_restore_keeps_timecard_review_and_late_tip_reason(self):
+        from team_clock import badge_digest
+
         self.add('Bartender')
+        badge = secrets.token_urlsafe(32)
+        disabled = secrets.token_urlsafe(32)
+        with self.server.app.app_context(), self.server.db() as db:
+            for code, status in ((badge, 'Active'), (disabled, 'Disabled')):
+                db.execute("""INSERT INTO team_badges(member,kind,digest,qr_token,issued,status)
+                              VALUES (1, 'QR', ?, ?, ?, ?)""",
+                           (badge_digest(code), code, int(time.time()), status))
         self.assertEqual(self.login().status_code, 303)
         self.seed_timecard(started='2025-01-10T18:00', ended='2025-01-10T23:00', reason='Paper times')
         self.assertEqual(self.post(self.owner, '/owner/team', action='record-missing-tip', shift=1,
@@ -1711,6 +1740,13 @@ class TeamClockTest(unittest.TestCase):
                                    version='0:0:0').status_code, 303)
         snapshot = self.server.app.test_cli_runner().invoke(args=['backup'])
         self.assertEqual(snapshot.exit_code, 0, snapshot.output)
+        snapshot_bytes = Path(snapshot.output.strip()).read_bytes()
+        self.assertNotIn(badge.encode(), snapshot_bytes)
+        self.assertNotIn(disabled.encode(), snapshot_bytes)
+        with self.server.app.app_context():
+            self.assertEqual(self.server.db().execute(
+                "SELECT qr_token FROM team_badges WHERE status='Active'"
+            ).fetchone()[0], badge)
         with tempfile.TemporaryDirectory() as restored:
             shutil.copyfile(snapshot.output.strip(), Path(restored) / 'bar.sqlite')
             with patch.dict(os.environ, {'TRUNKS_STATE': restored}):
@@ -1719,6 +1755,12 @@ class TeamClockTest(unittest.TestCase):
                 spec.loader.exec_module(server)
             with server.app.app_context():
                 self.assertEqual(server.db().execute('SELECT COUNT(*) FROM team_sessions').fetchone()[0], 0)
+                badges = server.db().execute(
+                    'SELECT digest, qr_token, status FROM team_badges ORDER BY id'
+                ).fetchall()
+                self.assertEqual([tuple(row) for row in badges], [
+                    (badge_digest(badge), None, 'Active'), (badge_digest(disabled), None, 'Disabled'),
+                ])
             owner = server.app.test_client()
             owner.get('/staff')
             self.assertEqual(self.post(owner, '/staff', action='login', password='92617304').status_code, 303)
@@ -1726,6 +1768,33 @@ class TeamClockTest(unittest.TestCase):
             self.assertIn(b'Timecard reviewed by owner', report)
             self.assertIn(b'Verified after POS recovery', report)
             self.assertIn(b'Reported bartender tips $100.00', report)
+
+    def test_cli_qr_badge_file_is_private_and_failed_publish_preserves_active_badge(self):
+        import stat
+        from nfc_bridge import issue_qr
+
+        self.add('Security')
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / 'badge.png'
+            target.write_bytes(b'old file')
+            target.chmod(0o644)
+            database_path = self.server.STATE / 'bar.sqlite'
+            issue_qr(database_path, 1, target)
+            original = target.read_bytes()
+            self.assertTrue(original.startswith(b'\x89PNG'))
+            self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o600)
+            with self.server.app.app_context():
+                original_id = self.server.db().execute(
+                    "SELECT id FROM team_badges WHERE status='Active'"
+                ).fetchone()[0]
+            with patch('nfc_bridge.Path.replace', side_effect=OSError('Synthetic publish failure')):
+                with self.assertRaises(OSError):
+                    issue_qr(database_path, 1, target)
+            self.assertEqual(target.read_bytes(), original)
+            self.assertEqual(list(Path(temporary).iterdir()), [target])
+            with self.server.app.app_context():
+                rows = self.server.db().execute('SELECT id,status FROM team_badges').fetchall()
+                self.assertEqual([tuple(row) for row in rows], [(original_id, 'Active')])
 
     def test_owner_schedule_resolves_repeated_hour_and_preserves_a_saved_choice(self):
         self.add('Security')

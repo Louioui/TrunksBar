@@ -1,3 +1,46 @@
+for (const artwork of document.querySelectorAll('[data-event-artwork]')) {
+  const image = artwork.querySelector('.event-poster');
+  const fallback = artwork.querySelector('.event-artwork-fallback');
+  const status = artwork.querySelector('[data-artwork-status]');
+  const retry = artwork.querySelector('[data-artwork-retry]');
+  const source = image.getAttribute('src');
+  let timeout;
+  function unavailable() {
+    clearTimeout(timeout);
+    image.hidden = true;
+    fallback.hidden = false;
+    status.textContent = 'Event artwork is unavailable. The event details below are still available.';
+    retry.hidden = false;
+  }
+  function loaded() {
+    clearTimeout(timeout);
+    if (!image.naturalWidth) return unavailable();
+    const hadFocus = document.activeElement === retry;
+    image.hidden = false;
+    fallback.hidden = true;
+    retry.hidden = true;
+    status.textContent = '';
+    if (hadFocus) artwork.focus({preventScroll: true});
+  }
+  function waiting() {
+    clearTimeout(timeout);
+    timeout = setTimeout(unavailable, 12000);
+  }
+  image.addEventListener('load', loaded);
+  image.addEventListener('error', unavailable);
+  retry.addEventListener('click', () => {
+    retry.hidden = true;
+    status.textContent = 'Loading event artwork…';
+    artwork.focus({preventScroll: true});
+    const url = new URL(source, location.href);
+    url.searchParams.set('artwork_retry', Date.now().toString());
+    image.src = url.href;
+    waiting();
+  });
+  if (image.complete) loaded();
+  else waiting();
+}
+
 const countdown = document.querySelector('.countdown');
 if (countdown) {
   const eventClock = window.venueClock || { now: Date.now, sync() {} };

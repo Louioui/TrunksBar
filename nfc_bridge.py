@@ -6,7 +6,9 @@ import os
 import re
 import secrets
 import sqlite3
+import tempfile
 import time
+from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
@@ -72,7 +74,7 @@ def credential(uid):
 
 
 def enroll(db_path, member, uid):
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn, conn:
         conn.execute('BEGIN IMMEDIATE')
         if not conn.execute('SELECT 1 FROM team_members WHERE id=? AND active=1', (member,)).fetchone():
             raise ValueError('Employee ID is not active')
@@ -98,26 +100,34 @@ def enroll(db_path, member, uid):
 def issue_qr(db_path, member, output):
     import qrcode
     code = secrets.token_urlsafe(32)
-    with sqlite3.connect(db_path) as conn:
-        conn.execute('BEGIN IMMEDIATE')
-        if not conn.execute('SELECT 1 FROM team_members WHERE id=? AND active=1', (member,)).fetchone():
-            raise ValueError('Employee ID is not active')
-        now = int(time.time())
-        retired = conn.execute("""UPDATE team_badges SET status='Disabled',retired=?
-            WHERE member=? AND kind='QR' AND status='Active' RETURNING id""",
-            (now, member)).fetchall()
-        conn.executemany('DELETE FROM team_sessions WHERE badge=?', ((row[0],) for row in retired))
-        conn.executemany('INSERT INTO team_badge_events(badge,at,status,note) VALUES (?,?,?,?)',
-                         ((row[0], now, 'Disabled', 'Owner replaced QR credential') for row in retired))
-        conn.execute("""INSERT INTO team_badges(member,kind,digest,qr_token,issued,status)
-            VALUES (?, 'QR', ?, ?, ?, 'Active')""",
-            (member, badge_digest(code), code, now))
-        conn.execute('INSERT INTO team_audit VALUES (?,?,?)',
-                     (now, member, 'Owner replaced QR credential' if retired else 'Owner issued QR credential'))
     output = Path(output)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    qrcode.make(code).save(output)
-    output.chmod(0o600)
+    output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    pending = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=output.parent, prefix='.badge-', delete=False) as staged:
+            pending = Path(staged.name)
+            qrcode.make(code).save(staged, format='PNG')
+        with closing(sqlite3.connect(db_path)) as conn, conn:
+            conn.execute('BEGIN IMMEDIATE')
+            if not conn.execute('SELECT 1 FROM team_members WHERE id=? AND active=1', (member,)).fetchone():
+                raise ValueError('Employee ID is not active')
+            now = int(time.time())
+            retired = conn.execute("""UPDATE team_badges SET status='Disabled',retired=?
+                WHERE member=? AND kind='QR' AND status='Active' RETURNING id""",
+                (now, member)).fetchall()
+            conn.executemany('DELETE FROM team_sessions WHERE badge=?', ((row[0],) for row in retired))
+            conn.executemany('INSERT INTO team_badge_events(badge,at,status,note) VALUES (?,?,?,?)',
+                             ((row[0], now, 'Disabled', 'Owner replaced QR credential') for row in retired))
+            conn.execute("""INSERT INTO team_badges(member,kind,digest,qr_token,issued,status)
+                VALUES (?, 'QR', ?, ?, ?, 'Active')""",
+                (member, badge_digest(code), code, now))
+            conn.execute('INSERT INTO team_audit VALUES (?,?,?)',
+                         (now, member, 'Owner replaced QR credential' if retired else 'Owner issued QR credential'))
+            # A failed publish rolls back the badge replacement.
+            pending.replace(output)
+    finally:
+        if pending is not None:
+            pending.unlink(missing_ok=True)
     return output
 
 

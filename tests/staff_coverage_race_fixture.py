@@ -1,0 +1,171 @@
+"""Coverage conflicts against the real schema in disposable PostgreSQL."""
+
+import secrets
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from threading import Barrier
+from time import monotonic, sleep
+from uuid import UUID, uuid4
+from unittest.mock import Mock
+
+import psycopg
+from flask import Flask
+
+from staff_api import staff_api
+from staff_repository import StaffRepository
+
+
+def check_coverage_races(dsn, repetitions=100):
+    assert 1 <= repetitions <= 1000
+    repository = StaffRepository(dsn + " user=trunks_staff_test_login", require_tls=False,
+                                 pin_lookup_key=secrets.token_bytes(32))
+    owner, organization = uuid4(), uuid4()
+    start = datetime.now(timezone.utc) + timedelta(days=10)
+    with psycopg.connect(dsn) as connection:
+        connection.execute("insert into auth.users values (%s)", (owner,))
+        connection.execute("insert into trunks_staff.organizations(id,name) values (%s,'Synthetic coverage')", (organization,))
+        connection.execute("insert into trunks_staff.owner_users(id,organization_id,display_name) values (%s,%s,'Synthetic owner')",
+                           (owner, organization))
+    original = repository.create_employee(owner, "TB-8801", "Synthetic original", "Security")
+    replacement = repository.create_employee(owner, "TB-8802", "Synthetic replacement", "Security")
+    assert repository.reset_employee_pin(owner, replacement, "788002")
+    token = repository.sign_in_with_pin("788002", client_address="192.0.2.88")
+    assert token
+    app = Flask(__name__)
+    app.register_blueprint(staff_api(Mock(), repository))
+
+    def query(sql, args):
+        # Employee responses cross the real Flask authorization/session path;
+        # owner operations use the restricted database backend role below.
+        if "respond_to_coverage" in sql:
+            _, request = args
+            accept = "true" in sql
+            result = app.test_client().post(
+                f"/api/staff/team/coverage/{request}/response", json={"accept": accept},
+                headers={"Authorization": "Bearer " + token},
+            )
+            assert result.status_code in (200, 404, 409), (result.status_code, result.json)
+            return ("ok", result.json["status"]) if result.status_code == 200 else ("P0001", None)
+        try:
+            return "ok", repository._scalar(sql, args)
+        except psycopg.DatabaseError as error:
+            return error.sqlstate, None
+
+    def fixture(index):
+        shift, request = uuid4(), uuid4()
+        begins = start + timedelta(hours=2 * index)
+        repository.assign_shift(owner, original, shift, "Security", begins, begins + timedelta(hours=1))
+        repository._scalar("select trunks_staff.offer_coverage(%s,%s,'TB-8802',%s)", (original, shift, request))
+        return shift, request
+
+    # A shift change and employee response must use a consistent lock order.
+    shift, request = fixture(0)
+    with ThreadPoolExecutor(max_workers=1) as executor, psycopg.connect(dsn, autocommit=True) as observer:
+        with psycopg.connect(dsn) as editing:
+            editing.execute("select id from trunks_staff.schedules where id = %s for update", (shift,))
+            pending = executor.submit(query, "select trunks_staff.respond_to_coverage(%s,%s,true)", (replacement, request))
+            deadline = monotonic() + 3
+            while monotonic() < deadline:
+                if observer.execute("select exists(select 1 from pg_stat_activity where %s = any(pg_blocking_pids(pid)))",
+                                    (editing.info.backend_pid,)).fetchone()[0]:
+                    break
+                sleep(.01)
+            else:
+                raise AssertionError("Coverage response did not wait for the held schedule lock")
+            editing.execute("select trunks_staff.change_shift(%s,%s,1,true)", (owner, shift))
+        response = pending.result(timeout=10)
+        assert response[0] in ("P0001", "P0002"), response
+    print("Held schedule cancellation and waiting employee response completed without deadlock.", flush=True)
+
+    def race(left, right):
+        barrier = Barrier(2, timeout=5)
+
+        def run(operation):
+            barrier.wait()
+            return query(*operation)
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [executor.submit(run, operation) for operation in (left, right)]
+            return [future.result(timeout=10) for future in futures]
+
+    for index in range(1, repetitions + 1):
+        for family in range(3):
+            shift, request = fixture(index * 3 + family)
+            if family == 0:
+                results = race(("select trunks_staff.respond_to_coverage(%s,%s,true)", (replacement, request)),
+                               ("select trunks_staff.respond_to_coverage(%s,%s,false)", (replacement, request)))
+            elif family == 1:
+                repository._scalar("select trunks_staff.respond_to_coverage(%s,%s,true)", (replacement, request))
+                results = race(("select trunks_staff.decide_coverage(%s,%s,true)", (owner, request)),
+                               ("select trunks_staff.decide_coverage(%s,%s,false)", (owner, request)))
+            else:
+                results = race(("select trunks_staff.respond_to_coverage(%s,%s,true)", (replacement, request)),
+                               ("select trunks_staff.change_shift(%s,%s,1,true)", (owner, shift)))
+            assert all(result[0] in ("ok", "P0001", "P0002") for result in results), results
+            if family < 2:
+                assert sum(result[0] == "ok" for result in results) == 1, results
+            else:
+                assert results[1][0] == "ok", results
+            with psycopg.connect(dsn) as connection:
+                state, assigned, status = connection.execute(
+                    "select c.status,s.employee_id,s.status from trunks_staff.coverage_requests c "
+                    "join trunks_staff.schedules s on s.id=c.schedule_id where c.id=%s", (request,),
+                ).fetchone()
+                if family == 0:
+                    assert state in ("Accepted", "Declined") and assigned == original
+                elif family == 1:
+                    assert state in ("Approved", "Denied")
+                    assert assigned == (replacement if state == "Approved" else original)
+                else:
+                    assert state == "Cancelled" and status == "cancelled" and assigned == original
+                audit = dict(connection.execute(
+                    "select action,count(*) from trunks_staff.audit_events where entity_id=%s group by action", (request,),
+                ).fetchall())
+                assert audit["coverage_offered"] == 1 and all(count == 1 for count in audit.values()), audit
+                if family < 2:
+                    assert sum(audit.get(action, 0) for action in ("coverage_accepted", "coverage_declined")) == 1
+                if family == 1:
+                    assert sum(audit.get(action, 0) for action in ("coverage_approved", "coverage_denied")) == 1
+        if index % 10 == 0:
+            print(f"Coverage races: {index}/{repetitions} repetitions per family passed.", flush=True)
+    print(f"Passed {repetitions * 3} coverage races with final assignment and audit checks.", flush=True)
+
+    # Offers name one employee. A second employee cannot claim that same offer,
+    # and two competing offers for one shift cannot create two replacements.
+    another=repository.create_employee(owner,'TB-8803','Synthetic second replacement','Security')
+    assert repository.reset_employee_pin(owner,another,'788003')
+    assert repository.reset_employee_pin(owner,original,'788001')
+    another_token=repository.sign_in_with_pin('788003',client_address='192.0.2.89')
+    original_token=repository.sign_in_with_pin('788001',client_address='192.0.2.90')
+    def parallel_api(left,right):
+        gate=Barrier(2,timeout=5)
+        def invoke(operation):
+            gate.wait()
+            path,body,credential=operation
+            return app.test_client().post('/api/staff/team/'+path,json=body,
+                headers={'Authorization':'Bearer '+credential})
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            pending=[executor.submit(invoke,operation) for operation in (left,right)]
+            return [job.result(timeout=10) for job in pending]
+    for index in range(repetitions):
+        shift,request=fixture(1000+index*4)
+        path=f'coverage/{request}/response'
+        responses=parallel_api((path,{'accept':True},token),(path,{'accept':True},another_token))
+        assert [response.status_code for response in responses]==[200,404],[(r.status_code,r.json) for r in responses]
+        with psycopg.connect(dsn) as connection:
+            assert connection.execute('select status,offered_to_employee_id from trunks_staff.coverage_requests where id=%s',(request,)).fetchone()==('Accepted',replacement)
+            assert connection.execute("select count(*) from trunks_staff.audit_events where entity_id=%s and action='coverage_accepted'",(request,)).fetchone()==(1,)
+        other_shift=uuid4()
+        begins=start+timedelta(hours=(1001+index*4)*2)
+        repository.assign_shift(owner,original,other_shift,'Security',begins,begins+timedelta(hours=1))
+        offers=[{'request_id':str(uuid4()),'shift_id':str(other_shift),'teammate_code':code} for code in ('TB-8802','TB-8803')]
+        responses=parallel_api(('coverage',offers[0],original_token),('coverage',offers[1],original_token))
+        assert sorted(r.status_code for r in responses)==[200,409],[(r.status_code,r.json) for r in responses]
+        winner=next(i for i,response in enumerate(responses) if response.status_code==200)
+        with psycopg.connect(dsn) as connection:
+            rows=connection.execute('select id,offered_to_employee_id,status from trunks_staff.coverage_requests where schedule_id=%s',(other_shift,)).fetchall()
+            assert rows==[(UUID(offers[winner]['request_id']), (replacement,another)[winner], 'Offered')]
+            assert connection.execute("select count(*) from trunks_staff.audit_events where entity_id=%s and action='coverage_offered'",(rows[0][0],)).fetchone()==(1,)
+        if (index+1)%10==0:
+            print(f'Competing employee/offer races: {index+1}/{repetitions} per family passed.',flush=True)
+    print(f'Passed {repetitions*2} additional competing employee/offer races.',flush=True)

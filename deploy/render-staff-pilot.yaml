@@ -1,0 +1,47 @@
+# Free synthetic owner-usability trial only. Import explicitly as a Blueprint.
+# No persistent disk, paid worker, automatic deployment or archived report job.
+# Fill private values in Render; never commit them here.
+services:
+  - type: web
+    name: trunks-staff-pilot
+    runtime: python
+    repo: https://github.com/Louioui/TrunksBar
+    branch: Master
+    region: oregon
+    plan: free
+    numInstances: 1
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn --config gunicorn_render.py server:app
+    healthCheckPath: /healthz
+    autoDeployTrigger: off
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.11
+      - key: TRUNKS_ENV
+        value: test
+      - key: TRUNKS_SUPABASE_API
+        value: '1'
+      - key: TRUNKS_STAFF_ONLY
+        value: '1'
+      - key: TRUNKS_ENABLE_SIMULATED_BADGES
+        value: '0'
+      - key: TRUNKS_STATE
+        value: /tmp/trunks-staff-pilot
+      - key: PGSSLROOTCERT
+        value: /opt/render/project/src/config/supabase-ca.crt
+      - key: TRUNKS_PUBLIC_URL
+        sync: false
+      - key: SUPABASE_URL
+        value: https://nggdfbegihlthuaoiasz.supabase.co
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: TRUNKS_STAFF_DATABASE_URL
+        sync: false
+      - key: TRUNKS_STAFF_PIN_LOOKUP_KEY
+        sync: false
+      - key: TRUNKS_STAFF_OWNER_ID
+        sync: false
+      - key: TRUNKS_STAFF_OWNER_EMAIL
+        sync: false
+      - key: TRUNKS_STAFF_OWNER_AUTH_PASSWORD
+        sync: false

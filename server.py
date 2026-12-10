@@ -320,6 +320,9 @@ def secret(name, generate=lambda: secrets.token_urlsafe(24)):
         return value
 
 app = Flask(__name__, static_folder=None)
+STAFF_ONLY = os.environ.get('TRUNKS_STAFF_ONLY') == '1'
+if STAFF_ONLY and os.environ.get('TRUNKS_SUPABASE_API') != '1':
+    raise RuntimeError('Staff-only hosting requires the Supabase staff API.')
 app.secret_key = secret('session-key')
 OWNER_PIN_PATTERN = re.compile(r'[0-9]{8,12}')
 configured_owner_pin = os.environ.get('TRUNKS_OWNER_PIN')
@@ -337,6 +340,77 @@ GROUP_FIELD_LIMITS = {'name': 120, 'email': 254, 'note': 1200}
 app.config.update(MAX_CONTENT_LENGTH=16384, SESSION_COOKIE_SAMESITE='Strict')
 app.config.update(SESSION_COOKIE_SECURE=PUBLIC_URL.startswith('https://'),
                   PERMANENT_SESSION_LIFETIME=timedelta(hours=8), TEMPLATES_AUTO_RELOAD=True)
+if os.environ.get('TRUNKS_SUPABASE_API') == '1':
+    import click
+    from psycopg import Error as StaffDatabaseError
+    from staff_api import staff_api
+    from staff_auth import OWNER_PIN as STAFF_OWNER_PIN, OwnerPinLogin, SupabaseOwnerAuth
+    from staff_config import validate_staff_configuration
+    from staff_reports import run_scheduled_weekly_csv, write_weekly_csv
+    from staff_repository import StaffRepository
+
+    required = ('SUPABASE_URL', 'SUPABASE_ANON_KEY', 'TRUNKS_STAFF_DATABASE_URL', 'TRUNKS_STAFF_PIN_LOOKUP_KEY')
+    missing = [name for name in required if not os.environ.get(name)]
+    if missing:
+        raise RuntimeError('Missing staff API configuration: ' + ', '.join(missing))
+    enable_simulation = validate_staff_configuration(os.environ)
+    report_job = os.environ.get('TRUNKS_STAFF_REPORT_JOB') == '1'
+    owner_pin_login = None if report_job else OwnerPinLogin.from_environment(os.environ)
+    repository = StaffRepository(
+        os.environ['TRUNKS_STAFF_DATABASE_URL'],
+        pin_lookup_key=os.environ['TRUNKS_STAFF_PIN_LOOKUP_KEY'].encode('utf-8'),
+    )
+    if not report_job:
+        owner_auth = SupabaseOwnerAuth(
+            os.environ['SUPABASE_URL'], os.environ['SUPABASE_ANON_KEY'], repository, pin_login=owner_pin_login,
+        )
+        app.register_blueprint(staff_api(
+            owner_auth, repository,
+            enable_simulation=enable_simulation,
+            weekly_archive_dir=os.environ.get('TRUNKS_STAFF_REPORT_DIR'),
+            owner_pin_only=owner_pin_login is not None,
+        ))
+
+    @app.cli.command('reset-staff-owner-pin')
+    def reset_staff_owner_pin():
+        """Set the Supabase staff owner's PIN and revoke current owner sessions."""
+        admin_url = os.environ.get('TRUNKS_STAFF_ADMIN_DATABASE_URL')
+        if owner_pin_login is None or not admin_url:
+            raise click.ClickException('Configure the staff owner and the operation-only staff administrator connection.')
+        try:
+            validate_staff_configuration({**os.environ, 'TRUNKS_STAFF_DATABASE_URL': admin_url})
+        except RuntimeError:
+            raise click.ClickException('The administrator connection must match the configured staff project.') from None
+        pin = click.prompt('New staff owner PIN', hide_input=True, confirmation_prompt=True)
+        if not STAFF_OWNER_PIN.fullmatch(pin):
+            raise click.ClickException('Use a randomly chosen owner PIN of 10 to 12 digits.')
+        admin_repository = StaffRepository(
+            admin_url, pin_lookup_key=os.environ['TRUNKS_STAFF_PIN_LOOKUP_KEY'].encode('utf-8'),
+        )
+        try:
+            updated = admin_repository.reset_owner_pin(owner_pin_login.owner_id, pin)
+        except StaffDatabaseError:
+            raise click.ClickException('The staff owner PIN could not be changed. Check the project and migration.') from None
+        if not updated:
+            raise click.ClickException('The configured user is not an active staff owner in this project.')
+        click.echo('Staff owner PIN updated. Previous Owner Console sessions ended.')
+
+    @app.cli.command('export-weekly-staff-csv')
+    @click.option('--owner-id', required=True, type=click.UUID, envvar='TRUNKS_STAFF_REPORT_OWNER')
+    @click.option('--output-dir', required=True, type=click.Path(file_okay=False),
+                  envvar='TRUNKS_STAFF_REPORT_DIR')
+    @click.option('--scheduled', is_flag=True, help='Archive the oldest week due. Weeks become eligible Monday at 6 AM Pacific.')
+    def export_weekly_staff_csv(owner_id, output_dir, scheduled):
+        """Generate a private staff CSV for a completed Pacific week."""
+        try:
+            export = run_scheduled_weekly_csv if scheduled else write_weekly_csv
+            result = export(repository, owner_id, output_dir)
+        except (ValueError, OSError, StaffDatabaseError) as error:
+            raise click.ClickException('Weekly export failed. Check the active owner, database and private output directory.') from error
+        if result is not None:
+            path, count = result
+            click.echo(f'{path.name} saved ({count} timecards).')
+
 if os.environ.get('TRUNKS_TRUST_LOOPBACK_PROXY') == '1':
     direct_app = app.wsgi_app
     proxied_app = ProxyFix(direct_app, x_for=1, x_proto=1)
@@ -522,8 +596,12 @@ def backup():
                 destination.execute('DELETE FROM team_sessions')
                 destination.execute('DELETE FROM team_invitations')
                 destination.execute('DELETE FROM team_attempts')
+                destination.execute('UPDATE team_badges SET qr_token=NULL WHERE qr_token IS NOT NULL')
+                destination.execute('UPDATE team_members SET card=NULL WHERE card IS NOT NULL')
                 destination.execute('UPDATE settings SET happy_override=NULL,happy_override_until=NULL')
                 destination.execute('UPDATE inquiries SET notification_due=NULL WHERE notification_due IS NOT NULL')
+            # Repack the copy so free pages from historical changes do not carry old credentials.
+            destination.execute('VACUUM')
             if destination.execute('PRAGMA integrity_check(1)').fetchone() != ('ok',):
                 raise click.ClickException('The database backup did not pass its integrity check.')
         pending.replace(target)
@@ -611,6 +689,15 @@ def retry_inquiry_mail(limit):
 
 @app.before_request
 def protect():
+    if STAFF_ONLY:
+        if request.path == '/' and request.method in ('GET', 'HEAD'):
+            return redirect('/api/staff/owner/console', 302)
+        staff_static = {'/style.css', '/supabase-owner.css', '/supabase-owner.js', '/supabase-clock.js'}
+        if (request.blueprint != 'supabase_staff' and request.endpoint != 'staff_health'
+                and request.endpoint != 'asset' and request.path not in staff_static):
+            abort(404)
+    if request.blueprint == 'supabase_staff' and not request.is_secure:
+        abort(403)
     if request.blueprint == 'team' and app.config['SESSION_COOKIE_SECURE'] and not request.is_secure:
         if request.method in ('GET', 'HEAD'):
             return redirect(public_link(request.full_path.rstrip('?')), 308)
@@ -633,7 +720,8 @@ def protect():
     session.setdefault('csrf',secrets.token_urlsafe(24))
     if request.endpoint == 'staff':
         require_current_staff_session()
-    if request.method == 'POST':
+    # The Supabase API requires an explicit bearer header and ignores cookies.
+    if request.method == 'POST' and request.blueprint != 'supabase_staff':
         supplied_token = request.form.get('csrf', '').encode('utf-8')
         if not secrets.compare_digest(supplied_token, session['csrf'].encode('utf-8')):
             if request.endpoint == 'groups':
@@ -701,7 +789,9 @@ def database_error(error):
 
 @app.get('/assets/<path:name>')
 def asset(name): return send_from_directory(ROOT/'assets',name)
-@app.get('/<any(app.js,neon.js,site.js,style.css,"venue-clock.js","menu-refresh.js","team-clock.css","team-clock.js"):name>')
+@app.get('/healthz')
+def staff_health(): return {'status': 'ok'}
+@app.get('/<any(app.js,neon.js,site.js,style.css,"venue-clock.js","menu-refresh.js","team-clock.css","team-clock.js","supabase-clock.js","supabase-owner.js","supabase-owner.css"):name>')
 def static_file(name): return send_from_directory(ROOT,name)
 @app.template_filter('when')
 def when(s): return datetime.fromisoformat(s).strftime('%b %-d, %Y · %-I:%M %p')
@@ -738,12 +828,21 @@ def public_events(now=None):
     now = now if now is not None else datetime.now(timezone.utc)
     local_year = now.astimezone(LA).year
     events = []
+    invalid_event_ids = []
     for row in rows('''SELECT id,title,start,end,description,visible,annual,featured,art,version,
                        calendar_date,calendar_modified,image IS NOT NULL AS has_image
                        FROM events WHERE visible'''):
         event = dict(row)
-        start, end = (datetime.fromisoformat(event[key]) for key in ('start','end'))
-        first, last = event_instants(start, end)
+        try:
+            start, end = (datetime.fromisoformat(event[key]) for key in ('start','end'))
+            if start.tzinfo is not None or end.tzinfo is not None or end <= start:
+                raise ValueError('Invalid local event range')
+            first, last = event_instants(start, end)
+            if last <= first:
+                raise ValueError('Invalid event instant range')
+        except (TypeError, ValueError, OverflowError):
+            invalid_event_ids.append(event['id'])
+            continue
         if event['annual'] and last <= now:
             duration = end - start
             for year in range(max(start.year + 1, local_year - 1), local_year + 9):
@@ -763,6 +862,9 @@ def public_events(now=None):
                      start_instant=first, end_instant=last, art_scene=event_art_scene(event),
                      art_loop=event['art'] in GIF_ARTWORK)
         events.append(event)
+    if invalid_event_ids:
+        app.logger.warning('Public events skipped invalid dates: count=%s, event_ids=%s',
+                           len(invalid_event_ids), invalid_event_ids[:5])
     return sorted(events, key=lambda event: event['start_instant'])
 
 def upcoming(now=None):

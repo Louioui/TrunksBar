@@ -4,7 +4,7 @@
 
 Vercel publishes `public-dist` using `vercel.json`. The build copies only the
 customer snapshot in `public-site` and the public artwork in `assets`.
-The owner console and Team Clock continue to run locally. Group inquiries on
+The owner console and Team Clock are not included in this static deployment. Group inquiries on
 the public website use the bar's phone number instead of an online form.
 
 To republish local owner changes, run:
@@ -20,7 +20,48 @@ publishes employee accounts, timecards, credentials, or the database itself.
 The public schedule uses the visitor's device clock in Pacific time. It does
 not poll the local owner console. Regenerate the snapshot for new event dates.
 
+The public build validates customer page paths and rejects private export or
+backup files, hidden configuration files, symbolic links and recognizable
+privileged credentials before replacing the previous output. Run
+`python tests/public_site_browser_check.py` after building to check the local
+customer routes, menu/events/contact links, responsive gallery, failed and
+stalled photo recovery, and selected private-resource boundaries. This requires
+Playwright and Chrome in the test environment; evidence is saved outside the
+repository. The local server check does not verify the deployed Vercel site.
+
 ## Optional future full-system hosting
+
+### Free owner usability trial
+
+The user selected a free synthetic-record trial on December 9, 2026. The
+reviewable configuration is `deploy/render-staff-pilot.yaml`: one free Oregon
+Flask service, four Gunicorn threads, Supabase Pilot, dedicated staff routing,
+PIN-only owner configuration, no simulated badge form, and automatic deploys off.
+It has not yet been provisioned. Supply all `sync: false` values privately.
+Set `TRUNKS_PUBLIC_URL` to the actual HTTPS address Render assigns.
+
+Use a dedicated restricted database login and synthetic owner organization;
+keep the stable PIN lookup secret and owner Auth service password in Render's
+private environment. Install the reviewed coverage/correction lock SQL before
+the updated backend serves the Pilot. Do not use branch rehearsal credentials.
+The CA in `config/supabase-ca.crt` is Supabase's public root certificate,
+SHA-256 `700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7`;
+it is not a private key. Database hostname verification remains mandatory.
+
+Owner: `/api/staff/owner/console`. Employee: `/api/staff/team/clock`.
+The customer domain remains on Vercel. Staff data APIs require authorization.
+
+The free host can sleep and has an ephemeral filesystem. Do not set
+`TRUNKS_STAFF_REPORT_DIR` or install scheduled archive jobs for this trial.
+Current filtered CSV and Pride Ledger downloads remain available; saved weekly
+archives are disabled by configuration, as selected by the user. Supabase
+retains test employees, schedules, timecards, earnings and audit history across
+web restarts. Test sign-in, one synthetic workflow and restart persistence on
+the deployed service before giving the owner the link. This limited trial is
+not approval for collecting real employee records or full production readiness.
+
+The older paid SQLite Blueprint below is retained for reference; do not apply
+it for this free Supabase trial.
 
 Deployment status: configuration prepared; hosting has not been provisioned and
 the domain has not been pointed at a live service.
@@ -48,6 +89,13 @@ monthly quote before provisioning. The domain registration stays at Vercel.
 Use it only behind that ingress. Leave `TRUNKS_TRUST_LOOPBACK_PROXY` unset.
 Automatic deploys are off so changes can be tested before a production release.
 Disk-backed deployments can briefly interrupt service during restarts.
+
+The Blueprint sets `TRUNKS_ENV=production`. When enabling the Supabase staff
+service in production, provide `TRUNKS_STAFF_PROJECT_REF` for its separate
+production project, use that project's Auth URL and database connection, and
+enroll its Owner Console PIN before switching staff to the production service.
+Set `TRUNKS_ENV=test` for a separate hosted pilot deployment.
+[Staff service configuration](supabase/README.md)
 
 ## Backups and operation
 

@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <title>Owner Console pilot | Trunks Bar</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/supabase-owner.css">
+  <script src="/supabase-owner.js" defer></script>
+</head>
+<body>
+  <main class="wrap section desk staff-pilot">
+    <h1>Owner Console pilot</h1>
+    <p id="owner-message" role="status" aria-live="polite"></p>
+    <form id="owner-login" method="post">
+      {% if owner_pin_only %}
+      <label>Owner PIN
+        <input type="password" inputmode="numeric" name="pin" pattern="[0-9]{10,12}" minlength="10" maxlength="12" autocomplete="off" required>
+      </label>
+      {% else %}
+      <label>Owner email <input type="email" name="email" autocomplete="username" required></label>
+      <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+      {% endif %}
+      <button class="btn primary">Sign in</button>
+    </form>
+    <div id="owner-dashboard" hidden>
+      <button class="btn" id="owner-signout">Sign out</button>
+      <button class="btn" id="owner-refresh">Refresh overview</button>
+      <section id="owner-recovered-work" aria-labelledby="owner-recovered-title" hidden>
+        <h2 id="owner-recovered-title">Your unsaved work</h2>
+        <p id="owner-recovered-message" role="status"></p>
+        <details><summary>Review the recovery copy</summary><ul id="owner-recovered-fields"></ul></details>
+        <button type="button" class="btn" id="owner-dismiss-recovery">Dismiss recovery notice</button>
+      </section>
+      <section class="owner-support" aria-labelledby="owner-support-heading">
+        <h2 id="owner-support-heading">Staff system status</h2>
+        <p id="owner-support-message" role="status"></p>
+        <dl id="owner-support-details" hidden>
+          <div><dt>Last confirmed clock-in</dt><dd id="owner-last-clock-in"></dd></div>
+          <div><dt>Last confirmed clock-out</dt><dd id="owner-last-clock-out"></dd></div>
+          <div><dt>Latest weekly CSV</dt><dd id="owner-last-archive"></dd></div>
+        </dl>
+        <p>If someone is unsure their punch saved, <a href="#owner-report">check their timecard</a> before making a correction.</p>
+      </section>
+      <section>
+        <h2>Employees</h2>
+        <form id="owner-add-employee" method="post">
+          <label>Full name <input name="full_name" maxlength="120" required></label>
+          <label>Employee ID <input name="employee_code" placeholder="TB-0001" pattern="TB-[0-9]{4,12}" required></label>
+          <label>Role
+            <select name="role" required>
+              <option value="">Choose a role</option>
+              <option>Bartender</option><option>Barback</option><option>Security</option><option>Manager</option>
+            </select>
+          </label>
+          <button class="btn primary">Add employee</button>
+        </form>
+        <ul id="owner-employees"></ul>
+        <form id="owner-reset-pin" method="post" hidden>
+          <label>Employee <select name="employee_id" required></select></label>
+          <p id="owner-access-message" role="status" aria-live="polite"></p>
+          <button type="button" class="btn" id="owner-access-refresh" hidden>Refresh employee access</button>
+          <button type="button" class="btn" id="owner-issue-setup">Create setup code</button>
+          <p>Give the employee a one-time code so they can choose their own PIN.</p>
+          <div id="owner-setup-result" hidden>
+            <p id="owner-setup-instructions"></p>
+            <output id="owner-setup-code" aria-label="One-time setup code"></output>
+            <button type="button" class="btn" id="owner-copy-setup">Copy code</button>
+            <p>The code expires in 24 hours. The employee’s previous PIN stops working when they choose a new one.</p>
+          </div>
+          <details>
+            <summary>Set PIN directly</summary>
+            <label>New personal PIN <input name="pin" type="password" inputmode="numeric" pattern="[0-9]{6,12}" autocomplete="off" required></label>
+            <p>Setting a new PIN ends the employee’s current Team Clock sessions.</p>
+            <button class="btn" type="submit">Save new PIN</button>
+          </details>
+          <button type="button" class="btn" id="owner-deactivate">Deactivate selected employee</button>
+        </form>
+      </section>
+      <section>
+        <h2>Recent updates</h2>
+        <p>Clearing these updates keeps the audit history on file.</p>
+        <button class="btn" id="owner-clear">Clear updates</button>
+        <ul id="owner-updates"></ul>
+        <details>
+          <summary>Recent audit history</summary>
+          <ul id="owner-audit"></ul>
+        </details>
+      </section>
+      <section>
+        <h2>Shift schedule</h2>
+        <form id="owner-schedule" method="post" hidden>
+          <label>Employee <select name="employee_id" required></select></label>
+          <label>Shift role
+            <select name="role" required>
+              <option value="">Choose a role</option>
+              <option>Bartender</option><option>Barback</option><option>Security</option><option>Manager</option>
+            </select>
+          </label>
+          <label>Starts (Pacific) <input type="datetime-local" name="starts_at" required></label>
+          <label>Ends (Pacific) <input type="datetime-local" name="ends_at" required></label>
+          <button class="btn primary">Assign shift and notify employee</button>
+        </form>
+        <div id="owner-assigned-shifts"></div>
+        <form id="owner-change-shift" method="post" hidden>
+          <h3 id="owner-change-title">Edit assigned shift</h3>
+          <label>New start (Pacific) <input type="datetime-local" name="starts_at" required></label>
+          <label>New end (Pacific) <input type="datetime-local" name="ends_at" required></label>
+          <button class="btn primary">Save shift changes</button>
+          <button type="button" class="btn" id="owner-cancel-shift">Cancel this shift</button>
+        </form>
+      </section>
+      <section><h2>Shift coverage</h2><div id="owner-coverage"></div></section>
+      {% if weekly_archive_enabled %}
+      <section aria-labelledby="owner-archive-heading">
+        <h2 id="owner-archive-heading">Weekly CSV archive</h2>
+        <details id="owner-archive">
+          <summary>Saved reports and export status</summary>
+          <p>Each CSV covers a Monday–Sunday period in Pacific time. For recent corrections, download a fresh CSV from Timecards.</p>
+          <p>A saved archive stays unchanged. If an export fails or is interrupted, retry it here. If another export is running, wait a moment and refresh.</p>
+          <button type="button" class="btn" id="owner-archive-refresh">Refresh saved reports</button>
+          <p id="owner-archive-status" aria-live="polite"></p>
+          <ul id="owner-archive-weeks"></ul>
+        </details>
+      </section>
+      {% endif %}
+      <section id="owner-report">
+        <h2>Timecards and reported tips</h2>
+        <p class="owner-report-screen">Timecards are grouped by the Pacific date of clock-in. Choose a date range, then download or print the results.</p>
+        <header class="owner-ledger-header">
+          <p class="owner-ledger-brand">Trunks Bar</p>
+          <h2>Team Shift Record</h2>
+          <p>Prepared for owner review · Pacific time</p>
+          <p class="owner-ledger-meta"></p>
+        </header>
+        <form id="owner-timecard-filter">
+          <label>From <input type="date" name="from"></label>
+          <label>Through <input type="date" name="through"></label>
+          <label>Employee <select name="employee_id"><option value="">All employees</option></select></label>
+          <label>Record status
+            <select name="status">
+              <option value="">All statuses</option><option value="open">Open</option>
+              <option value="complete">Complete</option><option value="corrected">Corrected</option>
+            </select>
+          </label>
+          <label>Role
+            <select name="role">
+              <option value="">All roles</option>
+              <option>Bartender</option><option>Barback</option><option>Security</option><option>Manager</option>
+            </select>
+          </label>
+          <button class="btn" type="submit">Apply filters</button>
+          <button class="btn" type="button" id="owner-last-week">Last completed week</button>
+        </form>
+        <p id="owner-report-status" aria-live="polite"></p>
+        <p id="owner-timecards-empty" hidden>No timecards in this range.</p>
+        <div id="owner-report-actions" hidden>
+          <button type="button" class="btn" id="owner-print" aria-describedby="owner-print-hint">Print or save PDF</button>
+          <button type="button" class="btn" id="owner-export">Download CSV</button>
+          <p id="owner-print-hint">For the full report, choose US Letter and Landscape in the print dialog. Turn off browser headers and footers.</p>
+        </div>
+        <div id="owner-report-summary" class="owner-report-summary" hidden aria-label="Report summary">
+          <div><span>Completed shifts</span><strong id="owner-summary-shifts">0</strong></div>
+          <div><span>Open shifts</span><strong id="owner-summary-open">0</strong></div>
+          <div><span>Corrected records</span><strong id="owner-summary-corrected">0</strong></div>
+          <div><span>Total hours</span><strong id="owner-summary-hours">0h 00m</strong></div>
+          <div><span>POS tips</span><strong id="owner-summary-pos">$0.00</strong></div>
+          <div><span>Cash tips</span><strong id="owner-summary-cash">$0.00</strong></div>
+          <div><span>Barback earnings</span><strong id="owner-summary-barback">$0.00</strong></div>
+        </div>
+        <div id="owner-report-scroll" class="owner-report-scroll" role="region" aria-label="Timecard results" tabindex="0" hidden>
+          <table id="owner-timecards-table" hidden>
+            <thead><tr>
+              <th scope="col">Employee</th><th scope="col">Role</th><th scope="col">Clock in</th>
+              <th scope="col">Clock out</th><th scope="col">Elapsed</th>
+              <th scope="col">POS tips</th><th scope="col">Cash tips</th>
+              <th scope="col">Barback earnings</th><th scope="col">Total reported</th>
+              <th scope="col">Record status</th><th scope="col" class="owner-edit">Action</th>
+            </tr></thead>
+            <tbody id="owner-timecards"></tbody>
+          </table>
+        </div>
+        <section class="owner-ledger-review" aria-label="Owner review">
+          <h3>Owner review</h3>
+          <p>Owner notes <span></span></p>
+          <p>Corrections reviewed <span></span></p>
+          <p>Owner signature <span></span> Review date <span></span></p>
+          <small>Employees report their earnings. The system records amounts without splitting tips or calculating payments.</small>
+        </section>
+        <div id="owner-print-pages"></div>
+        <form id="owner-correction" method="post" hidden>
+          <h3 id="owner-correction-title">Correct timecard</h3>
+          <p>Change the time that needs correcting. The original times and your reason stay in the audit history.</p>
+          <label>Correct clock-in (Pacific) <input type="datetime-local" name="corrected_in" required></label>
+          <label>Correct clock-out (Pacific) <input type="datetime-local" name="corrected_out" required></label>
+          <label>Reason <textarea name="reason" maxlength="500" required></textarea></label>
+          <button class="btn primary">Save correction</button>
+          <button type="button" class="btn" id="owner-cancel-correction">Cancel</button>
+        </form>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

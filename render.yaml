@@ -22,5 +22,7 @@ services:
         value: /var/data/trunks
       - key: TRUNKS_PUBLIC_URL
         value: https://trunksbar.dev
+      - key: TRUNKS_ENV
+        value: production
       - key: TRUNKS_OWNER_PIN
         sync: false

@@ -1,0 +1,148 @@
+"""Real local weekly-export retry, browser feedback and immutable download checks."""
+
+from datetime import datetime, timedelta, timezone
+from hashlib import sha256
+import json
+from pathlib import Path
+import secrets
+from tempfile import mkdtemp
+from threading import Thread
+from unittest.mock import patch
+from uuid import uuid4
+
+from flask import Flask, jsonify, request, send_from_directory
+from playwright.sync_api import sync_playwright
+import psycopg
+from werkzeug.serving import make_server
+
+from staff_api import staff_api
+from staff_auth import SupabaseOwnerAuth
+from staff_reports import list_weekly_export_jobs, run_scheduled_weekly_csv
+from staff_repository import StaffRepository
+from staff_soak_fixture import QuietHandler
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def check_export_ui(dsn):
+    evidence = Path(mkdtemp(prefix='trunks-export-ui-'))
+    print(f'Export UI evidence: {evidence}', flush=True)
+    directory = evidence/'archives'
+    repository = StaffRepository(dsn+' user=trunks_staff_test_login', require_tls=False,
+                                 pin_lookup_key=secrets.token_bytes(32))
+    owner, organization, auth_session, card = uuid4(), uuid4(), uuid4(), uuid4()
+    with psycopg.connect(dsn) as connection:
+        connection.execute('insert into auth.users values (%s)', (owner,))
+        connection.execute('insert into auth.sessions values (%s,%s)', (auth_session,owner))
+        connection.execute("insert into trunks_staff.organizations(id,name) values (%s,'Synthetic export UI')", (organization,))
+        connection.execute("insert into trunks_staff.owner_users(id,organization_id,display_name) values (%s,%s,'Synthetic owner')", (owner,organization))
+    employee = repository.create_employee(owner, 'TB-8601','Synthetic archive worker','Bartender')
+    with psycopg.connect(dsn) as connection:
+        connection.execute("""insert into trunks_staff.timecards(id,organization_id,employee_id,shift_role,clock_in_at,clock_out_at,source)
+            values (%s,%s,%s,'Bartender','2026-11-01T03:00:00Z','2026-11-01T08:00:00Z','PIN')""", (card,organization,employee))
+        connection.execute("""insert into trunks_staff.tip_reports(organization_id,employee_id,timecard_id,report_date,pos_tips,cash_tips)
+            values (%s,%s,%s,'2026-10-31',12.25,3.50)""", (organization,employee,card))
+    owner_token = 'own_'+secrets.token_urlsafe(32)
+    assert repository.create_owner_session(owner, auth_session, owner_token,datetime.now(timezone.utc)+timedelta(minutes=30))
+    with patch.object(repository,'owner_timecards',side_effect=psycopg.OperationalError('Synthetic query outage')):
+        try:
+            run_scheduled_weekly_csv(repository,owner,directory,now=datetime(2026,11,3,16,tzinfo=timezone.utc))
+        except psycopg.OperationalError:
+            pass
+        else:
+            raise AssertionError('The failed export unexpectedly succeeded')
+    assert list_weekly_export_jobs(directory,organization)[0]['status']=='failed'
+    app = Flask(__name__,template_folder=str(ROOT/'templates'))
+    app.register_blueprint(staff_api(SupabaseOwnerAuth('https://export-ui.example.invalid','synthetic',repository),
+                                     repository,weekly_archive_dir=directory,owner_pin_only=True))
+    simulated_outages = [1]
+    @app.before_request
+    def one_api_failure():
+        if request.path.endswith('/2026-10-26/retry') and simulated_outages[0]:
+            simulated_outages[0] -= 1
+            return jsonify(error='The weekly export is temporarily unavailable. Try again.'),503
+    @app.get('/<path:path>')
+    def asset(path):
+        if path in ('style.css','supabase-owner.css','supabase-owner.js'):
+            return send_from_directory(ROOT,path)
+        if path.startswith('assets/'):
+            return send_from_directory(ROOT/'assets',path[7:])
+        if path=='favicon.ico':
+            return '',204
+        return '',404
+    server=make_server('127.0.0.1',0,app,threaded=True,request_handler=QuietHandler)
+    thread=Thread(target=server.serve_forever,daemon=True)
+    thread.start()
+    errors=[]
+    console=[]
+    try:
+        with sync_playwright() as p:
+            browser=p.chromium.launch(channel='chrome',headless=True)
+            def open_console(width):
+                page=browser.new_page(viewport={'width':width,'height':850},accept_downloads=True)
+                page.route('**/api/staff/owner/sign-in',lambda route:route.fulfill(json={'token':owner_token}))
+                page.on('pageerror',lambda error:errors.append(str(error)))
+                page.on('console',lambda entry:console.append(entry.text) if entry.type=='error' else None)
+                page.goto(f'http://127.0.0.1:{server.server_port}/api/staff/owner/console')
+                assert page.title()=='Owner Console pilot | Trunks Bar'
+                page.locator('#owner-login [name=pin]').fill('7943216851')
+                page.locator('#owner-login button').click()
+                page.wait_for_selector('#owner-dashboard:not([hidden])')
+                page.locator('#owner-archive summary').click()
+                return page
+            page=open_console(390)
+            retry=page.get_by_role('button',name='Retry Oct 26, 2026 to Nov 1, 2026 export')
+            retry.wait_for()
+            assert 'Needs attention' in page.locator('#owner-archive-weeks').inner_text()
+            retry.click()
+            page.locator('#owner-archive-status').get_by_text('temporarily unavailable',exact=False).wait_for()
+            assert retry.is_enabled()
+            assert list_weekly_export_jobs(directory,organization)[0]['status']=='failed'
+            page.locator('#owner-archive-status').scroll_into_view_if_needed()
+            page.screenshot(path=str(evidence/'mobile-export-failure.png'))
+            retry.click()
+            page.locator('#owner-archive-status').get_by_text('Weekly CSV saved.',exact=False).wait_for()
+            job,=list_weekly_export_jobs(directory,organization)
+            assert (job['status'],job['attempts'],job['row_count'])==('completed',2,1)
+            archive=directory/str(organization)/job['filename']
+            original=archive.read_bytes()
+            assert sha256(original).hexdigest()==job['sha256']
+            assert b'12.25' in original and b'3.50' in original
+            assert not page.get_by_role('button',name='Retry Oct 26, 2026 to Nov 1, 2026 export').count()
+            def download(page):
+                with page.expect_download() as pending:
+                    page.get_by_role('button',name='Download Oct 26, 2026 to Nov 1, 2026 CSV').click()
+                downloaded=pending.value
+                assert downloaded.suggested_filename==job['filename']
+                assert Path(downloaded.path()).read_bytes()==original
+            download(page)
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            page.locator('#owner-archive-status').scroll_into_view_if_needed()
+            page.screenshot(path=str(evidence/'mobile-export-saved.png'))
+            page.set_viewport_size({'width':320,'height':850})
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            page.screenshot(path=str(evidence/'narrow-export-saved.png'))
+            with psycopg.connect(dsn) as connection:
+                connection.execute('update trunks_staff.tip_reports set pos_tips=99 where timecard_id=%s',(card,))
+            desktop=open_console(1180)
+            desktop.get_by_role('button',name='Download Oct 26, 2026 to Nov 1, 2026 CSV').wait_for()
+            desktop.locator('#owner-archive-refresh').click()
+            download(desktop)
+            desktop.locator('#owner-archive-status').scroll_into_view_if_needed()
+            desktop.screenshot(path=str(evidence/'desktop-export-saved.png'))
+            assert archive.read_bytes()==original
+            assert not errors,errors
+            unexpected=[line for line in console if '503 (SERVICE UNAVAILABLE)' not in line]
+            assert not unexpected,unexpected
+            assert len(console)<=1,console
+            browser.close()
+        result={'result':'passed','viewports':[320,390,1180],'initial_query_failure_recorded':True,
+            'temporary_retry_api_failure_recovered':True,'api_and_database_retry':'real local PostgreSQL',
+            'browser_provider_login':'stubbed; later requests use stored owner session',
+            'attempts':job['attempts'],'row_count':job['row_count'],'archive_sha256':job['sha256'],
+            'later_tip_change_preserved_archive':True,'unexpected_browser_errors':0}
+        (evidence/'result.json').write_text(json.dumps(result,indent=2))
+        print(json.dumps(result),flush=True)
+    finally:
+        server.shutdown()
+        thread.join(timeout=5)

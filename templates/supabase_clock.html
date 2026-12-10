@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <title>Team Clock pilot | Trunks Bar</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/supabase-clock.js" defer></script>
+</head>
+<body>
+  <main class="wrap section desk staff-pilot">
+    <h1>Team Clock pilot</h1>
+    <p id="clock-message" role="status" aria-live="polite"></p>
+    <form id="pin-form" method="post">
+      <label>Personal PIN
+        <input name="pin" type="password" inputmode="numeric" autocomplete="off" pattern="[0-9]{6,12}" minlength="6" maxlength="12" aria-describedby="pin-help" required>
+      </label>
+      <p id="pin-help">Enter your 6–12 digit PIN. Card, keyfob, and QR readers are unavailable on this pilot screen.</p>
+      <button class="btn primary">Sign in with PIN</button>
+    </form>
+    <details id="clock-pin-setup">
+      <summary>Set up your PIN</summary>
+      <form id="clock-setup-form" method="post">
+        <p>Enter the one-time code your manager gave you, then choose a personal PIN.</p>
+        <label>Setup code
+          <input name="setup_code" type="password" autocomplete="off" autocapitalize="characters" maxlength="32" required>
+        </label>
+        <label>New PIN
+          <input name="pin" type="password" inputmode="numeric" autocomplete="off" pattern="[0-9]{6,12}" required>
+        </label>
+        <label>Confirm new PIN
+          <input name="confirm" type="password" inputmode="numeric" autocomplete="off" pattern="[0-9]{6,12}" required>
+        </label>
+        <button class="btn primary">Save personal PIN</button>
+      </form>
+    </details>
+    {% if enable_simulation %}
+    <form id="demo-badge-form" method="post">
+      <h2>Simulated badge sign-in</h2>
+      <label>Credential type
+        <select name="kind">
+          <option value="NFC_CARD">Demo NFC card</option>
+          <option value="NFC_KEYFOB">Demo NFC keyfob</option>
+          <option value="QR_BADGE">Demo QR badge</option>
+        </select>
+      </label>
+      <label>Demo credential
+        <input name="credential" type="password" autocomplete="off" minlength="22" maxlength="128" required>
+      </label>
+      <button class="btn">Sign in with demo badge</button>
+    </form>
+    {% endif %}
+    <section id="clock-session" hidden>
+      <h2 id="employee-name"></h2>
+      <p id="clock-punch-status"></p>
+      <section id="clock-recovery" aria-labelledby="clock-recovery-title" hidden>
+        <h3 id="clock-recovery-title">Check your last punch</h3>
+        <p id="clock-recovery-message" role="status"></p>
+        <button type="button" class="btn" id="clock-recovery-continue">Continue to Team Clock</button>
+      </section>
+      <button type="button" class="btn" id="clock-report-earnings" hidden>Report earnings for an earlier shift</button>
+      <button type="button" class="btn" id="clock-back-to-punch" hidden>Back to Team Clock</button>
+      <form id="punch-form" method="post">
+        <p id="clock-earnings-context" hidden></p>
+        <fieldset id="clock-tips" hidden disabled>
+          <legend>Report tips</legend>
+          <label>POS-reported tips <input name="pos_tips" inputmode="decimal" required></label>
+          <label>Cash tips <input name="cash_tips" inputmode="decimal" required></label>
+        </fieldset>
+        <fieldset id="clock-earnings" hidden disabled>
+          <legend>Report barback earnings</legend>
+          <label>Reported earnings <input name="barback_earnings" inputmode="decimal" required></label>
+        </fieldset>
+        <button class="btn primary" id="punch-action" aria-describedby="clock-punch-status">Clock in</button>
+      </form>
+      <button type="button" class="btn" id="clock-signout">Sign out</button>
+      <button type="button" class="btn" id="clock-refresh">Refresh schedule and updates</button>
+      <h2>My schedule</h2>
+      <ul id="clock-schedule"></ul>
+      <form id="coverage-offer" method="post" hidden>
+        <label>Shift to offer <select name="shift_id" required></select></label>
+        <label>Teammate’s employee ID <input name="teammate_code" placeholder="TB-0001" required></label>
+        <button class="btn">Offer shift</button>
+      </form>
+      <h2>Offers sent to me</h2>
+      <ul id="clock-coverage"></ul>
+      <h2>Shifts I offered</h2>
+      <p>Your shift stays on your schedule until the owner approves a replacement.</p>
+      <ul id="clock-outgoing-coverage"></ul>
+      <h2>My updates</h2>
+      <ul id="clock-updates"></ul>
+      <h2>My recent timecards</h2>
+      <ul id="clock-timecards"></ul>
+    </section>
+  </main>
+</body>
+</html>

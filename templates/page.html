@@ -25,7 +25,15 @@
 <h2>Frequently asked questions</h2>
 <details><summary>Is there food?</summary><p>There’s no kitchen, but guests are welcome to bring their own food.</p></details>
 
-{% elif page=='event' %}<p class="event-date">{{e.start|when}} {{start_zone}} – {{e.end|when}} {{end_zone}}</p>{% if e.has_image %}<img class="event-poster" src="/events/{{e.id}}/poster.jpg" alt="{{e.title}} event artwork">{% endif %}<p class="countdown" data-start="{{start_iso}}" data-end="{{schema.endDate}}"></p><p>{{e.description}}</p><address>8809 Santa Monica Blvd, West Hollywood, CA 90069</address><div class="actions"><a class="btn primary" href="/events/{{e.id}}/calendar.ics">Apple / Outlook ↓</a><a class="btn" href="{{google}}">Google Calendar</a><a class="btn" href="/groups">Group inquiries</a><button type="button" class="btn" data-share="{{canonical}}" hidden>Copy event link</button></div><p id="share-status" role="status"></p>
+{% elif page=='event' %}<p class="event-date">{{e.start|when}} {{start_zone}} – {{e.end|when}} {{end_zone}}</p>{% if e.has_image %}
+<div class="event-artwork" data-event-artwork tabindex="-1" aria-label="Event artwork">
+  <img class="event-poster" src="/events/{{e.id}}/poster.jpg" alt="{{e.title}} event artwork">
+  <div class="event-artwork-fallback" hidden>
+    <p role="status" aria-live="polite" data-artwork-status></p>
+    <button type="button" class="btn" data-artwork-retry hidden>Try artwork again</button>
+  </div>
+</div>
+{% endif %}<p class="countdown" data-start="{{start_iso}}" data-end="{{schema.endDate}}"></p><p>{{e.description}}</p><address>8809 Santa Monica Blvd, West Hollywood, CA 90069</address><div class="actions"><a class="btn primary" href="/events/{{e.id}}/calendar.ics">Apple / Outlook ↓</a><a class="btn" href="{{google}}">Google Calendar</a><a class="btn" href="/groups">Group inquiries</a><button type="button" class="btn" data-share="{{canonical}}" hidden>Copy event link</button></div><p id="share-status" role="status"></p>
 {% elif page=='groups' %}
   {% if received %}
   <p data-result-param="receipt" role="status">Your inquiry reached the Trunks team. Your visit is subject to staff confirmation.</p>
@@ -155,7 +163,7 @@
           <span class="inquiry-chevron" aria-hidden="true">⌄</span>
         </summary>
         <div class="inquiry-detail">
-          <div><span class="inquiry-label">Contact</span><a href="mailto:{{q.email}}">{{q.email}}</a></div>
+          <div><span class="inquiry-label">Contact</span><span>{{ q.email }}</span></div>
           <div><span class="inquiry-label">Guest note</span><p>{{q.note or 'No additional notes.'}}</p></div>
         </div>
       </details>

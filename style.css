@@ -108,6 +108,10 @@
 @media(prefers-reduced-motion:reduce){.status.happy b{animation:none}}
 
 .event-poster{display:block;max-width:100%;max-height:540px;border-radius:8px}
+.event-artwork{margin:1.25rem 0;max-width:100%}
+.event-artwork-fallback{padding:1.5rem;border:1px solid var(--border);border-radius:8px;background:var(--panel,#19191d)}
+.event-artwork-fallback p{margin:0 0 1rem;max-width:42rem}
+.event-artwork [hidden]{display:none!important}
 .now-board{background:#12121a}
 .specials-row,.next-event{display:flex;align-items:center;gap:clamp(24px,5vw,84px);padding-block:26px}
 .now-board h2{font-size:clamp(32px,3.2vw,50px);overflow-wrap:anywhere}
@@ -217,6 +221,18 @@ html:not(.neon-ready) .replay{visibility:hidden}
 .desk form,.desk form label,.desk .form-field{grid-template-columns:minmax(0,1fr)}
 .desk .form-field{display:grid;gap:5px}
 .desk form :is(input,select,textarea){min-width:0;max-width:100%}
+.staff-pilot :is(button,input,select){min-height:44px}
+.staff-pilot button:disabled{opacity:.55;cursor:default}
+.staff-pilot form p{margin:0}
+#clock-recovery {
+  max-width: 600px;
+  margin: 16px 0;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+}
+#clock-recovery-title { margin-top: 0; }
 .editor-current{padding:12px;border:1px solid var(--border);border-radius:6px}
 .editor-current dl{margin:8px 0 0}
 .editor-current dt{font-weight:bold}

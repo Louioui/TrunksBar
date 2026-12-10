@@ -80,6 +80,7 @@ class BridgeHttpTest(unittest.TestCase):
         })
         with self.assertRaises(HTTPError) as blocked:
             urlopen(blocked_preflight)
+        self.addCleanup(blocked.exception.close)
         self.assertEqual(blocked.exception.code, 403)
 
         def scan(origin):
@@ -92,16 +93,19 @@ class BridgeHttpTest(unittest.TestCase):
             self.assertEqual(json.load(response)['credential'], 'ACR122U-04A1B2C3')
         with self.assertRaises(HTTPError) as blocked:
             scan('https://other.example.test')
+        self.addCleanup(blocked.exception.close)
         self.assertEqual(blocked.exception.code, 403)
         self.assertNotIn(b'ACR122U-', blocked.exception.read())
         reader.error = 'Reader disconnected'
         with self.assertRaises(HTTPError) as failed:
             scan('https://team.example.test')
+        self.addCleanup(failed.exception.close)
         self.assertEqual(failed.exception.code, 503)
         reader.error = None
         reader.uid = 'XYZ-not-a-card'
         with self.assertRaises(HTTPError) as malformed:
             scan('https://team.example.test')
+        self.addCleanup(malformed.exception.close)
         self.assertEqual(malformed.exception.code, 503)
         self.assertEqual(json.load(malformed.exception), {'error': 'Card UID read failed'})
         reader.uid = '04A1B2C3D4E5F6'
