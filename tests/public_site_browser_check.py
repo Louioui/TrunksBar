@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 from pathlib import Path
 from tempfile import mkdtemp
 from threading import Thread
+from time import sleep
 from urllib.error import HTTPError
 from urllib.request import urlopen
 
@@ -19,8 +20,17 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = Path(mkdtemp(prefix='trunks-public-quality-'))
+ENGINE = 'webkit' if '--webkit' in sys.argv else 'chromium'
 
 class Quiet(SimpleHTTPRequestHandler):
+    def do_GET(self):
+        # WebKit has no Chromium CDP network emulation. This localhost-only
+        # fixture adds a real per-request delay without claiming throughput or
+        # radio emulation. Other engines retain the existing CDP profile.
+        if self.headers.get('X-Trunks-Test-Latency') == '150':
+            sleep(.15)
+        super().do_GET()
+
     def log_message(self, *args):
         pass
 
@@ -93,10 +103,24 @@ try:
         assert list(workers.map(status, ['/'] * 200)) == [200] * 200
     results.append({'public_requests': 200, 'concurrency': 50})
     with sync_playwright() as p:
-        browser = p.chromium.launch(channel='chrome', headless=True)
+        browser = p.webkit.launch(headless=True) if ENGINE == 'webkit' else p.chromium.launch(channel='chrome', headless=True)
+        results.append({'engine': ENGINE, 'version': browser.version,
+            'mobile_scope': 'WebKit mobile/touch emulation, not native iOS Safari' if ENGINE == 'webkit' else 'Chromium viewport checks',
+            'browser_path': 'Browser plugin not available; Playwright fallback'})
+
+        def make_context(width, mode='normal'):
+            options = {'viewport': {'width': width, 'height': 844}, 'reduced_motion': 'reduce'}
+            if ENGINE == 'webkit':
+                options.update(is_mobile=width<=768, has_touch=width<=768)
+                if width<=390:
+                    options['user_agent']=p.devices['iPhone 13']['user_agent']
+                if mode == 'slow':
+                    options['extra_http_headers']={'X-Trunks-Test-Latency':'150'}
+            return browser.new_context(**options)
+
         for width in (() if '--recovery-only' in sys.argv else (320, 390, 768, 1180)):
             for mode in ('normal', 'slow', 'failed-images'):
-                context = browser.new_context(viewport={'width': width, 'height': 844}, reduced_motion='reduce')
+                context = make_context(width,mode)
                 page = context.new_page()
                 errors = []
                 page.on('pageerror', lambda error: errors.append(str(error)))
@@ -107,7 +131,7 @@ try:
                         return
                     errors.append(message.text)
                 page.on('console', console_error)
-                if mode == 'slow':
+                if mode == 'slow' and ENGINE != 'webkit':
                     cdp = context.new_cdp_session(page)
                     cdp.send('Network.enable')
                     cdp.send('Network.emulateNetworkConditions', {'offline': False, 'latency': 300,
@@ -118,7 +142,10 @@ try:
                 assert response.status == 200
                 assert 'Trunks' in page.title()
                 page.wait_for_selector('[data-night-photo]')
-                page.locator('[data-night-photo]').first.click()
+                if ENGINE == 'webkit' and width<=768:
+                    page.locator('[data-night-photo]').first.tap()
+                else:
+                    page.locator('[data-night-photo]').first.click()
                 assert page.locator('.night-viewer[open]').count() == 1
                 if mode == 'failed-images':
                     page.wait_for_function("document.querySelector('[data-photo-full]').complete")
@@ -174,7 +201,7 @@ try:
                 assert not errors, errors
                 results.append({'width': width, 'mode': mode, 'menu_events_contact_home': 'passed'})
                 context.close()
-        context = browser.new_context(viewport={'width': 390, 'height': 844}, reduced_motion='reduce')
+        context = make_context(390)
         page = context.new_page()
         pending_images = []
         def stalled_photo(route):

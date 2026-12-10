@@ -769,8 +769,8 @@ ten coverage browser groups/six axe scans and 261 Gunicorn HTTP load requests
 retain their own evidence and scope. Earlier reruns and failed diagnostic
 rehearsals are not counted as extra passes.
 
-There are **18 documented locally fixed findings (QA-02 through QA-19):
-5 High, 11 Medium, 2 Low; no Critical finding established**. Local regression
+There are **19 documented locally fixed findings (QA-02 through QA-20):
+5 High, 12 Medium, 2 Low; no Critical finding established**. Local regression
 results do not close deployed risk: the coverage and correction lock patches
 are confirmed absent from the hosted database, while current staff deployment,
 exposed-schema settings, durable shared archive storage, scheduled jobs and
@@ -1230,3 +1230,45 @@ a vulnerability. Binary/compressed contents and the full optional legacy
 business workflow were not exhaustively reviewed. Daybreak account access was
 not granted; the advisory did not block local completion. Scan usage still had
 a turn-in-progress warning, so final usage accounting is left to the host.
+
+
+## Bug record TRUNKS-QA-20 — WebKit display-heading readability
+
+- Severity: Medium; public menu and other Display-font headings can become hard
+  to read in WebKit when the browser synthesizes bold for the static heavy face.
+- Reproduction: Open the built customer menu in Playwright WebKit27.2 at320px.
+  The letters in DRINK visually merge. Chrome158 remains readable.
+- Root cause: Default heading weight700 triggers WebKit faux-bold over the
+  already heavy static Display face. Disabling only synthesized font styles
+  restores visible letter spacing without replacing the font or changing data.
+- Fix: Add `font-synthesis:none` to the existing Display heading rule in both
+  source stylesheets, then rebuild the isolated public output.
+- Failing evidence: `trunks-display-font-27dzoxbl/result.json` records the original
+  WebKit320px failure: zero background-only interior columns in DRINK. Four
+  Chrome widths passed before the fix. The screenshots were visually inspected.
+- Regression: `tests/public_display_font_check.py` checks actual rendered pixels,
+  excluding outside whitespace, rather than checking for a CSS property string.
+  After the fix, all eight Chrome/WebKit cases at320/390/768/1180px pass with
+  at least three clear interior columns and no browser errors. Evidence:
+  `trunks-display-font-rj0mso0j/result.json` and heading screenshots.
+- Affected-feature verification: `tests/public_site_browser_check.py` now supports
+  an explicit `--webkit` mode with touch/mobile emulation. The full Chrome run
+  `trunks-public-quality-9e9em8yg` and WebKit run
+  `trunks-public-quality-n_myhgr0` each pass four widths across normal, slow and
+  failed-image modes, stalled-image retry, offline/reconnect, menu categories,
+  gallery, events and contact/home navigation. Both separately verify24snapshot
+  hashes,55internal targets,16private404s and200HTTP requests at concurrency50.
+  WebKit's slow mode uses150ms actual local request delay; it does not claim
+  Slow3G bandwidth emulation. The Chrome fixture retains its CDP network profile.
+- Scope: WebKit emulation is additional browser evidence, not a completed native
+  iPhone/iPad Safari acceptance test. The earlier native simulator remains partial.
+  This CSS-only fix is outside the running frozen endurance snapshots; targeted
+  current-style checks cover it without restarting their staff/backend workloads.
+  Local verification is complete; publication verification is recorded separately.
+
+The post-fix complete Python baseline passed190tests in55.246seconds
+(182passed,8intentional legacy skips,0failed), with ResourceWarnings treated
+as errors: `/tmp/trunks-font-fix-unit-results.txt`. The JavaScript suite passed
+all27tests with no skips: `/tmp/trunks-font-fix-js-results.txt`. The public build
+and `git diff --check` also passed. No business-rule, database or staff API code
+changed in this fix.
