@@ -35,18 +35,32 @@ def check_coverage_races(dsn, repetitions=100):
     token = repository.sign_in_with_pin("788002", client_address="192.0.2.88")
     assert token
     app = Flask(__name__)
-    provider=uuid4()
-    with psycopg.connect(dsn) as connection:
-        connection.execute('insert into auth.sessions values (%s,%s)',(provider,owner))
     owner_token=None
     owner_session_created=0
     def owner_credential():
         nonlocal owner_token,owner_session_created
         if owner_token is None or monotonic()-owner_session_created>600:
-            owner_token='own_'+secrets.token_urlsafe(32)
-            assert repository.create_owner_session(owner,provider,owner_token,datetime.now(timezone.utc)+timedelta(minutes=20))
+            provider=uuid4()
+            with psycopg.connect(dsn) as connection:
+                connection.execute('insert into auth.sessions values (%s,%s)',(provider,owner))
+            renewed='own_'+secrets.token_urlsafe(32)
+            assert repository.create_owner_session(owner,provider,renewed,datetime.now(timezone.utc)+timedelta(minutes=20))
+            if owner_token:repository.revoke_owner_session(owner_token)
+            owner_token=renewed
             owner_session_created=monotonic()
         return owner_token
+    first_owner_credential=owner_credential()
+    assert owner_credential()==first_owner_credential
+    owner_session_created=monotonic()-601
+    renewed_owner_credential=owner_credential()
+    assert renewed_owner_credential!=first_owner_credential
+    assert repository.resolve_owner_session(renewed_owner_credential)==(owner,organization)
+    assert repository.resolve_owner_session(first_owner_credential) is None
+    renewal_evidence=Path(mkdtemp(prefix='trunks-coverage-owner-renewal-'))
+    (renewal_evidence/'result.json').write_text(json.dumps({'result':'passed','fresh_provider_sessions':2,
+        'old_application_session_revoked':True,'new_application_session_resolved':True,
+        'scope':'Real local stored owner credentials; fixture renewal age advanced by601seconds without waiting; no hosted provider login or real credential values in evidence.'},indent=2))
+    print(f'Coverage owner renewal evidence: {renewal_evidence}',flush=True)
     app.register_blueprint(staff_api(SupabaseOwnerAuth('https://coverage-races.example.invalid','synthetic',repository),repository))
 
     def query(sql, args):

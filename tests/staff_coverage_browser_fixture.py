@@ -45,6 +45,11 @@ def check_coverage_browser(dsn):
     thread=Thread(target=server.serve_forever,daemon=True);thread.start()
     origin=f'http://127.0.0.1:{server.server_port}'
     checks=[];errors=[];accessibility=[];expected_console_errors=[];expected_http_errors={}
+    def refresh_clock(page):
+        button=page.locator('#clock-refresh')
+        button.click()
+        expect(button).to_be_enabled()
+        expect(page.locator('#clock-message')).to_contain_text('Schedule and updates refreshed.')
     try:
         with sync_playwright() as p:
             browser=p.chromium.launch(channel='chrome',headless=True)
@@ -89,7 +94,7 @@ def check_coverage_browser(dsn):
                     shift=uuid4()
                     start=datetime.now(timezone.utc)+timedelta(days=4,hours=index*4+width_index*64)
                     repo.assign_shift(owner,workers[0][0],shift,'Security',start,start+timedelta(hours=2))
-                    original.locator('#clock-refresh').click()
+                    refresh_clock(original)
                     original.locator('#coverage-offer [name=shift_id]').select_option(str(shift))
                     original.locator('#coverage-offer [name=teammate_code]').fill('TB-9901')
                     create_url=origin+'/api/staff/team/coverage'
@@ -102,10 +107,10 @@ def check_coverage_browser(dsn):
                     if outcome=='withdrawal_reoffer_after_unconfirmed_create':
                         expect(original.locator('#clock-message')).to_contain_text('could not confirm the server response')
                         original.unroute(create_url)
-                        original.locator('#clock-refresh').click()
+                        refresh_clock(original)
                     else:expect(original.locator('#clock-message')).to_contain_text('Coverage')
                     expect(original.locator('#clock-outgoing-coverage')).to_contain_text('Waiting for teammate')
-                    replacement.locator('#clock-refresh').click()
+                    refresh_clock(replacement)
                     offer=replacement.locator('#clock-coverage li').filter(has_text='Synthetic coverage worker 0').last
                     expect(offer.get_by_role('button',name='Accept',exact=True)).to_be_visible()
                     assert 'Pacific' in offer.inner_text()
@@ -117,13 +122,13 @@ def check_coverage_browser(dsn):
                     if outcome=='approved':
                         offer.get_by_role('button',name='Accept',exact=True).click()
                         expect(offer).to_contain_text('Waiting for owner approval')
-                        original.locator('#clock-refresh').click()
+                        refresh_clock(original)
                         expect(original.locator('#clock-outgoing-coverage li').first).to_contain_text('Teammate accepted')
                         console.locator('#owner-refresh').click()
                         expect(request).to_contain_text('Accepted')
                         request.get_by_role('button',name='Approve',exact=True).click()
                         expect(console.locator('#owner-message')).to_contain_text('Coverage approved.')
-                        replacement.locator('#clock-refresh').click()
+                        refresh_clock(replacement)
                         expect(replacement.locator('#clock-updates')).to_contain_text('approved')
                     elif outcome=='declined':
                         offer.get_by_role('button',name='Decline',exact=True).click()
@@ -133,7 +138,7 @@ def check_coverage_browser(dsn):
                     elif outcome=='denied':
                         request.get_by_role('button',name='Deny',exact=True).click()
                         expect(console.locator('#owner-message')).to_contain_text('Coverage denied.')
-                        replacement.locator('#clock-refresh').click()
+                        refresh_clock(replacement)
                         expect(replacement.locator('#clock-updates')).to_contain_text('denied')
                     elif outcome=='cancelled':
                         row=console.locator('#owner-assigned-shifts p').filter(has_text='Synthetic coverage worker 0').last
@@ -141,12 +146,12 @@ def check_coverage_browser(dsn):
                         console.once('dialog',lambda dialog:dialog.accept())
                         console.locator('#owner-cancel-shift').click()
                         expect(console.locator('#owner-message')).to_contain_text('cancelled')
-                        replacement.locator('#clock-refresh').click()
+                        refresh_clock(replacement)
                     elif outcome.startswith('withdraw'):
                         if outcome=='withdrawn_after_accept':
                             offer.get_by_role('button',name='Accept',exact=True).click()
                             expect(offer).to_contain_text('Waiting for owner approval')
-                            original.locator('#clock-refresh').click()
+                            refresh_clock(original)
                         sent=original.locator(f'#clock-outgoing-coverage li[data-coverage-request-id="{request_id}"]')
                         sent.get_by_role('button',name='Withdraw offer',exact=True).click()
                         assert original.evaluate('document.activeElement.textContent')=='Keep offer'
@@ -213,7 +218,7 @@ def check_coverage_browser(dsn):
                         elif outcome!='withdrawn_after_accept':
                             expect(original.locator('#clock-message')).to_contain_text('Offer withdrawn.')
                         expect(sent.get_by_role('button',name='Withdraw offer',exact=True)).to_have_count(0)
-                        replacement.locator('#clock-refresh').click()
+                        refresh_clock(replacement)
                         expect(replacement.locator(f'#clock-coverage li[data-coverage-request-id="{request_id}"]')).to_have_count(0)
                         console.locator('#owner-refresh').click()
                         if outcome!='withdrawal_conflict':
@@ -234,7 +239,7 @@ def check_coverage_browser(dsn):
                     # No response remains visibly Offered, rather than being
                     # mislabeled as accepted or silently assigned elsewhere.
                     console.locator('#owner-refresh').click()
-                    original.locator('#clock-refresh').click()
+                    refresh_clock(original)
                     with psycopg.connect(dsn) as db:
                         actual=db.execute('select s.employee_id,s.status,c.status from trunks_staff.schedules s join trunks_staff.coverage_requests c on c.schedule_id=s.id where c.id=%s',(request_id,)).fetchone()
                     expected_status={'approved':'Approved','declined':'Declined','denied':'Denied','ignored':'Offered','cancelled':'Cancelled',
@@ -264,7 +269,7 @@ def check_coverage_browser(dsn):
                 shift=uuid4()
                 start=datetime.now(timezone.utc)+timedelta(days=4,hours=44+width_index*64)
                 repo.assign_shift(owner,workers[0][0],shift,'Security',start,start+timedelta(hours=2))
-                original.locator('#clock-refresh').click()
+                refresh_clock(original)
                 original.locator('#coverage-offer [name=shift_id]').select_option(str(shift))
                 original.locator('#coverage-offer [name=teammate_code]').fill('TB-9901')
                 original.route(create_url,corrupt_creation)

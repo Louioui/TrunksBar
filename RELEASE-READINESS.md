@@ -19,7 +19,7 @@ used by the Supabase integration. Most profiles are local; the separately named 
 
 | Check | Result | Evidence and limit |
 | --- | --- | --- |
-| Python baseline | 193 tests, 185 passed, 8 skipped, 0 failed | Latest full run after QA-23: 55.902 s, output `/tmp/trunks-coverage-withdraw-unit.txt`, ResourceWarnings treated as errors. All 193 cases completed without ResourceWarnings. The eight skips are not counted as passes. Skips are legacy owner badge management and automatic allocations removed by product requirements. The earlier diagnostic warnings and their fixes are recorded in QA-10. |
+| Python baseline | 193 tests, 185 passed, 8 skipped, 0 failed | Latest full run after the QA-23 follow-up: 259.288 s, output `/tmp/trunks-coverage-qualified-unit.txt`, ResourceWarnings treated as errors. This run shared the Mac with concurrent stress/browser jobs; it is not a deployed latency measurement. All 193 cases completed without ResourceWarnings. The eight skips are legacy owner badge management and automatic allocations removed by product requirements and are not counted as passes. The earlier diagnostic warnings and their fixes are recorded in QA-10. |
 | JavaScript regression suite | 27 passed, no failures/skips | `node --test tests/*.test.cjs`. Includes malformed sign-in/setup confirmations, lost punch replies, stale kiosk recovery, simulated readers and PIN fallback. VM/DOM fixtures do not substitute for browser tests. |
 | Customer gallery and navigation | Complete local Chrome run passed | Four widths (320/390/768/1180) × normal/slow/failed photographs passed gallery recovery, menu search/categories, event detail/reload/back, phone/map link targets, home navigation and width checks. Browser plugin not available; Playwright fallback. The same run passed stalled image timeout/retry and offline reconnection with no unexpected console/page errors in the viewport matrix. Latest Chrome evidence after QA-20: `trunks-public-quality-9e9em8yg/results.json`; WebKit27.2 mobile/touch emulation passes in `trunks-public-quality-n_myhgr0/results.json` in the temporary evidence parent below. Native Safari normal smoke checks now pass; mobile hardware and OS-wide native offline coverage remain outstanding; separate native Safari delayed-resource and dropped-connection evidence is recorded below. |
 | Public output boundaries and build guard | Passed locally | All 24 customer snapshot files matched built bytes; 55 internal link/image targets returned 200; 16 private route/file probes returned 404. A bounded local HTTP run returned 200 for 200 requests at concurrency 50. Recognizable database credentials, privileged JWTs and secret key patterns were absent in scanned text. Build tests reject private routes, CSVs, backup ZIPs, hidden environment files, secret patterns and symlinks while preserving the prior output. Pattern scanning is not proof that arbitrary secrets can never appear. |
@@ -794,13 +794,13 @@ offline/slow-network testing or console instrumentation.
 
 The latest baseline suites contain **220 automated tests: 212 passed, 8 skipped,
 0 failed** (193 Python plus 27 JavaScript). The Python total is confirmed by
-`/tmp/trunks-coverage-withdraw-unit.txt`; the named JavaScript suite contains27cases.
+`/tmp/trunks-coverage-qualified-unit.txt`; the named JavaScript suite contains27cases.
 Database/browser/load/property
 profiles below are separate exercises and are not added to this count; the
 1,200 generated serializer examples are inside one Python test. The
 1,000 application workflows, 1,600 required race pairs, seventeen selected
 mutants, 141 authorization checks, 48 public readability groups/44 axe scans,
-40 coverage browser groups/16 axe scans and 261 Gunicorn HTTP load requests
+44 coverage browser groups/16axe scans and261Gunicorn HTTP load requests
 retain their own evidence and scope. Earlier reruns and failed diagnostic
 rehearsals are not counted as extra passes.
 
@@ -1752,3 +1752,78 @@ historical evidence, not48additional unique scenarios.
   security review and Render deployment. The four-hour endurance run uses its
   frozen earlier source snapshot; these targeted checks qualify the later patch
   separately and do not restart or relabel that long run.
+
+### QA-23 follow-up: stale tabs, credential locks and assertion quality
+
+The independent local patch review found a further recovery edge: tab A can
+lose the creation receipt, tab B can withdraw the saved offer, and tab A can
+retry without refreshing. The old SQL idempotency receipt returned the existing
+UUID, which the API described as Offered even when the row was Cancelled.
+`trunks-coverage-browser-g7_gdthx` reproduces the false **Coverage offered**
+message. The repository now checks the persisted status inside its locked
+transaction; a closed replay returns409 with `coverage_offer_closed`. The client
+clears that matching pending ID directly and optionally refreshes. A deliberate
+new submission uses a fresh UUID. Creation and recipient-response messages also
+check the submitting session after asynchronous work, matching withdrawal.
+
+The supporting PIN-reset/setup methods now explicitly lock the active owner
+before the employee, with a compatible owner `FOR NO KEY UPDATE` guard. Tenant
+checks, employee serialization, fresh access-version checks, reset revocation
+and audit writes remain in the same transaction. Offline review found no change
+to these authorization properties. The hypothesized additional joined-rowmark
+deadlock was **not reproduced**:200ordinary concurrent withdrawal/reset/setup
+pairs passed in `trunks-coverage-access-races-g2rp3qri` before this hardening.
+An independent forced-cycle validation attempt was rejected for possible
+cybersecurity risk and did not execute. The concern is not another counted bug.
+
+Codex Security's native diff launcher rejected the valid local Git range before
+creating a scan ID, reporting **Review changes requires a non-bare Git worktree
+with a resolvable HEAD**. Local `git rev-parse` confirms a non-bare worktree and
+both revisions. No replacement canonical scan/report was fabricated. Offline
+assignments reviewed the changed SQL, API/repository and client/publication
+paths; the parent reviewed the test/runner changes. These are bounded local
+reviews, distinct from the earlier sealed Standard scan. Daybreak access was
+not granted; that advisory did not gate local review.
+
+The installed signed CodeRabbit CLI0.9.3 completed a review of all17changed
+files in `fc41a29..46467e8`, reporting five minor test-quality issues, not five
+new product vulnerabilities. The revised fixtures address them: exact request
+UUID locators, exact notification destinations/IDs, winning endpoint/status
+agreement, owner credentials issued near their API calls with renewal, and
+natural session expiry after a proven lock wait. The strengthened state profile
+`trunks-coverage-states-rzbtrzn5` passes14groups/94requests. Browser viewport
+fixtures now retire their synthetic assignments between widths to stay within
+the real30-upcoming-shift projection; older global-title/fixture-overflow
+diagnostics are retained as harness failures, not product findings. A separate
+follow-up CodeRabbit review of `46467e8..6be28fb` completed and identified one
+major **test-harness** defect: renewal reused an existing provider session UUID,
+so `ON CONFLICT DO NOTHING` could reject renewal on a long fixture run. The new
+renewal regression reproduces that assertion failure without a ten-minute sleep.
+The helper now creates a fresh synthetic provider session, verifies the new
+application credential and revokes the previous test credential. This finding
+does not change the product bug-severity totals. It did not occur during the
+already completed100-repetition runs; those runs finished before renewal.
+
+The final app baseline passes193Python cases (185passed/eightintentional skips)
+in259.288s, while other local stress jobs shared the Mac, and27JavaScript cases.
+`trunks-authorization-matrix-kfy__8kg` passes141checks. The latest full coverage
+race profile passes the original500pairs,400withdrawal pairs in
+`trunks-coverage-withdraw-races-n8paefcd`, and200ordinary credential/withdrawal
+pairs in `trunks-coverage-access-races-fm1uv6c3`. Each family has100repetitions;
+earlier reruns are not extra unique scenarios. A separate owner-conflict run
+passes100PIN-reset,100setup-code and100schedule-edit pairs; its desktop/mobile
+browser steps recover stale forms and redeem the winning setup code.
+
+The strongest current browser evidence is `trunks-coverage-browser-4vh63h08`:
+44groups at320/390/768/1180px,16selected axe scans, zero violations/incomplete
+checks and zero unexpected browser errors. It includes an intentionally failed
+status refresh after the terminal-offer conflict, followed by a successful
+deliberate re-offer with a new UUID. Twelve exact expected409/503console events
+are retained separately. The earlier44-group run `trunks-coverage-browser-u6vs52in`
+had no axe engine supplied and therefore has **zero** accessibility scans; it is
+not counted as16scans. The first axe-enabled attempt `trunks-coverage-browser-t53srxk9`
+exposed a fixture timing race: a pending manual refresh could replace its
+confirmation row. The qualifying harness waits for the refresh handler to
+finish before acting. This was a harness synchronization fix, not an automatic
+polling/product behavior change. Current source changes remain local until the
+final review and publication step; Render application deployment is separate.
