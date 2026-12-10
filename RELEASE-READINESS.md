@@ -1174,10 +1174,22 @@ browser-generated offline resource error is expected; all JS page errors and
 other console errors still fail. Every cycle also loads an approved frozen
 photograph and verifies its bytes, and records page/context and log-byte counts.
 
-`trunks-soak-evidence-vflbplxa` passed a 46.17-second,23-cycle expanded rehearsal,
+`trunks-soak-evidence-vflbplxa` passed a 47.21-second,23-cycle expanded rehearsal,
 with three scheduled-write recoveries, three offline recoveries and a final
 restore/CSV match. After the runner fix, `trunks-soak-evidence-lc9i5jyi` passed
 16.50 seconds/nine cycles with one of each recovery, two reauthentications and
 a final restore, and its command exited cleanly. These short runs are not
 four-hour evidence. The next run uses the expanded current-code workload and
 the frozen runner, without restarting or replacing either earlier profile.
+
+
+The expanded current-code four-hour run started December9 at **7:09:20PM
+Pacific**, requested14,400 seconds at30-second intervals, with owner-session
+renewal every600 seconds. Evidence: `trunks-soak-evidence-mbgdedov`; command
+session67809, log `/tmp/trunks-expanded-four-hour-soak.txt`. Its manifest
+includes the runner/fixture hashes and approved-image hash. The first cycle
+verified one actual failed scheduled-write recovery, one offline report recovery,
+one image load and no unexpected browser errors. An independent OS subtree
+observer is active. The expected end is about **11:09PM Pacific**, followed by
+its final restore comparison; no four-hour result is claimed yet. The separate
+QA-18 run remains active and is not restarted by this addition.
