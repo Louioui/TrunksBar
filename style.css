@@ -224,6 +224,7 @@ html:not(.neon-ready) .replay{visibility:hidden}
 .staff-pilot :is(button,input,select){min-height:44px}
 .staff-pilot button:disabled{opacity:.55;cursor:default}
 .staff-pilot form p{margin:0}
+.staff-pilot .coverage-withdraw-actions{display:flex;gap:12px;flex-wrap:wrap;margin-block:12px}.staff-pilot .coverage-withdraw-actions p{flex-basis:100%;margin:0}
 #clock-recovery {
   max-width: 600px;
   margin: 16px 0;

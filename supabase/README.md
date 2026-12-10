@@ -16,6 +16,22 @@ the coverage concurrency update. This replaces the three coverage functions so
 schedule changes and employee responses acquire schedule/offer locks in the same
 order. Run `scripts/check_staff_schema.sh --coverage-races 100` in the local test
 environment to exercise cancellation, competing responses and owner decisions.
+Apply `migrations/20261210053415_coverage_owner_notification_locks.sql` after the
+coverage and correction lock updates on an existing database. It changes only
+the owner-row lock in `assign_shift`, `change_shift` and `decide_coverage` to
+`FOR NO KEY UPDATE`. Owner writes still serialize, while employee notifications
+can complete their foreign-key key-share checks. A function-body hash guard
+rejects an unexpected baseline; repeated application of the intended definitions
+is safe. The hosted Trunks Bar Pilot applied this exact migration and read back
+all three body hashes and unchanged grants on December 9, 2026 Pacific.
+
+The SQL files above are the existing manual baseline. The timestamped migration
+directory currently contains this incremental patch, not a complete empty-project
+bootstrap. Do not run an unreviewed migration-history pull or push to replace that
+baseline: historical hosted role-provisioning statements can contain private
+credentials. Keep credentials outside Git. The employee offer-withdrawal API uses
+the existing tables and restricted backend grants and needs no additional schema
+change. Its application deployment is separate from the hosted lock patch.
 Apply `staff-correction-lock-order.sql` before deploying the concurrent punch
 and correction update. Corrections lock the employee before the timecard, and
 the owner lock permits foreign-key checks needed by checkout notifications.

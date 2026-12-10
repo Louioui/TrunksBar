@@ -129,6 +129,8 @@
     if (path === 'coverage') confirmed &&= result.request_id === body.request_id && result.status === 'Offered';
     if (/^coverage\/[^/]+\/response$/.test(path)) confirmed &&= result.request_id === path.split('/')[1] &&
       result.status === (body.accept ? 'Accepted' : 'Declined');
+    if (/^coverage\/[^/]+\/withdraw$/.test(path)) confirmed &&= result.request_id === path.split('/')[1] &&
+      result.status === 'Cancelled';
     if (path === 'status') confirmed &&= uuid.test(result.employee_id) && typeof result.full_name === 'string' &&
       typeof result.employee_code === 'string' && ['Bartender', 'Barback', 'Security', 'Manager'].includes(result.role) &&
       ['schedules', 'coverage', 'notifications', 'recent_timecards'].every(key => Array.isArray(result[key]));
@@ -271,6 +273,8 @@
     offerForm.hidden = upcoming.length === 0;
     const outgoing = status.outgoing_coverage ?? [];
     if (!Array.isArray(outgoing)) throw new Error('We could not load your coverage updates. Refresh and try again.');
+    if (pendingOffer && outgoing.some(offer => offer.id === pendingOffer.id &&
+        !['Offered', 'Accepted'].includes(offer.status))) pendingOffer = null;
     const outcome = {
       Offered: 'Waiting for teammate response · You are still scheduled.',
       Accepted: 'Teammate accepted · Waiting for owner approval. You are still scheduled.',
@@ -279,9 +283,52 @@
       Approved: 'Owner approved · Your teammate is now scheduled.',
       Cancelled: 'Offer closed · Check your current schedule.',
     };
-    fillList('#clock-outgoing-coverage', outgoing.map(offer =>
-      offer.offered_to + ' · ' + shiftLabel(offer) + ' · ' + (outcome[offer.status] ?? 'Check your current schedule.')
-    ), 'No shift offers sent.');
+    const sent = fillList('#clock-outgoing-coverage', [], 'No shift offers sent.');
+    if (outgoing.length) sent.replaceChildren();
+    for (const offer of outgoing) {
+      const row = document.createElement('li');
+      row.textContent = offer.offered_to + ' · ' + shiftLabel(offer) + ' · ' +
+        (offer.withdrawn === true ? 'Offer withdrawn · Check your current schedule.' :
+          outcome[offer.status] ?? 'Check your current schedule.');
+      if (offer.can_withdraw === true && uuid.test(offer.id)) {
+        const controls = document.createElement('div');
+        controls.className = 'coverage-withdraw-actions';
+        const start = document.createElement('button');
+        start.type = 'button'; start.className = 'btn'; start.textContent = 'Withdraw offer';
+        start.addEventListener('click', () => {
+          const explanation = document.createElement('p');
+          explanation.textContent = 'Withdraw this offer? Your shift stays assigned to you unless the owner changes it.';
+          const confirm = document.createElement('button');
+          confirm.type = 'button'; confirm.className = 'btn'; confirm.textContent = 'Confirm withdrawal';
+          const cancel = document.createElement('button');
+          cancel.type = 'button'; cancel.className = 'btn'; cancel.textContent = 'Keep offer';
+          cancel.addEventListener('click', () => { controls.replaceChildren(start); start.focus(); });
+          confirm.addEventListener('click', async () => {
+            const submittingToken = token;
+            confirm.disabled = cancel.disabled = true;
+            try {
+              await call('coverage/' + offer.id + '/withdraw', {withdraw: true});
+              if (token !== submittingToken) return;
+              if (pendingOffer?.id === offer.id) pendingOffer = null;
+              await refreshStatus();
+              if (token === submittingToken) message.textContent = 'Offer withdrawn. Check My schedule for your current assignment.';
+            } catch (error) {
+              if (error.status === 409 && token === submittingToken) {
+                try { await refreshStatus(); } catch {}
+              }
+              if (token === submittingToken) message.textContent = error.message;
+            } finally {
+              confirm.disabled = cancel.disabled = false;
+            }
+          });
+          controls.replaceChildren(explanation, confirm, cancel);
+          // Enter on the first action must not also confirm a withdrawal.
+          cancel.focus();
+        });
+        controls.append(start); row.append(controls);
+      }
+      sent.append(row);
+    }
     const offers = status.coverage ?? [];
     const list = fillList('#clock-coverage', [], 'No coverage offers.');
     if (offers.length) list.replaceChildren();

@@ -450,7 +450,7 @@ declare
     existing trunks_staff.schedules%rowtype;
 begin
     select organization_id into strict owner_org from trunks_staff.owner_users
-        where id = owner_id and active for update;
+        where id = owner_id and active for no key update;
     perform 1 from trunks_staff.employees
         where id = staff_id and organization_id = owner_org and active for update;
     if not found then
@@ -524,7 +524,7 @@ begin
         raise exception using errcode = '22023', message = 'decision_required';
     end if;
     select organization_id into strict owner_org from trunks_staff.owner_users
-        where id = owner_id and active for update;
+        where id = owner_id and active for no key update;
     -- Scheduling edits lock the schedule before its coverage rows. Decisions
     -- must follow the same order, including denials and idempotent replays.
     perform 1 from trunks_staff.schedules
@@ -768,7 +768,7 @@ begin
         raise exception using errcode = '22023', message = 'invalid_shift_change';
     end if;
     select organization_id into strict owner_org from trunks_staff.owner_users
-        where id = owner_uuid and active for update;
+        where id = owner_uuid and active for no key update;
     select * into strict prior from trunks_staff.schedules
         where id = shift_uuid and organization_id = owner_org for update;
     if prior.version <> expected_version or prior.status <> 'scheduled' then

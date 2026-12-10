@@ -12,3 +12,4 @@ owner-pin*
 viewer-password
 session-key
 public-dist/
+supabase/.temp/

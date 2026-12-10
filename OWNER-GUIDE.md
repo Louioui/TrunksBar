@@ -34,6 +34,14 @@ Use **Edit or cancel** beside an assignment to change it. Cancelling requires co
 
 To offer a future shift, an employee selects it under **My schedule**, enters a teammate's employee ID and chooses **Offer shift**. That teammate can accept or decline. Acceptance waits for the owner's decision. The owner sees **Offered** or **Accepted** and can approve or deny the request. The original employee remains scheduled until the owner approves the transfer. An unanswered offer stays offered. Overlapping assignments prevent transfer, and cancelling the shift closes its coverage offer.
 
+The updated Team Clock also lets the original employee choose **Withdraw offer**
+while an offer is waiting for a response or owner approval. **Keep offer** cancels
+the confirmation; **Confirm withdrawal** closes the offer and notifies both
+employees and the owner. Withdrawing leaves the shift assigned to the original
+employee. If the owner already approved the transfer or changed the shift,
+refresh the schedule and review its current assignment. This update is verified
+locally and awaits deployment to the live trial.
+
 ## Timecards, tips and Pride Ledger
 
 Open **Timecards and reported tips**, choose the date range or filters, then apply them. Dates and displayed punches use Pacific time. Overnight shifts stay grouped by the Pacific date of clock-in. A zero tip is shown as zero; an absent earnings report remains distinct.

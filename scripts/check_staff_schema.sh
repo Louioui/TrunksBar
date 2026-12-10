@@ -37,6 +37,8 @@ grant usage on schema auth to authenticated;
 \i supabase/staff-coverage-lock-order.sql
 \i supabase/staff-correction-lock-order.sql
 \i supabase/staff-correction-lock-order.sql
+\i supabase/migrations/20261210053415_coverage_owner_notification_locks.sql
+\i supabase/migrations/20261210053415_coverage_owner_notification_locks.sql
 \i supabase/staff-demo-badge-sessions.sql
 \i supabase/staff-demo-badge-sessions.sql
 \i supabase/staff-employee-setup.sql

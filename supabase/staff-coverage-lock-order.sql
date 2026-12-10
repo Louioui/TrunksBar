@@ -17,7 +17,7 @@ begin
         raise exception using errcode = '22023', message = 'decision_required';
     end if;
     select organization_id into strict owner_org from trunks_staff.owner_users
-        where id = owner_id and active for update;
+        where id = owner_id and active for no key update;
     -- Scheduling edits lock the schedule before its coverage rows. Decisions
     -- must follow the same order, including denials and idempotent replays.
     perform 1 from trunks_staff.schedules

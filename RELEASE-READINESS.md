@@ -19,7 +19,7 @@ used by the Supabase integration. Most profiles are local; the separately named 
 
 | Check | Result | Evidence and limit |
 | --- | --- | --- |
-| Python baseline | 191 tests, 183 passed, 8 skipped, 0 failed | Latest full run after QA-22: 54.860 s, output `/tmp/trunks-empty-gallery-unit.txt`, ResourceWarnings treated as errors. All 191 cases completed without ResourceWarnings. The eight skips are not counted as passes. Skips are legacy owner badge management and automatic allocations removed by product requirements, and are not passes. The earlier diagnostic warnings and their fixes are recorded in QA-10. |
+| Python baseline | 193 tests, 185 passed, 8 skipped, 0 failed | Latest full run after QA-23: 55.902 s, output `/tmp/trunks-coverage-withdraw-unit.txt`, ResourceWarnings treated as errors. All 193 cases completed without ResourceWarnings. The eight skips are not counted as passes. Skips are legacy owner badge management and automatic allocations removed by product requirements. The earlier diagnostic warnings and their fixes are recorded in QA-10. |
 | JavaScript regression suite | 27 passed, no failures/skips | `node --test tests/*.test.cjs`. Includes malformed sign-in/setup confirmations, lost punch replies, stale kiosk recovery, simulated readers and PIN fallback. VM/DOM fixtures do not substitute for browser tests. |
 | Customer gallery and navigation | Complete local Chrome run passed | Four widths (320/390/768/1180) × normal/slow/failed photographs passed gallery recovery, menu search/categories, event detail/reload/back, phone/map link targets, home navigation and width checks. Browser plugin not available; Playwright fallback. The same run passed stalled image timeout/retry and offline reconnection with no unexpected console/page errors in the viewport matrix. Latest Chrome evidence after QA-20: `trunks-public-quality-9e9em8yg/results.json`; WebKit27.2 mobile/touch emulation passes in `trunks-public-quality-n_myhgr0/results.json` in the temporary evidence parent below. Native Safari normal smoke checks now pass; mobile hardware and OS-wide native offline coverage remain outstanding; separate native Safari delayed-resource and dropped-connection evidence is recorded below. |
 | Public output boundaries and build guard | Passed locally | All 24 customer snapshot files matched built bytes; 55 internal link/image targets returned 200; 16 private route/file probes returned 404. A bounded local HTTP run returned 200 for 200 requests at concurrency 50. Recognizable database credentials, privileged JWTs and secret key patterns were absent in scanned text. Build tests reject private routes, CSVs, backup ZIPs, hidden environment files, secret patterns and symlinks while preserving the prior output. Pattern scanning is not proof that arbitrary secrets can never appear. |
@@ -479,6 +479,39 @@ on these later changes. Focused current-source evidence is recorded separately.
 - Release effect: Fixed in worktree; hosted migration and app deployment remain
   outstanding. No live database was modified in this continuation.
 
+### QA-03 reopened: owner notification foreign-key lock cycle
+
+The statements above describe the original reproduction. A later unforced race
+returned another `40P01`: a teammate response held a schedule share lock and
+needed a key-share lock on the owner for its notification, while cancellation
+held that owner's `FOR UPDATE` lock and waited for the schedule. The database
+rolled back one action; this was a temporary workflow failure, not lost records.
+
+The deterministic before-fix profile `trunks-coverage-owner-lock-ltec832q`
+reproduces that cycle. Its failed assertion retains the owner's returned
+`40P01` tuple; the JSON exception's own `sqlstate` field is null. After changing
+only the owner guard to `FOR NO KEY UPDATE` in `assign_shift`, `change_shift` and
+`decide_coverage`, `trunks-coverage-owner-lock-c8nzm01x` completes both actions
+and verifies the final cancellation. Owner writes still serialize. The current
+race run passed the original 500 pairs and 400 new withdrawal pairs, with exact
+assignment, audit and notification counts. The original five families use the
+previously documented restricted owner SQL path; the four withdrawal families
+use both actual owner and employee API sessions.
+
+On December 9 Pacific, the guarded migration
+`20261210053415_coverage_owner_notification_locks` was applied to the hosted
+pilot. All three source-body hashes matched the expected baseline before
+application and the new definitions afterward. Security-invoker settings and
+anonymous/authenticated/backend execute grants stayed unchanged; the security
+advisor reported zero notices. SQL SHA-256:
+`643b131bbe975def59e9bee1eea8e44898c2c08a4ad5840d94f3da1677abe4b2`.
+This operation changed three function definitions only and did not query or
+alter staff data. The canonical migration replays twice locally and passes
+14 state groups/88 requests in `trunks-coverage-states-ih3nkb5y`.
+
+The hosted database lock fix is applied. The separate new withdrawal application
+controls described in QA-23 await application security review and deployment.
+
 ## Bug record TRUNKS-QA-04
 
 - Severity: Medium; affects customers opening photos during network/image
@@ -759,20 +792,22 @@ offline/slow-network testing or console instrumentation.
 
 ## Count interpretation and current confidence
 
-The latest baseline suites contain **218 automated tests: 210 passed, 8 skipped,
-0 failed** (191 Python plus 27 JavaScript). The Python total is confirmed by
-`/tmp/trunks-empty-gallery-unit.txt`; the named JavaScript suite contains27cases.
+The latest baseline suites contain **220 automated tests: 212 passed, 8 skipped,
+0 failed** (193 Python plus 27 JavaScript). The Python total is confirmed by
+`/tmp/trunks-coverage-withdraw-unit.txt`; the named JavaScript suite contains27cases.
 Database/browser/load/property
 profiles below are separate exercises and are not added to this count; the
 1,200 generated serializer examples are inside one Python test. The
 1,000 application workflows, 1,600 required race pairs, seventeen selected
-mutants, 127 authorization checks, 48 public readability groups/44 axe scans,
-ten coverage browser groups/six axe scans and 261 Gunicorn HTTP load requests
+mutants, 141 authorization checks, 48 public readability groups/44 axe scans,
+40 coverage browser groups/16 axe scans and 261 Gunicorn HTTP load requests
 retain their own evidence and scope. Earlier reruns and failed diagnostic
 rehearsals are not counted as extra passes.
 
-There are **21 documented locally fixed findings (QA-02 through QA-22):
-5 High, 12 Medium, 4 Low; no Critical finding established**. Local regression
+There are **22 documented locally fixed findings (QA-02 through QA-23):
+5 High, 13 Medium, 4 Low; no Critical finding established**. QA-03 was reopened
+for an additional owner-row/notification foreign-key deadlock and verified after
+the compatible-lock fix; it is not counted as a new finding. Local regression
 results do not close every deployed risk. The three lock-safety functions were
 subsequently applied and hash-verified in the hosted pilot; the live staff
 deployment, real hosted PIN/report behavior, restart persistence and thirteen
@@ -1667,3 +1702,53 @@ dependencies; Browser plugin is not available, so existing Playwright was used.
 The promoted repository no-JavaScript fixture was then rerun unchanged in behavior
 and again passed48groups in `trunks-public-nojs-razhwig7`. The earlier pass is
 historical evidence, not48additional unique scenarios.
+
+## Bug record TRUNKS-QA-23 — employee withdrawal of a coverage offer
+
+- Severity: Medium. The specification requires the original employee to be able
+  to cancel their coverage request, but the Supabase Team Clock had no sender
+  withdrawal route or control. The initial API regression returned404.
+- Fix: An authenticated employee may withdraw only their own future offer in
+  Offered/Accepted state, while the shift remains assigned to them. The route
+  requires the literal confirmation `withdraw: true`. It atomically closes the
+  offer, appends an audit event, and notifies the two employees and active owners.
+  It preserves the schedule assignment/version and all timecard/tip records.
+  Repeating the same completed withdrawal returns its receipt without duplicate
+  audit or notifications. Owner decisions, shift changes and expired sessions
+  return safe conflicts or sign-in recovery. Session expiry is checked again
+  after lock waits. Owner notification keys are locked before employee/schedule
+  rows to match the existing owner operations' lock order.
+- UI: **Withdraw offer** opens an inline explanation. **Keep offer** receives
+  initial focus so pressing Enter does not confirm accidentally. A confirmed
+  save refreshes the employee's current schedule. Corrupted/missing receipts
+  do not claim success; retries are idempotent. After a previously unconfirmed
+  offer is closed, a new offer receives a fresh request ID.
+- Additional reproduced recovery defect: a delayed withdrawal reply could put
+  the first employee's success message onto a kiosk now signed in as another
+  employee. `trunks-coverage-browser-9rx8519t` fails that real delayed-reply check.
+  The handler now captures and rechecks the submitting session before updating
+  the current screen. The qualifying run waits for the old handler to finish;
+  an earlier, premature handoff assertion is not counted as evidence.
+- API/database evidence: `trunks-coverage-states-ih3nkb5y` passes14groups/88requests;
+  `trunks-authorization-matrix-iq81s_n_` passes141matrix checks, including sender,
+  recipient, peer, owner, cross-tenant and invalid/expired/disabled sessions.
+  These include permitted controls and are not141denial-only checks.
+  `trunks-coverage-withdraw-races-jlsu4ppb` passes100pairs each for withdrawal
+  versus accept, owner approval, duplicate withdrawal and owner denial. Every
+  pair verifies the winning status, assignment/version and exact audit/notice
+  counts. The original500coverage race pairs also passed in this same run.
+- Browser evidence: `trunks-coverage-browser-gag763cn` passes40groups at
+  320/390/768/1180px using actual local HTTP/PostgreSQL. Pacific/Tokyo/London
+  contexts cover approve/decline/deny/ignore/owner cancellation, withdrawal
+  before/after acceptance, damaged receipts, stale approval conflicts, reoffer
+  after an unconfirmed save, Enter-key cancellation and a true kiosk handoff.
+  Sixteen selected axe scans report zero violations and zero incomplete rules;
+  this is bounded automated accessibility evidence, not full conformance.
+- Baseline:193Python cases (185passed, eightintentional skips) in55.902s and
+  27JavaScript cases passed. Source/migration whitespace checks pass. The new
+  timestamped migration replays twice before the14state-group check.
+- Deployment: The associated QA-03 owner lock fix is already hash-verified in
+  hosted Supabase. The withdrawal API/UI itself is local and awaits application
+  security review and Render deployment. The four-hour endurance run uses its
+  frozen earlier source snapshot; these targeted checks qualify the later patch
+  separately and do not restart or relabel that long run.

@@ -3,15 +3,18 @@
 import secrets
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+import json
+from pathlib import Path
+from tempfile import mkdtemp
 from threading import Barrier
 from time import monotonic, sleep
 from uuid import UUID, uuid4
-from unittest.mock import Mock
 
 import psycopg
 from flask import Flask
 
 from staff_api import staff_api
+from staff_auth import SupabaseOwnerAuth
 from staff_repository import StaffRepository
 
 
@@ -32,7 +35,12 @@ def check_coverage_races(dsn, repetitions=100):
     token = repository.sign_in_with_pin("788002", client_address="192.0.2.88")
     assert token
     app = Flask(__name__)
-    app.register_blueprint(staff_api(Mock(), repository))
+    provider=uuid4()
+    with psycopg.connect(dsn) as connection:
+        connection.execute('insert into auth.sessions values (%s,%s)',(provider,owner))
+    owner_token='own_'+secrets.token_urlsafe(32)
+    assert repository.create_owner_session(owner,provider,owner_token,datetime.now(timezone.utc)+timedelta(minutes=20))
+    app.register_blueprint(staff_api(SupabaseOwnerAuth('https://coverage-races.example.invalid','synthetic',repository),repository))
 
     def query(sql, args):
         # Employee responses cross the real Flask authorization/session path;
@@ -76,6 +84,32 @@ def check_coverage_races(dsn, repetitions=100):
         response = pending.result(timeout=10)
         assert response[0] in ("P0001", "P0002"), response
     print("Held schedule cancellation and waiting employee response completed without deadlock.", flush=True)
+
+    # Reverse the held-lock order: a response already owns the schedule's share
+    # lock while an owner waits to cancel it. The response must still be able to
+    # insert its owner notification's foreign key without a lock cycle.
+    probe=Path(mkdtemp(prefix='trunks-coverage-owner-lock-'))
+    print(f'Owner notification lock evidence: {probe}',flush=True)
+    shift,request=fixture(-1)
+    try:
+        with ThreadPoolExecutor(max_workers=1) as executor, psycopg.connect(dsn,autocommit=True) as observer:
+            with psycopg.connect(dsn+' user=trunks_staff_test_login') as responding:
+                responding.execute('select id from trunks_staff.schedules where id=%s for share',(shift,))
+                pending=executor.submit(query,'select trunks_staff.change_shift(%s,%s,1,true)',(owner,shift))
+                deadline=monotonic()+3
+                while monotonic()<deadline:
+                    if observer.execute('select exists(select 1 from pg_stat_activity where %s=any(pg_blocking_pids(pid)))',(responding.info.backend_pid,)).fetchone()[0]: break
+                    sleep(.01)
+                else: raise AssertionError('Owner cancellation did not wait for the held schedule share lock')
+                assert responding.execute('select trunks_staff.respond_to_coverage(%s,%s,true)',(replacement,request)).fetchone()==('Accepted',)
+            decision=pending.result(timeout=10)
+            assert decision[0]=='ok',decision
+        with psycopg.connect(dsn) as connection:
+            assert connection.execute('select c.status,s.status from trunks_staff.coverage_requests c join trunks_staff.schedules s on s.id=c.schedule_id where c.id=%s',(request,)).fetchone()==('Cancelled','cancelled')
+        (probe/'result.json').write_text(json.dumps({'result':'passed','scope':'Held schedule share lock, actual waiting owner cancellation and recipient response including owner notification FK; exact final cancellation state.'},indent=2))
+    except Exception as error:
+        (probe/'result.json').write_text(json.dumps({'result':'failed','error_type':type(error).__name__,'sqlstate':getattr(error,'sqlstate',None),'detail':str(error)},indent=2))
+        raise
 
     def race(left, right):
         barrier = Barrier(2, timeout=5)
@@ -142,7 +176,8 @@ def check_coverage_races(dsn, repetitions=100):
         def invoke(operation):
             gate.wait()
             path,body,credential=operation
-            return app.test_client().post('/api/staff/team/'+path,json=body,
+            target='/api/staff/'+path if path.startswith('owner/') else '/api/staff/team/'+path
+            return app.test_client().post(target,json=body,
                 headers={'Authorization':'Bearer '+credential})
         with ThreadPoolExecutor(max_workers=2) as executor:
             pending=[executor.submit(invoke,operation) for operation in (left,right)]
@@ -169,3 +204,43 @@ def check_coverage_races(dsn, repetitions=100):
         if (index+1)%10==0:
             print(f'Competing employee/offer races: {index+1}/{repetitions} per family passed.',flush=True)
     print(f'Passed {repetitions*2} additional competing employee/offer races.',flush=True)
+
+    evidence=Path(mkdtemp(prefix='trunks-coverage-withdraw-races-'))
+    print(f'Coverage withdrawal race evidence: {evidence}',flush=True)
+    outcomes=[]
+    families=('withdraw_vs_accept','withdraw_vs_owner_approve','duplicate_withdraw','withdraw_vs_owner_deny')
+    for index in range(repetitions):
+        for family,name in enumerate(families):
+            shift,request=fixture(5000+index*4+family)
+            withdrawal=(f'coverage/{request}/withdraw',{'withdraw':True},original_token)
+            competitor=(
+                (f'coverage/{request}/response',{'accept':True},token),
+                (f'owner/coverage/{request}/decision',{'approve':True},owner_token),
+                withdrawal,
+                (f'owner/coverage/{request}/decision',{'approve':False},owner_token),
+            )[family]
+            responses=parallel_api(withdrawal,competitor)
+            codes=[r.status_code for r in responses]
+            assert all(code in (200,409) for code in codes),(name,[(r.status_code,r.json) for r in responses])
+            if family==0: assert codes[0]==200
+            elif family==2: assert codes==[200,200] and responses[0].json==responses[1].json
+            else: assert sorted(codes)==[200,409],(name,codes)
+            with psycopg.connect(dsn) as connection:
+                status,assigned,version=connection.execute(
+                    'select c.status,s.employee_id,s.version from trunks_staff.coverage_requests c '
+                    'join trunks_staff.schedules s on s.id=c.schedule_id where c.id=%s',(request,),
+                ).fetchone()
+                assert status in (('Cancelled','Approved') if family==1 else ('Cancelled','Denied') if family==3 else ('Cancelled',))
+                assert assigned==(replacement if status=='Approved' else original)
+                assert version==(2 if status=='Approved' else 1)
+                audit=dict(connection.execute('select action,count(*) from trunks_staff.audit_events where entity_id=%s group by action',(request,)).fetchall())
+                assert audit['coverage_offered']==1 and all(count==1 for count in audit.values()),audit
+                assert audit.get('coverage_withdrawn',0)==int(status=='Cancelled')
+                assert connection.execute("select count(*) from trunks_staff.notifications where related_coverage_request_id=%s and type='coverage_withdrawn'",(request,)).fetchone()==(3 if status=='Cancelled' else 0,)
+            outcomes.append({'family':name,'http_statuses':codes,'final_status':status})
+        if (index+1)%10==0:
+            print(f'Withdrawal races: {index+1}/{repetitions} per family passed.',flush=True)
+    (evidence/'result.json').write_text(json.dumps({'result':'passed','repetitions_per_family':repetitions,
+        'families':list(families),'pairs':len(outcomes),'outcomes':outcomes,
+        'scope':'Four additional barrier-started HTTP race families through real local PostgreSQL employee/owner sessions. Exact assignment/version/audit/notice counts; no hosted load or external provider login.'},indent=2))
+    print(f'Passed {len(outcomes)} withdrawal race pairs.',flush=True)

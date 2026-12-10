@@ -12,7 +12,10 @@ from psycopg import Error as DatabaseError
 from psycopg.errors import UniqueViolation
 
 from staff_auth import OWNER_PIN, OWNER_SESSION, OwnerAuthRateLimited, OwnerAuthUnavailable
-from staff_repository import ClockInSessionStale, DemoBadgeDisabled, EarningsReportUnconfirmed, EmployeeAccessChanged, SETUP_ALPHABET
+from staff_repository import (
+    ClockInSessionStale, CoverageOfferChanged, CoverageOfferUnavailable, DemoBadgeDisabled,
+    EarningsReportUnconfirmed, EmployeeAccessChanged, SETUP_ALPHABET,
+)
 from staff_reports import (
     PACIFIC, list_weekly_archives, list_weekly_export_jobs, previous_week, read_weekly_archive,
     report_filename, retry_weekly_csv, timecards_csv, WeeklyExportBusy,
@@ -432,6 +435,28 @@ def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive
         except OwnerAuthUnavailable:
             return jsonify(error="Owner sign-in is temporarily unavailable."), 503
         return jsonify(status=status)
+
+    @api.post("/team/coverage/<uuid:request_id>/withdraw")
+    def withdraw_coverage(request_id):
+        match=re.fullmatch(r"Bearer ([A-Za-z0-9_-]{43})",request.headers.get("Authorization",""))
+        if match is None:
+            return jsonify(error="Team Clock sign-in required."),401
+        data=request.get_json(silent=True)
+        if not isinstance(data,dict) or data.get("withdraw") is not True:
+            return jsonify(error="Confirm that you want to withdraw this offer."),400
+        try:
+            result=repository.withdraw_coverage(match[1],request_id)
+        except CoverageOfferUnavailable:
+            return jsonify(error="Coverage offer unavailable."),404
+        except CoverageOfferChanged:
+            return jsonify(error="This offer is already closed or the shift changed. Refresh your schedule."),409
+        except DatabaseError:
+            return jsonify(error="We could not confirm the withdrawal. Refresh your coverage updates before trying again."),503
+        if result is None:
+            return jsonify(error="Team Clock sign-in required."),401
+        if result!="Cancelled":
+            return jsonify(error="We could not confirm the withdrawal. Refresh your coverage updates before trying again."),503
+        return jsonify(request_id=str(request_id),status="Cancelled")
 
     @api.post("/team/coverage")
     @api.post("/team/coverage/<uuid:request_id>/response")

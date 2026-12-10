@@ -33,6 +33,14 @@ class EmployeeAccessChanged(RuntimeError):
     """An owner submitted an outdated employee access form."""
 
 
+class CoverageOfferUnavailable(RuntimeError):
+    """The employee does not own an available coverage offer."""
+
+
+class CoverageOfferChanged(RuntimeError):
+    """The coverage offer is no longer eligible for withdrawal."""
+
+
 class StaffRepository:
     def __init__(self, database_url: str, *, require_tls: bool = True, pin_lookup_key: bytes):
         if not database_url:
@@ -492,7 +500,11 @@ class StaffRepository:
                           array(
                               select jsonb_build_object('id', c.id, 'status', c.status,
                                   'offered_to', recipient.full_name, 'role', shift.role,
-                                  'starts_at', shift.starts_at, 'ends_at', shift.ends_at)
+                                  'starts_at', shift.starts_at, 'ends_at', shift.ends_at,
+                                  'withdrawn', c.response_note = 'withdrawn_by_sender',
+                                  'can_withdraw', c.status in ('Offered','Accepted')
+                                      and shift.status = 'scheduled' and shift.employee_id = e.id
+                                      and shift.starts_at > now())
                               from trunks_staff.coverage_requests c
                               join trunks_staff.schedules shift
                                 on shift.id = c.schedule_id and shift.organization_id = c.organization_id
@@ -612,6 +624,97 @@ class StaffRepository:
             return connection.execute(
                 "select trunks_staff.respond_to_coverage(%s,%s,%s)", (employee[0], request_id, accept)
             ).fetchone()[0]
+
+    def withdraw_coverage(self, token, request_id):
+        token_hash=hashlib.sha256(token.encode("ascii")).digest()
+        with psycopg.connect(self._database_url,row_factory=dict_row,**self._connection_options) as connection:
+            identity=connection.execute(
+                """select e.id,e.organization_id from trunks_staff.employees e
+                   join trunks_staff.employee_sessions s on s.employee_id=e.id
+                   where s.token_hash=%s and e.active and s.expires_at>clock_timestamp()""",
+                (token_hash,),
+            ).fetchone()
+            if identity is None:
+                return None
+            # Owner operations lock their owner row before the schedule. Reserve
+            # the notification FK key-share locks in that same order, before any
+            # employee/schedule locks, so approval/reset cannot form a lock cycle.
+            owners=connection.execute(
+                """select id from trunks_staff.owner_users where organization_id=%s and active
+                   order by id for key share""",(identity["organization_id"],),
+            ).fetchall()
+            employee=connection.execute(
+                """select e.id,e.organization_id from trunks_staff.employees e
+                   join trunks_staff.employee_sessions s on s.employee_id=e.id
+                   where s.token_hash=%s and e.active for no key update of e""",(token_hash,),
+            ).fetchone()
+            if employee is None or employee!=identity:
+                return None
+            if not connection.execute(
+                """select 1 from trunks_staff.employee_sessions where token_hash=%s and employee_id=%s
+                   and expires_at>clock_timestamp() for share""",(token_hash,employee["id"]),
+            ).fetchone():
+                return None
+            assignment=connection.execute(
+                """select s.id from trunks_staff.schedules s
+                   join trunks_staff.coverage_requests c
+                     on c.schedule_id=s.id and c.organization_id=s.organization_id
+                   where c.id=%s and c.offered_by_employee_id=%s and c.organization_id=%s
+                   for update of s""",(request_id,employee["id"],employee["organization_id"]),
+            ).fetchone()
+            if assignment is None:
+                raise CoverageOfferUnavailable()
+            offer=connection.execute(
+                """select status,response_note,offered_to_employee_id from trunks_staff.coverage_requests
+                   where id=%s and offered_by_employee_id=%s and organization_id=%s for update""",
+                (request_id,employee["id"],employee["organization_id"]),
+            ).fetchone()
+            if offer is None:
+                raise CoverageOfferUnavailable()
+            # A wait must not authorize a write after this session has expired.
+            if not connection.execute(
+                "select 1 from trunks_staff.employee_sessions where token_hash=%s and expires_at>clock_timestamp()",
+                (token_hash,),
+            ).fetchone():
+                return None
+            if offer["status"]=="Cancelled" and offer["response_note"]=="withdrawn_by_sender":
+                return "Cancelled"
+            if offer["status"] not in ("Offered","Accepted") or not connection.execute(
+                """select 1 from trunks_staff.schedules where id=%s and organization_id=%s
+                   and employee_id=%s and status='scheduled' and starts_at>clock_timestamp()""",
+                (assignment["id"],employee["organization_id"],employee["id"]),
+            ).fetchone():
+                raise CoverageOfferChanged()
+            connection.execute(
+                """update trunks_staff.coverage_requests
+                   set status='Cancelled',response_note='withdrawn_by_sender' where id=%s""",(request_id,),
+            )
+            connection.execute(
+                """insert into trunks_staff.notifications
+                   (organization_id,employee_id,type,title,message,related_schedule_id,related_coverage_request_id)
+                   select %s,participant,'coverage_withdrawn','Coverage offer withdrawn',
+                     'The offer was withdrawn. Open your schedule to check the current assignment.',%s,%s
+                   from unnest(%s::uuid[]) as participant""",
+                (employee["organization_id"],assignment["id"],request_id,
+                 [employee["id"],offer["offered_to_employee_id"]]),
+            )
+            connection.execute(
+                """insert into trunks_staff.notifications
+                   (organization_id,recipient_owner_id,type,title,message,related_schedule_id,
+                    related_coverage_request_id,is_recent_update)
+                   select organization_id,id,'coverage_withdrawn','Coverage offer withdrawn',
+                     'The employee withdrew a coverage offer. The shift assignment has not changed.',%s,%s,true
+                   from trunks_staff.owner_users where organization_id=%s and active and id=any(%s::uuid[])""",
+                (assignment["id"],request_id,employee["organization_id"],[owner["id"] for owner in owners]),
+            )
+            connection.execute(
+                """insert into trunks_staff.audit_events
+                   (organization_id,actor_type,actor_employee_id,action,entity_type,entity_id,metadata)
+                   values (%s,'employee',%s,'coverage_withdrawn','coverage_request',%s,%s::jsonb)""",
+                (employee["organization_id"],employee["id"],request_id,
+                 json.dumps({"previous_status":offer["status"],"new_status":"Cancelled"})),
+            )
+            return "Cancelled"
 
     def owner_punch_status(self, owner_id: UUID, organization: UUID) -> dict | None:
         with psycopg.connect(

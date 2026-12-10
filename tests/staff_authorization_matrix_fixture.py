@@ -114,6 +114,12 @@ def check_authorization_matrix(dsn):
         assert [row['id'] for row in recipient['coverage']]==[coverage_ids[index]]
         peer=call('GET','team/status',people[0][1])
         assert peer['outgoing_coverage']==[] and peer['coverage']==[]
+        path=f'team/coverage/{coverage_ids[index]}/withdraw'
+        for credential,expected in ((None,401),(token,401),(other_token,401),
+                                    (recipients[index],404),(people[0][1],404),
+                                    (tenants[1-index][3][2][1],404)):
+            call('POST',path,credential,{'withdraw':True,'employee_id':str(people[2][0]),
+                                      'organization_id':str(tenants[index][1])},(expected,))
     for worker,worker_token,_ in staff:
         state=call('GET',f'team/status?employee_id={other_staff[0][0]}&organization_id={other_org}',worker_token)
         assert state['employee_id']==str(worker)
@@ -124,15 +130,20 @@ def check_authorization_matrix(dsn):
         db.execute("update trunks_staff.owner_sessions set expires_at=clock_timestamp()-interval '1 second' where token_hash=%s",(sha256(token.encode()).digest(),))
     call('GET','team/status',staff[0][1],expected=(401,))
     call('POST','team/clock-out/'+own_card,staff[0][1],{'pos_tips':'0','cash_tips':'0'},(401,))
+    call('POST',f'team/coverage/{coverage_ids[0]}/withdraw',staff[0][1],{'withdraw':True},(401,))
     for method,path,body in owner_routes:
         call(method,path,token,body,(401,))
     assert repo.deactivate_employee(other_owner,other_staff[0][0])
     call('GET','team/status',other_staff[0][1],expected=(401,))
     call('POST','team/clock-in',other_staff[0][1],{},(401,))
+    assert repo.deactivate_employee(other_owner,other_staff[2][0])
+    call('POST',f'team/coverage/{coverage_ids[1]}/withdraw',other_staff[2][1],{'withdraw':True},(401,))
     with psycopg.connect(dsn) as db:
         assert db.execute('select count(*) from trunks_staff.tip_reports where organization_id in (%s,%s)',(organization,other_org)).fetchone()==(0,)
         assert db.execute('select count(*) from trunks_staff.audit_events where organization_id in (%s,%s) and action=\'timecard_corrected\'',(organization,other_org)).fetchone()==(0,)
         assert db.execute('select count(*) from trunks_staff.timecards where organization_id in (%s,%s)',(organization,other_org)).fetchone()==(2,)
+        assert db.execute("select count(*) from trunks_staff.audit_events where organization_id in (%s,%s) and action='coverage_withdrawn'",(organization,other_org)).fetchone()==(0,)
+        assert db.execute("select count(*) from trunks_staff.coverage_requests where id=any(%s::uuid[]) and status='Offered'",(coverage_ids,)).fetchone()==(2,)
     (evidence/'result.json').write_text(json.dumps({'result':'passed','checks':checks,'count':len(checks),
         'scope':'Actual local Flask routes with real PostgreSQL owner/employee sessions and two isolated businesses; hosted Auth/provider and deployment not tested'},indent=2))
     print(f'Passed {len(checks)} role/resource checks.',flush=True)

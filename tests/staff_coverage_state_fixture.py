@@ -1,9 +1,12 @@
 """Finite coverage state transitions through real sessions and PostgreSQL."""
 from datetime import datetime,timedelta,timezone
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import secrets
 from tempfile import mkdtemp
+from time import monotonic,sleep
+from hashlib import sha256
 from uuid import uuid4
 
 from flask import Flask
@@ -60,6 +63,8 @@ def check_coverage_states(dsn):
         return call('POST',f'team/coverage/{request}/response',credential or replacement[1],{'accept':accept},expected)
     def decide(request,approve=True,expected=200):
         return call('POST',f'owner/coverage/{request}/decision',owner_token,{'approve':approve},expected)
+    def withdraw(request,credential=None,expected=200):
+        return call('POST',f'team/coverage/{request}/withdraw',credential or original[1],{'withdraw':True},expected)
     def state(shift,request):
         with psycopg.connect(dsn) as db:
             return db.execute('select s.employee_id,s.status,c.status from trunks_staff.schedules s join trunks_staff.coverage_requests c on c.schedule_id=s.id where s.id=%s and c.id=%s',(shift,request)).fetchone()
@@ -138,6 +143,57 @@ def check_coverage_states(dsn):
     assert audits(request)=={'coverage_offered':1}
     decide(request,False)
     cases.append('another valid teammate cannot answer a targeted offer')
+    for accepted in (False,True):
+        shift,_=shift_for(); request=offer(shift)
+        outgoing=next(row for row in call('GET','team/status',original[1])['outgoing_coverage'] if row['id']==str(request))
+        assert outgoing['can_withdraw'] is True
+        withdraw(request,credential=replacement[1],expected=404)
+        withdraw(request,credential=alternate[1],expected=404)
+        withdraw(uuid4(),expected=404)
+        if accepted: respond(request)
+        assert withdraw(request)['status']=='Cancelled'
+        assert withdraw(request)['status']=='Cancelled'
+        assert state(shift,request)==(original[0],'scheduled','Cancelled')
+        expected_audits={'coverage_offered':1,'coverage_withdrawn':1}
+        if accepted: expected_audits['coverage_accepted']=1
+        assert audits(request)==expected_audits
+        assert str(request) not in [row['id'] for row in call('GET','team/status',replacement[1])['coverage']]
+        outgoing=next(row for row in call('GET','team/status',original[1])['outgoing_coverage'] if row['id']==str(request))
+        assert outgoing['can_withdraw'] is False and outgoing['status']=='Cancelled'
+        assert any(row['title']=='Coverage offer withdrawn' for row in call('GET','team/status',replacement[1])['notifications'])
+        assert any(row['title']=='Coverage offer withdrawn' for row in call('GET','owner/overview',owner_token)['updates'])
+        respond(request,expected=409); decide(request,expected=409)
+        with psycopg.connect(dsn) as db:
+            assert db.execute("select count(*) from trunks_staff.notifications where related_coverage_request_id=%s and type='coverage_withdrawn'",(request,)).fetchone()==(3,)
+        cases.append('sender withdraws '+('accepted' if accepted else 'offered')+' request with one audit/notice set, replays and no transfer')
+    for outcome in ('approved','declined','denied','owner_cancelled'):
+        shift,_=shift_for(); request=offer(shift)
+        if outcome=='approved': decide(request)
+        elif outcome=='declined': respond(request,False)
+        elif outcome=='denied': decide(request,False)
+        else: call('POST',f'owner/schedules/{shift}/change',owner_token,{'version':1,'cancel':True})
+        before=state(shift,request); before_audits=audits(request)
+        withdraw(request,expected=409)
+        assert state(shift,request)==before and audits(request)==before_audits
+    cases.append('sender cannot withdraw approved/declined/denied or owner-cancelled terminal states')
+    shift,_=shift_for(); request=offer(shift)
+    with ThreadPoolExecutor(max_workers=1) as executor, psycopg.connect(dsn,autocommit=True) as observer:
+        with psycopg.connect(dsn) as holding:
+            holding.execute('select id from trunks_staff.owner_users where id=%s for update',(owner,))
+            pending=executor.submit(withdraw,request,expected=401)
+            deadline=monotonic()+3
+            while monotonic()<deadline:
+                if observer.execute('select exists(select 1 from pg_stat_activity where %s=any(pg_blocking_pids(pid)))',(holding.info.backend_pid,)).fetchone()[0]:break
+                sleep(.01)
+            else:raise AssertionError('Withdrawal did not wait for the held notification owner key')
+            observer.execute("update trunks_staff.employee_sessions set expires_at=clock_timestamp()-interval '1 second' where token_hash=%s",(sha256(original[1].encode()).digest(),))
+        pending.result(timeout=10)
+    assert state(shift,request)==(original[0],'scheduled','Offered')
+    assert audits(request)=={'coverage_offered':1}
+    original=(original[0],repo.sign_in_with_pin('796000',client_address='192.0.2.99'))
+    assert original[1]
+    decide(request,False)
+    cases.append('session expiry while waiting for an owner key denies withdrawal without partial state or audit')
     shift,_=shift_for(); request=offer(shift)
     assert repo.deactivate_employee(owner,replacement[0])
     respond(request,expected=401)
