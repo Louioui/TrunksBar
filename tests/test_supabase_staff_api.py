@@ -116,6 +116,11 @@ class SupabaseStaffApiTests(unittest.TestCase):
         self.repository.withdraw_coverage.side_effect=None
         self.repository.withdraw_coverage.return_value='Accepted'
         self.assertEqual(self.client.post(route,headers=headers,json={"withdraw":True}).status_code,503)
+        self.repository.employee_coverage.side_effect=CoverageOfferChanged()
+        response=self.client.post('/api/staff/team/coverage',headers=headers,
+            json={'request_id':str(uuid4()),'shift_id':str(uuid4()),'teammate_code':'TB-9001'})
+        self.assertEqual(response.status_code,409)
+        self.assertEqual(response.json['code'],'coverage_offer_closed')
 
     def test_owner_report_ignores_non_owner_session_formats(self):
         route = "/api/staff/owner/timecards?include_csv=1"

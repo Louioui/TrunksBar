@@ -287,6 +287,7 @@
     if (outgoing.length) sent.replaceChildren();
     for (const offer of outgoing) {
       const row = document.createElement('li');
+      row.dataset.coverageRequestId = offer.id;
       row.textContent = offer.offered_to + ' · ' + shiftLabel(offer) + ' · ' +
         (offer.withdrawn === true ? 'Offer withdrawn · Check your current schedule.' :
           outcome[offer.status] ?? 'Check your current schedule.');
@@ -334,6 +335,7 @@
     if (offers.length) list.replaceChildren();
     for (const offer of offers) {
       const row = document.createElement('li');
+      row.dataset.coverageRequestId = offer.id;
       row.textContent = offer.offered_by + ' · ' + shiftLabel(offer);
       if (offer.status === 'Accepted') row.append(' · Waiting for owner approval');
       else {
@@ -344,13 +346,15 @@
           button.className = 'btn';
           button.textContent = accept ? 'Accept' : 'Decline';
           button.addEventListener('click', async () => {
+            const submittingToken = token;
             for (const control of form.elements) control.disabled = true;
             try {
               const result = await call('coverage/' + offer.id + '/response', {accept});
+              if (token !== submittingToken) return;
               await refreshStatus();
-              message.textContent = 'Coverage offer ' + result.status.toLowerCase() + '.';
+              if (token === submittingToken) message.textContent = 'Coverage offer ' + result.status.toLowerCase() + '.';
             } catch (error) {
-              message.textContent = error.message;
+              if (token === submittingToken) message.textContent = error.message;
             } finally {
               for (const control of form.elements) control.disabled = false;
             }
@@ -452,14 +456,26 @@
   offerForm.addEventListener('submit', event => {
     event.preventDefault();
     submit(offerForm, async () => {
+      const submittingToken = token;
       const details = Object.fromEntries(new FormData(offerForm));
       const key = JSON.stringify(details);
       if (pendingOffer?.key !== key) pendingOffer = {key, id: crypto.randomUUID()};
-      await call('coverage', {...details, request_id: pendingOffer.id});
-      pendingOffer = null;
-      offerForm.reset();
-      await refreshStatus();
-      message.textContent = 'Coverage offered.';
+      const submittingId = pendingOffer.id;
+      try {
+        await call('coverage', {...details, request_id: submittingId});
+        if (token !== submittingToken) return;
+        pendingOffer = null;
+        offerForm.reset();
+        await refreshStatus();
+        if (token === submittingToken) message.textContent = 'Coverage offered.';
+      } catch (error) {
+        if (token !== submittingToken) return;
+        if (error.code === 'coverage_offer_closed' && pendingOffer?.id === submittingId) pendingOffer = null;
+        if (error.status === 409) {
+          try { await refreshStatus(); } catch {}
+        }
+        if (token === submittingToken) message.textContent = error.message;
+      }
     });
   });
 

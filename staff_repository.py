@@ -251,13 +251,20 @@ class StaffRepository:
             raise ValueError("Use a PIN with 6 to 12 digits.")
         verifier = generate_password_hash(pin)
         with psycopg.connect(self._database_url, **self._connection_options) as connection:
+            # Keep the owner guard before employee locks, matching scheduling
+            # operations. Notification FK key-share checks remain compatible.
+            owner = connection.execute(
+                """select organization_id from trunks_staff.owner_users
+                   where id=%s and active for no key update""", (owner_id,),
+            ).fetchone()
+            if owner is None:
+                return False
             target = connection.execute(
                 """
                    select e.id, e.organization_id from trunks_staff.employees e
-                   join trunks_staff.owner_users o using (organization_id)
-                   where o.id = %s and o.active and e.id = %s and e.active
-                   for update of e, o
-                """, (owner_id, employee_id),
+                   where e.organization_id = %s and e.id = %s and e.active
+                   for update of e
+                """, (owner[0], employee_id),
             ).fetchone()
             if target is None:
                 return False
@@ -291,11 +298,16 @@ class StaffRepository:
     def issue_employee_setup(self, owner_id: UUID, employee_id: UUID, *, expected_version=None) -> str | None:
         code = "".join(secrets.choice(SETUP_ALPHABET) for _ in range(16))
         with psycopg.connect(self._database_url, **self._connection_options) as connection:
+            owner = connection.execute(
+                """select organization_id from trunks_staff.owner_users
+                   where id=%s and active for no key update""", (owner_id,),
+            ).fetchone()
+            if owner is None:
+                return None
             target = connection.execute(
                 """select e.id, e.organization_id from trunks_staff.employees e
-                   join trunks_staff.owner_users o using (organization_id)
-                   where e.id = %s and e.active and o.id = %s and o.active for update of e, o
-                """, (employee_id, owner_id),
+                   where e.id = %s and e.active and e.organization_id = %s for update of e
+                """, (employee_id, owner[0]),
             ).fetchone()
             if target is None:
                 return None
@@ -617,10 +629,18 @@ class StaffRepository:
             ).fetchone():
                 return None
             if shift_id is not None:
-                return connection.execute(
+                receipt = connection.execute(
                     "select trunks_staff.offer_coverage(%s,%s,%s,%s)",
                     (employee[0], shift_id, teammate_code, request_id),
                 ).fetchone()[0]
+                current = connection.execute(
+                    """select status from trunks_staff.coverage_requests
+                       where id=%s and offered_by_employee_id=%s for update""",
+                    (receipt, employee[0]),
+                ).fetchone()
+                if current is None or current[0] not in ("Offered", "Accepted"):
+                    raise CoverageOfferChanged()
+                return receipt
             return connection.execute(
                 "select trunks_staff.respond_to_coverage(%s,%s,%s)", (employee[0], request_id, accept)
             ).fetchone()[0]

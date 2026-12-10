@@ -38,8 +38,15 @@ def check_coverage_races(dsn, repetitions=100):
     provider=uuid4()
     with psycopg.connect(dsn) as connection:
         connection.execute('insert into auth.sessions values (%s,%s)',(provider,owner))
-    owner_token='own_'+secrets.token_urlsafe(32)
-    assert repository.create_owner_session(owner,provider,owner_token,datetime.now(timezone.utc)+timedelta(minutes=20))
+    owner_token=None
+    owner_session_created=0
+    def owner_credential():
+        nonlocal owner_token,owner_session_created
+        if owner_token is None or monotonic()-owner_session_created>600:
+            owner_token='own_'+secrets.token_urlsafe(32)
+            assert repository.create_owner_session(owner,provider,owner_token,datetime.now(timezone.utc)+timedelta(minutes=20))
+            owner_session_created=monotonic()
+        return owner_token
     app.register_blueprint(staff_api(SupabaseOwnerAuth('https://coverage-races.example.invalid','synthetic',repository),repository))
 
     def query(sql, args):
@@ -215,9 +222,9 @@ def check_coverage_races(dsn, repetitions=100):
             withdrawal=(f'coverage/{request}/withdraw',{'withdraw':True},original_token)
             competitor=(
                 (f'coverage/{request}/response',{'accept':True},token),
-                (f'owner/coverage/{request}/decision',{'approve':True},owner_token),
+                (f'owner/coverage/{request}/decision',{'approve':True},owner_credential()),
                 withdrawal,
-                (f'owner/coverage/{request}/decision',{'approve':False},owner_token),
+                (f'owner/coverage/{request}/decision',{'approve':False},owner_credential()),
             )[family]
             responses=parallel_api(withdrawal,competitor)
             codes=[r.status_code for r in responses]
@@ -231,6 +238,7 @@ def check_coverage_races(dsn, repetitions=100):
                     'join trunks_staff.schedules s on s.id=c.schedule_id where c.id=%s',(request,),
                 ).fetchone()
                 assert status in (('Cancelled','Approved') if family==1 else ('Cancelled','Denied') if family==3 else ('Cancelled',))
+                if family in (1,3):assert codes==([200,409] if status=='Cancelled' else [409,200]),(name,status,codes)
                 assert assigned==(replacement if status=='Approved' else original)
                 assert version==(2 if status=='Approved' else 1)
                 audit=dict(connection.execute('select action,count(*) from trunks_staff.audit_events where entity_id=%s group by action',(request,)).fetchall())
@@ -244,3 +252,32 @@ def check_coverage_races(dsn, repetitions=100):
         'families':list(families),'pairs':len(outcomes),'outcomes':outcomes,
         'scope':'Four additional barrier-started HTTP race families through real local PostgreSQL employee/owner sessions. Exact assignment/version/audit/notice counts; no hosted load or external provider login.'},indent=2))
     print(f'Passed {len(outcomes)} withdrawal race pairs.',flush=True)
+
+    access_evidence=Path(mkdtemp(prefix='trunks-coverage-access-races-'))
+    print(f'Coverage/access race evidence: {access_evidence}',flush=True)
+    access_results=[]
+    try:
+        for index in range(repetitions):
+            for family in ('pin_reset','setup_code'):
+                fresh=repository.sign_in_with_pin('788001',client_address='192.0.2.89')
+                assert fresh
+                shift,request=fixture(10000+index*2+int(family=='setup_code'))
+                employee=next(row for row in repository.owner_overview(owner)['employees'] if str(row['id'])==str(original))
+                access_path=f'owner/employees/{original}/'+('pin' if family=='pin_reset' else 'setup-code')
+                access_body={'access_version':employee['access_version']}
+                if family=='pin_reset':access_body['pin']='788001'
+                replies=parallel_api((f'coverage/{request}/withdraw',{'withdraw':True},fresh),
+                                     (access_path,access_body,owner_credential()))
+                codes=[reply.status_code for reply in replies]
+                assert codes[1]==200 and codes[0] in ((200,401) if family=='pin_reset' else (200,)),(family,codes)
+                with psycopg.connect(dsn) as connection:
+                    state=connection.execute('select status from trunks_staff.coverage_requests where id=%s',(request,)).fetchone()[0]
+                    assert state==('Cancelled' if codes[0]==200 else 'Offered')
+                    assert connection.execute("select count(*) from trunks_staff.audit_events where entity_id=%s and action='coverage_withdrawn'",(request,)).fetchone()==(int(codes[0]==200),)
+                access_results.append({'family':family,'http_statuses':codes,'final_status':state})
+            if (index+1)%10==0:print(f'Coverage/access races: {index+1}/{repetitions} per family passed.',flush=True)
+        (access_evidence/'result.json').write_text(json.dumps({'result':'passed','pairs':len(access_results),'repetitions_per_family':repetitions,'outcomes':access_results,
+            'scope':'Normal concurrent employee withdrawal and owner PIN/setup actions over local API sessions; no forced lock cycle, hosted operation or credentials in evidence.'},indent=2))
+    except Exception as error:
+        (access_evidence/'result.json').write_text(json.dumps({'result':'failed','error_type':type(error).__name__,'detail':str(error),'completed_pairs':len(access_results)},indent=2))
+        raise

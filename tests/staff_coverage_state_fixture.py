@@ -153,6 +153,7 @@ def check_coverage_states(dsn):
         if accepted: respond(request)
         assert withdraw(request)['status']=='Cancelled'
         assert withdraw(request)['status']=='Cancelled'
+        offer(shift,request=request,expected=409)
         assert state(shift,request)==(original[0],'scheduled','Cancelled')
         expected_audits={'coverage_offered':1,'coverage_withdrawn':1}
         if accepted: expected_audits['coverage_accepted']=1
@@ -164,7 +165,13 @@ def check_coverage_states(dsn):
         assert any(row['title']=='Coverage offer withdrawn' for row in call('GET','owner/overview',owner_token)['updates'])
         respond(request,expected=409); decide(request,expected=409)
         with psycopg.connect(dsn) as db:
-            assert db.execute("select count(*) from trunks_staff.notifications where related_coverage_request_id=%s and type='coverage_withdrawn'",(request,)).fetchone()==(3,)
+            notices=db.execute("select id,employee_id,recipient_owner_id from trunks_staff.notifications where related_coverage_request_id=%s and type='coverage_withdrawn'",(request,)).fetchall()
+            assert len(notices)==3
+            assert {(row[1],row[2]) for row in notices}=={(original[0],None),(replacement[0],None),(None,owner)}
+            recipient_notice=next(str(row[0]) for row in notices if row[1]==replacement[0])
+            owner_notice=next(str(row[0]) for row in notices if row[2]==owner)
+        assert recipient_notice in {row['id'] for row in call('GET','team/status',replacement[1])['notifications']}
+        assert owner_notice in {row['id'] for row in call('GET','owner/overview',owner_token)['updates']}
         cases.append('sender withdraws '+('accepted' if accepted else 'offered')+' request with one audit/notice set, replays and no transfer')
     for outcome in ('approved','declined','denied','owner_cancelled'):
         shift,_=shift_for(); request=offer(shift)
@@ -180,13 +187,17 @@ def check_coverage_states(dsn):
     with ThreadPoolExecutor(max_workers=1) as executor, psycopg.connect(dsn,autocommit=True) as observer:
         with psycopg.connect(dsn) as holding:
             holding.execute('select id from trunks_staff.owner_users where id=%s for update',(owner,))
+            observer.execute("update trunks_staff.employee_sessions set expires_at=clock_timestamp()+interval '2 seconds' where token_hash=%s",(sha256(original[1].encode()).digest(),))
             pending=executor.submit(withdraw,request,expected=401)
             deadline=monotonic()+3
             while monotonic()<deadline:
                 if observer.execute('select exists(select 1 from pg_stat_activity where %s=any(pg_blocking_pids(pid)))',(holding.info.backend_pid,)).fetchone()[0]:break
                 sleep(.01)
             else:raise AssertionError('Withdrawal did not wait for the held notification owner key')
-            observer.execute("update trunks_staff.employee_sessions set expires_at=clock_timestamp()-interval '1 second' where token_hash=%s",(sha256(original[1].encode()).digest(),))
+            assert observer.execute('select expires_at>clock_timestamp() from trunks_staff.employee_sessions where token_hash=%s',(sha256(original[1].encode()).digest(),)).fetchone()==(True,)
+            while observer.execute('select expires_at>clock_timestamp() from trunks_staff.employee_sessions where token_hash=%s',(sha256(original[1].encode()).digest(),)).fetchone()==(True,):
+                assert monotonic()<deadline,'Session did not expire within the test deadline'
+                sleep(.02)
         pending.result(timeout=10)
     assert state(shift,request)==(original[0],'scheduled','Offered')
     assert audits(request)=={'coverage_offered':1}

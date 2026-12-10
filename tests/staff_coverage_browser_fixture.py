@@ -44,7 +44,7 @@ def check_coverage_browser(dsn):
     server=make_server('127.0.0.1',0,app,threaded=True,request_handler=QuietHandler)
     thread=Thread(target=server.serve_forever,daemon=True);thread.start()
     origin=f'http://127.0.0.1:{server.server_port}'
-    checks=[];errors=[];accessibility=[];expected_console_errors=[];expected_conflicts=set()
+    checks=[];errors=[];accessibility=[];expected_console_errors=[];expected_http_errors={}
     try:
         with sync_playwright() as p:
             browser=p.chromium.launch(channel='chrome',headless=True)
@@ -55,8 +55,9 @@ def check_coverage_browser(dsn):
                 original,replacement,console=pages
                 def console_error(entry):
                     if entry.type!='error':return
-                    if entry.location.get('url') in expected_conflicts and '409' in entry.text:
-                        expected_console_errors.append({'resource':'coverage withdrawal','status':409})
+                    expected_status=expected_http_errors.get(entry.location.get('url'))
+                    if expected_status and str(expected_status) in entry.text:
+                        expected_console_errors.append({'resource':'coverage recovery','status':expected_status})
                     else:errors.append(entry.text)
                 for page in pages:
                     page.on('pageerror',lambda error:errors.append(str(error)))
@@ -146,7 +147,7 @@ def check_coverage_browser(dsn):
                             offer.get_by_role('button',name='Accept',exact=True).click()
                             expect(offer).to_contain_text('Waiting for owner approval')
                             original.locator('#clock-refresh').click()
-                        sent=original.locator('#clock-outgoing-coverage li').first
+                        sent=original.locator(f'#clock-outgoing-coverage li[data-coverage-request-id="{request_id}"]')
                         sent.get_by_role('button',name='Withdraw offer',exact=True).click()
                         assert original.evaluate('document.activeElement.textContent')=='Keep offer'
                         if outcome=='withdrawn':
@@ -174,7 +175,7 @@ def check_coverage_browser(dsn):
                         if outcome=='withdrawal_conflict':
                             request.get_by_role('button',name='Approve',exact=True).click()
                             expect(console.locator('#owner-message')).to_contain_text('Coverage approved.')
-                            expected_conflicts.add(withdrawal_url)
+                            expected_http_errors[withdrawal_url]=409
                         confirmation=sent.get_by_role('button',name='Confirm withdrawal',exact=True)
                         old_confirmation=confirmation.element_handle() if outcome=='withdrawn_after_accept' else None
                         confirmation.click()
@@ -213,7 +214,7 @@ def check_coverage_browser(dsn):
                             expect(original.locator('#clock-message')).to_contain_text('Offer withdrawn.')
                         expect(sent.get_by_role('button',name='Withdraw offer',exact=True)).to_have_count(0)
                         replacement.locator('#clock-refresh').click()
-                        expect(replacement.locator('#clock-coverage')).not_to_contain_text('Synthetic coverage worker 0')
+                        expect(replacement.locator(f'#clock-coverage li[data-coverage-request-id="{request_id}"]')).to_have_count(0)
                         console.locator('#owner-refresh').click()
                         if outcome!='withdrawal_conflict':
                             expect(console.locator('#owner-updates')).to_contain_text('Coverage offer withdrawn')
@@ -244,9 +245,8 @@ def check_coverage_browser(dsn):
                                  'withdrawn':'Offer withdrawn','withdrawn_after_accept':'Offer withdrawn',
                                  'withdrawal_unconfirmed_receipt':'Offer withdrawn','withdrawal_conflict':'Owner approved',
                                  'withdrawal_reoffer_after_unconfirmed_create':'Offer withdrawn'}[outcome]
-                    displayed=original.locator('#clock-outgoing-coverage li')
-                    if outcome=='withdrawal_reoffer_after_unconfirmed_create':displayed=displayed.filter(has_text='Offer withdrawn')
-                    expect(displayed.first).to_contain_text(status_text)
+                    displayed=original.locator(f'#clock-outgoing-coverage li[data-coverage-request-id="{request_id}"]')
+                    expect(displayed).to_contain_text(status_text)
                     expect(replacement.locator('#clock-outgoing-coverage')).to_contain_text('No shift offers sent.')
                     assert actual==(workers[1 if expected_status=='Approved' else 0][0], 'cancelled' if outcome=='cancelled' else 'scheduled',expected_status)
                     assert all(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1') for page in pages)
@@ -258,10 +258,69 @@ def check_coverage_browser(dsn):
                         console.locator('#owner-coverage section').last.get_by_role('button',name='Deny',exact=True).click()
                         expect(console.locator('#owner-message')).to_contain_text('Coverage denied.')
                     console.screenshot(path=str(evidence/f'owner-{width}-{outcome}.png'))
+                # The first tab has not refreshed since losing an offer receipt.
+                # A second tab withdraws it; retrying the old ID must not claim
+                # a new offer was sent or silently revive the closed request.
+                shift=uuid4()
+                start=datetime.now(timezone.utc)+timedelta(days=4,hours=44+width_index*64)
+                repo.assign_shift(owner,workers[0][0],shift,'Security',start,start+timedelta(hours=2))
+                original.locator('#clock-refresh').click()
+                original.locator('#coverage-offer [name=shift_id]').select_option(str(shift))
+                original.locator('#coverage-offer [name=teammate_code]').fill('TB-9901')
+                original.route(create_url,corrupt_creation)
+                original.locator('#coverage-offer button').click()
+                expect(original.locator('#clock-message')).to_contain_text('could not confirm the server response')
+                original.unroute(create_url)
+                with psycopg.connect(dsn) as db:
+                    stale_id=db.execute('select id from trunks_staff.coverage_requests where schedule_id=%s',(shift,)).fetchone()[0]
+                other_tab=contexts[0].new_page()
+                other_tab.on('pageerror',lambda error:errors.append(str(error)))
+                other_tab.on('console',console_error)
+                other_tab.goto(origin+'/api/staff/team/clock')
+                other_tab.locator('#pin-form [name=pin]').fill(workers[0][1])
+                other_tab.locator('#pin-form button').click()
+                sent=other_tab.locator(f'#clock-outgoing-coverage li[data-coverage-request-id="{stale_id}"]')
+                sent.get_by_role('button',name='Withdraw offer',exact=True).click()
+                sent.get_by_role('button',name='Confirm withdrawal',exact=True).click()
+                expect(other_tab.locator('#clock-message')).to_contain_text('Offer withdrawn.')
+                expected_http_errors[create_url]=409
+                status_url=origin+'/api/staff/team/status'
+                expected_http_errors[status_url]=503
+                failed_refreshes=[]
+                def fail_refresh(route):
+                    failed_refreshes.append(True)
+                    route.fulfill(status=503,json={'error':'Synthetic status refresh interruption'})
+                original.route(status_url,fail_refresh)
+                original.locator('#coverage-offer button').click()
+                expect(original.locator('#clock-message')).to_contain_text('already closed')
+                assert len(failed_refreshes)==1
+                original.unroute(status_url)
+                original.locator('#coverage-offer [name=shift_id]').select_option(str(shift))
+                original.locator('#coverage-offer [name=teammate_code]').fill('TB-9901')
+                original.locator('#coverage-offer button').click()
+                expect(original.locator('#clock-message')).to_contain_text('Coverage offered.')
+                expect(original.locator(f'#clock-outgoing-coverage li[data-coverage-request-id="{stale_id}"]')).to_contain_text('Offer withdrawn')
+                original.locator('#clock-outgoing-coverage').screenshot(path=str(evidence/f'stale-offer-retry-{width}.png'))
+                with psycopg.connect(dsn) as db:
+                    rows=db.execute('select id,status from trunks_staff.coverage_requests where schedule_id=%s order by offered_at,id',(shift,)).fetchall()
+                    assert len(rows)==2 and rows[0]==(stale_id,'Cancelled') and rows[1][0]!=stale_id and rows[1][1]=='Offered'
+                checks.append({'width':width,'outcome':'withdrawal_stale_tab_retry','database_state':'Cancelled and fresh Offered','browser_time_zones':['Pacific','Tokyo','London']})
+                console.locator('#owner-refresh').click()
+                console.locator('#owner-coverage section').last.get_by_role('button',name='Deny',exact=True).click()
+                expect(console.locator('#owner-message')).to_contain_text('Coverage denied.')
+                other_tab.close()
+                assert not errors,errors
+                # Keep the next viewport's synthetic shifts within the real
+                # 30-upcoming-shift projection instead of accumulating fixtures.
+                with psycopg.connect(dsn) as db:
+                    remaining=db.execute("select id,version from trunks_staff.schedules where organization_id=%s and status='scheduled'",(organization,)).fetchall()
+                for assignment,version in remaining:
+                    repo._scalar('select trunks_staff.change_shift(%s,%s,%s,true)',(owner,assignment,version))
                 for context in contexts:context.close()
             browser.close()
         (evidence/'accessibility-summary.json').write_text(json.dumps(accessibility,indent=2))
         assert not [scan for scan in accessibility if scan['violations']], 'Automated staff accessibility violations; inspect accessibility-summary.json'
+        assert not errors,errors
         (evidence/'result.json').write_text(json.dumps({'result':'passed','checks':checks,'unexpected_errors':errors,'expected_console_errors':expected_console_errors,
             'scope':'Actual local HTTP routes/database and Chrome actions; provider login only substituted; no physical readers'},indent=2))
         print(f'Coverage browser passed {len(checks)} viewport/state groups.',flush=True)

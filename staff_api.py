@@ -483,6 +483,8 @@ def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive
             details = {"accept": accept}
         try:
             result = repository.employee_coverage(match[1], request_id, **details)
+        except CoverageOfferChanged:
+            return jsonify(code="coverage_offer_closed", error="This offer is already closed. Review your schedule before sending a new offer."), 409
         except DatabaseError as error:
             if error.sqlstate == "P0002":
                 return jsonify(error="The shift, teammate, or offer is unavailable."), 404
