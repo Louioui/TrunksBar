@@ -1493,3 +1493,20 @@ Full manual assistive-technology certification remains unclaimed.
 by the keyboard profile. Its engine scan remains intact. Python compilation,
 Bash/diff checks and the full affected keyboard profile pass; no product runtime
 or deployment configuration changed for this addition.
+
+
+## Acrobat compatibility check — prepared, approval pending
+
+A fresh application-directory check found no Acrobat/Reader installation in
+`/Applications` or the user's Applications folder. Adobe's official
+[free Reader page](https://get.adobe.com/reader/) explicitly states that its
+download button accepts Terms and Conditions, linked to the
+[Reader license](https://www.adobe.com/cc-shared/assets/pdf/legal/licenses-terms/pdf/reader-eula-en-us-20220701.pdf).
+The download/install action is prepared in a separate Chrome tab, but no button
+accepting terms was clicked and no application was installed. A specific user
+confirmation is pending under the computer-use rule for legal agreements. This
+is distinct from the PDF skill, which does not itself require that approval.
+No paid subscription or trial is proposed. The native Acrobat viewing check
+remains unverified; Preview, browser-generated PDFs and confirmed physical
+printing retain their separate evidence. No Adobe account credentials or
+private staff records were submitted for this preparation.
