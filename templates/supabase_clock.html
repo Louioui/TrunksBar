@@ -3,6 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#09090d">
+  <link rel="manifest" href="/staff-app/team.webmanifest">
+  <link rel="apple-touch-icon" href="/staff-app/team-192.png">
+  <link rel="stylesheet" href="/staff-app/app.css">
+  <script src="/staff-app/install.js" defer></script>
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
   <title>Team Clock pilot | Trunks Bar</title>
   <link rel="stylesheet" href="/style.css">
@@ -11,6 +16,7 @@
 <body>
   <main class="wrap section desk staff-pilot">
     <h1>Team Clock pilot</h1>
+    {% include 'staff_app_help.html' %}
     <p id="clock-message" role="status" aria-live="polite"></p>
     <form id="pin-form" method="post">
       <label>Personal PIN

@@ -1,0 +1,8 @@
+.staff-app-tools{margin:20px 0 28px;padding:16px 20px;border:1px solid var(--border,#ffffff24);border-radius:12px;background:#15151c;font-size:15px}
+.staff-app-tools summary{cursor:pointer;font-weight:bold;padding:6px 0}
+.staff-app-tools p{max-width:68ch;color:#cbc7d0;margin:10px 0}
+.staff-app-tools [hidden]{display:none!important}
+.staff-app-tools .btn{margin:0 10px 8px 0;min-height:44px}
+.staff-app-tools #staff-app-status:empty{display:none}
+@media(display-mode:standalone){body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}}
+@media print{.staff-app-tools{display:none!important}}

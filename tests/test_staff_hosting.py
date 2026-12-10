@@ -10,6 +10,41 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class StaffHostingTests(unittest.TestCase):
+    def test_installable_apps_have_distinct_scopes_and_private_pages_are_not_cached(self):
+        client = self.load()
+        identities = set()
+        for kind, start, scope in (
+            ('team', '/api/staff/team/clock', '/api/staff/team/'),
+            ('owner', '/api/staff/owner/console', '/api/staff/owner/'),
+            ('kiosk', '/clock', '/'),
+        ):
+            response = client.get(f'/staff-app/{kind}.webmanifest', base_url='https://localhost')
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.mimetype, 'application/manifest+json')
+            import json
+            manifest = json.loads(response.data)
+            response.close()
+            identities.add(manifest['id'])
+            self.assertEqual((manifest['start_url'], manifest['scope'], manifest['display']),
+                             (start, scope, 'standalone'))
+            for icon in manifest['icons']:
+                with client.get(icon['src'], base_url='https://localhost') as image:
+                    self.assertEqual(image.status_code, 200)
+                    self.assertTrue(image.data.startswith(b'\x89PNG'))
+        self.assertEqual(len(identities), 3)
+        for path, kind in (('/api/staff/team/clock', 'team'), ('/api/staff/owner/console', 'owner')):
+            response = client.get(path, base_url='https://localhost')
+            self.assertIn(f'/staff-app/{kind}.webmanifest'.encode(), response.data)
+            self.assertIn(b'Use as an app', response.data)
+            self.assertIn('no-store', response.headers['Cache-Control'])
+        with client.get('/staff-app/sw.js', base_url='https://localhost') as worker:
+            self.assertEqual(worker.headers['Service-Worker-Allowed'], '/')
+        self.assertEqual(client.get('/staff-app/server.py', base_url='https://localhost').status_code, 404)
+        public = self.load(TRUNKS_STAFF_ONLY='0')
+        page = public.get('/', base_url='https://localhost')
+        self.assertNotIn(b'/staff-app/install.js', page.data)
+        self.assertNotIn(b'rel="manifest"', page.data)
+
     def load(self, **settings):
         state = self.enterContext(tempfile.TemporaryDirectory(prefix='trunks-staff-host-'))
         environment = {key: value for key, value in os.environ.items()

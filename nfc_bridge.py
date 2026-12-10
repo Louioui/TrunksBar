@@ -141,6 +141,8 @@ def create_server(reader, origin, port):
         r'|clock-out/[0-9a-fA-F-]{36}|coverage/[0-9a-fA-F-]{36}/(?:response|withdraw))\Z'
     )
     public_asset = re.compile(r'/assets/[A-Za-z0-9._-]+\Z')
+    app_assets = {'install.js', 'app.css', 'sw.js', 'offline.html', 'kiosk.webmanifest'}
+    app_assets.update(f'{kind}-{size}.png' for kind in ('team', 'kiosk') for size in (192, 512))
 
     class Handler(BaseHTTPRequestHandler):
         def local_origin(self):
@@ -156,6 +158,8 @@ def create_server(reader, origin, port):
             self.send_header('Cache-Control', 'private, no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')
             self.send_header('Referrer-Policy', 'no-referrer')
+            if urlsplit(self.path).path == '/staff-app/sw.js':
+                self.send_header('Service-Worker-Allowed', '/')
             if content_type.startswith('text/html'):
                 self.send_header('Content-Security-Policy',
                                  "default-src 'self'; script-src 'self'; connect-src 'self'; "
@@ -192,6 +196,9 @@ def create_server(reader, origin, port):
             if len(payload) > 2_000_000:
                 self.send_data(502, b'{"error":"Staff server response too large."}', 'application/json')
                 return
+            if path == '/api/staff/team/clock' and content_type.startswith('text/html'):
+                payload = payload.replace(b'/staff-app/team.webmanifest', b'/staff-app/kiosk.webmanifest')
+                payload = payload.replace(b'/staff-app/team-192.png', b'/staff-app/kiosk-192.png')
             self.send_data(status, payload, content_type)
 
         def do_OPTIONS(self):
@@ -219,6 +226,9 @@ def create_server(reader, origin, port):
             path = urlsplit(self.path).path
             if path == '/clock':
                 self.proxy('/api/staff/team/clock')
+                return
+            if path.startswith('/staff-app/') and path.removeprefix('/staff-app/') in app_assets:
+                self.proxy(path)
                 return
             if path in ('/supabase-clock.js', '/style.css', '/assets/favicon.svg') or public_asset.fullmatch(path):
                 self.proxy(path)

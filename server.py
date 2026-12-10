@@ -694,7 +694,7 @@ def protect():
             return redirect('/api/staff/owner/console', 302)
         staff_static = {'/style.css', '/supabase-owner.css', '/supabase-owner.js', '/supabase-clock.js'}
         if (request.blueprint != 'supabase_staff' and request.endpoint != 'staff_health'
-                and request.endpoint != 'asset' and request.path not in staff_static):
+                and request.endpoint not in ('asset', 'staff_app_asset') and request.path not in staff_static):
             abort(404)
     if request.blueprint == 'supabase_staff' and not request.is_secure:
         abort(403)
@@ -793,6 +793,22 @@ def asset(name): return send_from_directory(ROOT/'assets',name)
 def staff_health(): return {'status': 'ok'}
 @app.get('/<any(app.js,neon.js,site.js,style.css,"venue-clock.js","menu-refresh.js","team-clock.css","team-clock.js","supabase-clock.js","supabase-owner.js","supabase-owner.css"):name>')
 def static_file(name): return send_from_directory(ROOT,name)
+
+@app.get('/staff-app/<name>')
+def staff_app_asset(name):
+    allowed = {'install.js', 'app.css', 'sw.js', 'offline.html',
+               'team.webmanifest', 'owner.webmanifest', 'kiosk.webmanifest'}
+    allowed.update(f'{kind}-{size}.png' for kind in ('team', 'owner', 'kiosk') for size in (192, 512))
+    if name not in allowed:
+        abort(404)
+    response = send_from_directory(ROOT / 'staff-app', name)
+    response.headers['Cache-Control'] = 'no-cache'
+    response.headers['X-Robots-Tag'] = 'noindex, nofollow'
+    if name.endswith('.webmanifest'):
+        response.mimetype = 'application/manifest+json'
+    if name == 'sw.js':
+        response.headers['Service-Worker-Allowed'] = '/'
+    return response
 @app.template_filter('when')
 def when(s): return datetime.fromisoformat(s).strftime('%b %-d, %Y · %-I:%M %p')
 @app.template_filter('date')
