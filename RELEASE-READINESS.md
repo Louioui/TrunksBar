@@ -769,8 +769,8 @@ ten coverage browser groups/six axe scans and 261 Gunicorn HTTP load requests
 retain their own evidence and scope. Earlier reruns and failed diagnostic
 rehearsals are not counted as extra passes.
 
-There are **19 documented locally fixed findings (QA-02 through QA-20):
-5 High, 12 Medium, 2 Low; no Critical finding established**. Local regression
+There are **20 documented locally fixed findings (QA-02 through QA-21):
+5 High, 12 Medium, 3 Low; no Critical finding established**. Local regression
 results do not close deployed risk: the coverage and correction lock patches
 are confirmed absent from the hosted database, while current staff deployment,
 exposed-schema settings, durable shared archive storage, scheduled jobs and
@@ -1328,3 +1328,65 @@ Safari and production operations remain separate. The current Supabase trial
 has no editable employee-profile form; the tested employee access changes are
 PIN/setup/deactivation controls. No last-write-wins profile guarantee is inferred
 for an absent editor. Schedule and correction conflicts retain their actual tests.
+
+
+## Bug record TRUNKS-QA-21 — named report-summary accessibility group
+
+- Severity: Low. The Owner Console report-summary `div` had an `aria-label`
+  without a naming-compatible semantic role. The label was not exposed as a
+  named group; this did not alter records or visible report amounts.
+- Reproduction: With a completed synthetic timecard, request the Report summary
+  group through the browser accessibility role/name. The original template fails
+  in `trunks-staff-keyboard-cxcdc0jy`; the earlier keyboard profile
+  `trunks-staff-keyboard-9ul6s678` independently records the axe
+  `aria-prohibited-attr` incomplete entry for the same container.
+- Fix: Give the existing summary container `role="group"`. Its current label,
+  contents, layout, report values and authentication remain the same.
+- Regression: `tests/staff_keyboard_fixture.py` now checks the role/name locator
+  and Chrome's actual Accessibility.getFullAXTree. The final profile
+  `trunks-staff-keyboard-8zmvnbrn` passes both at390and1180px. Its four selected
+  WCAG A/AA axe4.14.1 scans have no violations; owner desktop retains two
+  partially obscured table-cell contrast incomplete entries. They are not counted
+  as passing automated contrast checks. The phone owner and both employee scans
+  have no incomplete entries. This is bounded evidence, not full WCAG conformance.
+- Full regression:190Python tests completed in56.657seconds (182passed,
+  eight intentional legacy skips, zero failures), ResourceWarnings treated as
+  errors, in `/tmp/trunks-summary-group-unit.txt`; all27JavaScript tests pass
+  in `/tmp/trunks-summary-group-js.txt`. Bash syntax, Python compilation and
+  diff whitespace checks pass. No database migration is required.
+
+### Actual keyboard interactions
+
+The new `--keyboard` fixture uses real Tab, typed text, Enter and native select
+keyboard type-ahead for owner sign-in, adding a Bartender, selecting that employee,
+setting their PIN with explicit confirmation, reviewing reports, downloading CSV,
+and initiating print. Employee PIN sign-in, clock-in, a fresh sign-in, manual
+POS10.25/cash0 checkout all complete using the keyboard. SQL verifies one closed
+card and one exact report per employee; CSV money matches those rows. The report
+scroll region receives real arrow keys and scrolls horizontally. Two captured
+one-page Pride Ledgers contain the named employee and recorded amounts. These
+PDF captures occur before the separate keyboard/native-preview request.
+
+Browser plugin not available; the fixture uses owned local Playwright/Chrome
+processes, isolated PostgreSQL and real application HTTP routes. Owner provider
+sign-in alone is stubbed. Screenshots were visually inspected; no unexpected
+browser errors or document-width overflow occurred. This is not an unassisted
+human discoverability trial, a full keyboard test of every workflow, or a human
+VoiceOver evaluation.
+
+Earlier harness attempts assumed a different native select key behavior or an
+employee heading without its employee ID; those assertions were corrected using
+observed browser behavior. A second print request while native preview was active
+returned Page-is-already-being-printed; waiting for native preview completion
+then timed out. Neither is counted as a PDF/print pass. The final check records
+only the actual beforeprint event after keyboard activation, and explicitly leaves
+native print-dialog completion uncertified by this headless profile. Separate
+Preview/physical-paper evidence remains unchanged.
+
+The frozen endurance profiles retain their original template snapshots; this
+one-attribute semantic fix is covered by targeted current-template checks without
+restarting them. The user-authorized free synthetic Render trial may be updated
+with this reviewed template after the local checks; deployment verification and
+any rollback are recorded separately. Roll back to the previously verified staff
+runtime if the health check, PIN sign-in, report download, or stored-data checks
+fail after deployment. No real-staff production release is implied.

@@ -393,6 +393,16 @@ check_restore_chaos(os.environ['TRUNKS_CHECK_SOCKET'],int(os.environ['TRUNKS_RES
 PY
 fi
 
+if [[ "${1:-}" == "--keyboard" ]]; then
+    TRUNKS_CHECK_SOCKET="$scratch" "${TRUNKS_CHECK_PYTHON:-python3}" - <<'PY'
+import os
+import sys
+sys.path.insert(0, "tests")
+from staff_keyboard_fixture import check_keyboard
+check_keyboard(f"host={os.environ['TRUNKS_CHECK_SOCKET']} dbname=postgres")
+PY
+fi
+
 if [[ "${1:-}" == "--browser-failures" ]]; then
     TRUNKS_BROWSER_WIDTH="${2:-390}" TRUNKS_CHECK_SOCKET="$scratch" "${TRUNKS_CHECK_PYTHON:-python3}" - <<'PY'
 import os
