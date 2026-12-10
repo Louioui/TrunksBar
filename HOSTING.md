@@ -3,11 +3,15 @@
 ## Current choice: free public website
 
 Vercel publishes `public-dist` using `vercel.json`. The build copies only the
-customer snapshot in `public-site` and the public artwork in `assets`.
-The owner console and Team Clock are not included in this static deployment. Group inquiries on
-the public website use the bar's phone number instead of an online form.
+customer snapshot in `public-site` and the public artwork in `assets`. Owner
+Website settings use published Supabase revisions through narrow rewrites to
+the staff service; a draft save does not change the guest site. Event detail
+pages and calendar files are rendered from the published revision. The Owner
+Console and Team Clock are not included in the static build. Group inquiries
+on the public site still use the bar's phone number while the staff database
+holds synthetic pilot records. See [owner website controls](docs/owner-website-controls.md).
 
-To republish local owner changes, run:
+To regenerate the checked-in customer fallback snapshot, run:
 
 ```sh
 python3 scripts/export_public.py --state /absolute/path/to/local/state

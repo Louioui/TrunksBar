@@ -240,7 +240,7 @@
     return true;
   }
 
-  async function call(path, body) {
+  async function call(path, body, method = body ? 'POST' : 'GET') {
     const requestToken = token;
     const headers = {};
     if (requestToken) headers.Authorization = 'Bearer ' + requestToken;
@@ -248,7 +248,7 @@
     let response;
     try {
       response = await fetch('/api/staff/owner/' + path, {
-        method: body ? 'POST' : 'GET', headers, body: body && JSON.stringify(body),
+        method, headers, body: body && JSON.stringify(body),
         signal: AbortSignal.timeout(12000),
       });
     } catch {
@@ -641,6 +641,7 @@
       token = (await call('sign-in', credentials)).token;
       try {
         await refresh();
+        await Promise.all([refreshWebsite(), refreshGroupInquiries()]);
         const draft = draftForThisOwner();
         if (draft) putDraftFields(timecardFilter, draft.filters);
         await loadTimecards();
@@ -1025,9 +1026,322 @@
   }));
   const refreshButton = document.querySelector('#owner-refresh');
   refreshButton.addEventListener('click', () => run(refreshButton, async () => {
-    await Promise.all([refresh(), refreshSupportStatus()]);
+    await Promise.all([refresh(), refreshSupportStatus(), refreshWebsite(), refreshGroupInquiries()]);
     if (token) message.textContent = 'Overview refreshed.';
   }));
+  const websiteStatus = document.querySelector('#owner-website-status');
+  async function refreshGroupInquiries() {
+    if (!token) return;
+    const session = token;
+    const state = document.querySelector('#owner-website-inquiry-state');
+    const list = document.querySelector('#owner-website-inquiry-list');
+    try {
+      const result = await call('group-inquiries');
+      if (session !== token) return;
+      list.replaceChildren();
+      const items = result.items || [];
+      const newCount = items.filter(item => item.status === 'new').length;
+      state.textContent = items.length
+        ? newCount + ' new · ' + items.length + ' total (latest 200)'
+        : 'No group inquiries yet.';
+      for (const item of items) {
+        const row = document.createElement('li');
+        const heading = document.createElement('strong');
+        heading.textContent = item.name + ' · ' + item.guests + ' guests · ' + item.visit_day;
+        const email = document.createElement('a');
+        email.href = 'mailto:' + encodeURIComponent(item.email);
+        email.textContent = item.email;
+        const note = document.createElement('p');
+        note.textContent = item.note || 'No additional details.';
+        const received = document.createElement('small');
+        received.textContent = (item.status === 'handled' ? 'Handled' : 'New') +
+          ' · Received ' + new Date(item.received_at).toLocaleString();
+        row.append(heading, document.createElement('br'), email, note, received);
+        if (item.status === 'new') {
+          const handled = document.createElement('button');
+          handled.type = 'button'; handled.className = 'btn';
+          handled.textContent = 'Mark handled';
+          handled.addEventListener('click', () => run(handled, async () => {
+            await call('group-inquiries/' + item.id + '/handled', {});
+            await refreshGroupInquiries();
+          }, state));
+          row.append(' ', handled);
+        }
+        list.append(row);
+      }
+    } catch (error) {
+      if (session === token) state.textContent = error.message;
+    }
+  }
+  const websiteSections = ['events', 'happy_hour', 'menu', 'photos'];
+  const websiteState = Object.fromEntries(websiteSections.map(section => [section, {
+    draft: {}, published: {}, draftVersion: 0, publishedVersion: 0,
+  }]));
+  let editingWebsiteEventId = null;
+  let editingWebsiteDrinkIndex = null;
+  async function refreshWebsite() {
+    if (!token) return;
+    const session = token;
+    try {
+      const results = await Promise.all(websiteSections.map(section => call('website/' + section)));
+      if (session !== token) return;
+      for (let i = 0; i < websiteSections.length; i++) {
+        const section = websiteSections[i];
+        websiteState[section] = {
+          draft: results[i].draft, draftVersion: results[i].draft_version,
+          published: results[i].published, publishedVersion: results[i].published_version,
+        };
+      }
+      const happy = websiteState.happy_hour.draft;
+      const happyForm = document.querySelector('#owner-website-happy-form');
+      happyForm.elements.opens.value = happy.opens || '';
+      happyForm.elements.ends.value = happy.ends || '';
+      happyForm.elements.mode.value = happy.mode || 'schedule';
+      happyForm.elements.override_until.value = happy.override_until?.slice(0, 16) || '';
+      const chosenPhotos = new Set(websiteState.photos.draft.ids || []);
+      const photoOptions = document.querySelector('#owner-website-photos-form .owner-website-photo-options');
+      const photoRows = [...photoOptions.querySelectorAll('.owner-website-photo-row')];
+      photoRows.sort((a, b) => {
+        const position = row => websiteState.photos.draft.ids?.indexOf(row.querySelector('[name=photo]').value) ?? -1;
+        const left = position(a), right = position(b);
+        return (left < 0 ? 999 : left) - (right < 0 ? 999 : right);
+      }).forEach(row => photoOptions.append(row));
+      document.querySelectorAll('#owner-website-photos-form [name=photo]').forEach(input => {
+        input.checked = chosenPhotos.has(input.value);
+      });
+      editingWebsiteEventId = null;
+      editingWebsiteDrinkIndex = null;
+      eventForm.reset();
+      eventForm.querySelector('button[type=submit]').textContent = 'Add event to draft';
+      document.querySelector('#owner-website-menu-form').reset();
+      document.querySelector('#owner-website-menu-form button[type=submit]').textContent = 'Add drink to draft';
+      updateArtworkPreview();
+      renderWebsiteDrafts();
+      websiteStatus.textContent = 'Website drafts loaded. Changes here are not public until published.';
+    } catch (error) {
+      if (session === token) websiteStatus.textContent = error.message;
+    }
+  }
+  async function saveWebsiteDraft(section, content) {
+    const result = await call('website/' + section, {
+      content, expected_version: websiteState[section].draftVersion,
+    }, 'PUT');
+    websiteState[section] = {...websiteState[section], draft: content,
+      draftVersion: result.draft_version};
+    renderWebsiteDrafts();
+    websiteStatus.textContent = 'Draft saved. Guests cannot see this change yet.';
+  }
+  async function publishWebsiteDraft(section) {
+    const state = websiteState[section];
+    if (!state.draftVersion) throw new Error('Save this section as a draft first.');
+    const result = await call('website/' + section + '/publish', {
+      draft_version: state.draftVersion,
+      published_version: state.publishedVersion,
+    });
+    websiteState[section] = {...state, publishedVersion: result.published_version};
+    renderWebsiteDrafts();
+    const response = await fetch('/api/staff/public/website/' + section, {
+      cache: 'no-store', signal: AbortSignal.timeout(12000),
+    });
+    const live = response.ok ? await response.json() : null;
+    if (live?.version !== result.published_version) {
+      throw new Error('The draft was published, but the guest feed could not be verified. Refresh before publishing again.');
+    }
+    websiteState[section] = {...websiteState[section], published: live.content};
+    renderWebsiteDrafts();
+    websiteStatus.textContent = 'Published revision ' + result.published_version +
+      '. Open trunksbar.dev to review the guest view.';
+  }
+  function renderWebsiteDrafts() {
+    for (const section of websiteSections) {
+      const state = websiteState[section];
+      const revision = document.querySelector('[data-revision-section="' + section + '"]');
+      const publish = document.querySelector('[data-publish-section="' + section + '"]');
+      const discard = document.querySelector('[data-discard-section="' + section + '"]');
+      const restore = document.querySelector('[data-restore-section="' + section + '"]');
+      if (revision) revision.textContent = state.publishedVersion
+        ? 'Published revision ' + state.publishedVersion + ' · Draft revision ' + state.draftVersion +
+          (JSON.stringify(state.draft) === JSON.stringify(state.published) ? ' · No unpublished changes' : ' · Unpublished changes')
+        : 'Not published · Draft revision ' + state.draftVersion;
+      if (publish) publish.disabled = !state.draftVersion;
+      if (discard) discard.disabled = !state.draftVersion;
+      if (restore) restore.disabled = state.publishedVersion < 2;
+    }
+    for (const [section, target] of [
+      ['events', '#owner-website-event-list'], ['menu', '#owner-website-menu-list'],
+    ]) {
+      const list = document.querySelector(target);
+      list.replaceChildren();
+      for (const [index, item] of (websiteState[section].draft.items || []).entries()) {
+        const row = document.createElement('li');
+        const heading = document.createElement('strong');
+        heading.textContent = section === 'events' ? item.title : item.name;
+        const detail = document.createElement('small');
+        detail.textContent = section === 'events'
+          ? item.starts_at.slice(0, 16).replace('T', ' ') + ' Pacific · ' +
+            (item.visible ? 'Shown' : 'Hidden') + ' · ' + item.art
+          : item.category + ' · ' + (item.visible ? 'Shown' : 'Hidden');
+        row.append(heading, detail);
+        if (section === 'events') {
+          const art = [...artworkSelect.options].find(option => option.value === item.art)?.dataset.image;
+          if (art) {
+            const preview = document.createElement('img');
+            preview.src = '/assets/' + art;
+            preview.alt = 'Draft artwork for ' + item.title;
+            row.append(preview);
+          }
+          const description = document.createElement('p');
+          description.textContent = item.description;
+          row.append(description);
+        }
+        const edit = document.createElement('button');
+        edit.type = 'button'; edit.className = 'btn'; edit.textContent = 'Edit';
+        edit.addEventListener('click', () => {
+          if (section === 'events') {
+            editingWebsiteEventId = item.id;
+            for (const field of ['title', 'description', 'starts_at', 'ends_at', 'art']) {
+              eventForm.elements[field].value = field.endsWith('_at') ? item[field].slice(0, 16) : item[field];
+            }
+            for (const field of ['visible', 'featured', 'annual']) eventForm.elements[field].checked = item[field];
+            eventForm.querySelector('button[type=submit]').textContent = 'Save event draft';
+            updateArtworkPreview();
+            eventForm.scrollIntoView({behavior: 'smooth', block: 'start'});
+          } else {
+            editingWebsiteDrinkIndex = index;
+            const form = document.querySelector('#owner-website-menu-form');
+            form.elements.name.value = item.name;
+            form.elements.category.value = item.category;
+            form.querySelector('button[type=submit]').textContent = 'Save drink draft';
+            form.scrollIntoView({behavior: 'smooth', block: 'start'});
+          }
+        });
+        const visibility = document.createElement('button');
+        visibility.type = 'button'; visibility.className = 'btn';
+        visibility.textContent = item.visible ? 'Hide' : 'Show';
+        visibility.addEventListener('click', () => run(visibility, () => {
+          const updated = [...websiteState[section].draft.items];
+          updated[index] = {...item, visible: !item.visible};
+          return saveWebsiteDraft(section, {items: updated});
+        }, websiteStatus));
+        row.append(' ', edit, ' ', visibility);
+        list.append(row);
+      }
+      if (!list.childElementCount) list.textContent = 'No items in the draft yet.';
+    }
+    const happy = websiteState.happy_hour.draft;
+    const happyPreview = document.querySelector('#owner-website-happy-preview');
+    if (happyPreview && happy.opens && happy.ends) {
+      happyPreview.textContent = 'Draft guest hours: ' + happy.opens + '–' + happy.ends +
+        ' Pacific · ' + (happy.mode === 'schedule' ? 'Follow schedule' :
+          (happy.mode === 'on' ? 'Temporarily on' : 'Temporarily off') +
+          ' until ' + (happy.override_until || 'an end time is set'));
+    }
+  }
+  const eventForm = document.querySelector('#owner-website-event-form');
+  const artworkSelect = eventForm.elements.art;
+  function updateArtworkPreview() {
+    const image = artworkSelect.selectedOptions[0]?.dataset.image;
+    const preview = document.querySelector('#owner-website-art-preview');
+    preview.hidden = !image;
+    if (image) preview.src = '/assets/' + image.split('/').map(encodeURIComponent).join('/');
+    else preview.removeAttribute('src');
+  }
+  artworkSelect.addEventListener('change', updateArtworkPreview);
+  updateArtworkPreview();
+  eventForm.addEventListener('submit', event => {
+    event.preventDefault();
+    run(event.submitter, async () => {
+      const items = websiteState.events.draft.items || [];
+      const id = editingWebsiteEventId || String(Math.max(0, ...items.map(item => Number(item.id) || 0)) + 1);
+      const eventItem = {
+        id, title: eventForm.elements.title.value.trim(),
+        description: eventForm.elements.description.value.trim(),
+        starts_at: eventForm.elements.starts_at.value,
+        ends_at: eventForm.elements.ends_at.value,
+        art: artworkSelect.value,
+        visible: eventForm.elements.visible.checked,
+        featured: eventForm.elements.featured.checked,
+        annual: eventForm.elements.annual.checked,
+      };
+      await saveWebsiteDraft('events', {items: editingWebsiteEventId
+        ? items.map(item => item.id === editingWebsiteEventId ? eventItem : item)
+        : [...items, eventItem]});
+      editingWebsiteEventId = null;
+      eventForm.reset();
+      eventForm.querySelector('button[type=submit]').textContent = 'Add event to draft';
+      updateArtworkPreview();
+    }, websiteStatus);
+  });
+  document.querySelector('#owner-website-happy-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    run(event.submitter, () => saveWebsiteDraft('happy_hour', {
+      opens: form.elements.opens.value, ends: form.elements.ends.value,
+      mode: form.elements.mode.value,
+      override_until: form.elements.mode.value === 'schedule' ? null : form.elements.override_until.value,
+    }), websiteStatus);
+  });
+  document.querySelector('#owner-website-menu-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    run(event.submitter, async () => {
+      const items = websiteState.menu.draft.items || [];
+      const drink = {
+        name: form.elements.name.value.trim(), category: form.elements.category.value.trim(), visible: true,
+      };
+      if (editingWebsiteDrinkIndex !== null) drink.visible = items[editingWebsiteDrinkIndex].visible;
+      await saveWebsiteDraft('menu', {items: editingWebsiteDrinkIndex === null
+        ? [...items, drink] : items.map((item, index) => index === editingWebsiteDrinkIndex ? drink : item)});
+      editingWebsiteDrinkIndex = null;
+      form.reset();
+      form.querySelector('button[type=submit]').textContent = 'Add drink to draft';
+    }, websiteStatus);
+  });
+  document.querySelector('#owner-website-photos-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    run(event.submitter, () => saveWebsiteDraft('photos', {
+      ids: [...form.querySelectorAll('[name=photo]:checked')].map(input => input.value),
+    }), websiteStatus);
+  });
+  document.querySelector('#owner-website-photos-form').addEventListener('click', event => {
+    const direction = event.target.closest('[data-photo-up], [data-photo-down]');
+    if (!direction) return;
+    const row = direction.closest('.owner-website-photo-row');
+    if (direction.hasAttribute('data-photo-up') && row.previousElementSibling) row.previousElementSibling.before(row);
+    if (direction.hasAttribute('data-photo-down') && row.nextElementSibling) row.nextElementSibling.after(row);
+  });
+  document.querySelectorAll('[data-publish-section]').forEach(button => {
+    button.addEventListener('click', () => run(button,
+      () => publishWebsiteDraft(button.dataset.publishSection), websiteStatus));
+  });
+  document.querySelectorAll('[data-discard-section]').forEach(button => {
+    button.addEventListener('click', () => {
+      if (!window.confirm('Discard saved draft changes in this website section?')) return;
+      const section = button.dataset.discardSection;
+      run(button, async () => {
+        await call('website/' + section + '/discard', {
+          draft_version: websiteState[section].draftVersion,
+        });
+        await refreshWebsite();
+        websiteStatus.textContent = 'Draft reset to the published content.';
+      }, websiteStatus).finally(renderWebsiteDrafts);
+    });
+  });
+  document.querySelectorAll('[data-restore-section]').forEach(button => {
+    button.addEventListener('click', () => {
+      if (!window.confirm('Publish the previous version of this website section?')) return;
+      const section = button.dataset.restoreSection;
+      run(button, async () => {
+        const result = await call('website/' + section + '/restore', {
+          published_version: websiteState[section].publishedVersion,
+        });
+        await refreshWebsite();
+        websiteStatus.textContent = 'Restored and published revision ' + result.published_version +
+          '. Open trunksbar.dev to review the guest view.';
+      }, websiteStatus).finally(renderWebsiteDrafts);
+    });
+  });
   document.querySelector('#owner-signout').addEventListener('click', async () => {
     message.textContent = 'Signing out…';
     try {

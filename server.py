@@ -320,6 +320,8 @@ def secret(name, generate=lambda: secrets.token_urlsafe(24)):
         return value
 
 app = Flask(__name__, static_folder=None)
+app.config['WEBSITE_ARTWORK'] = POSTER_THEMES
+app.config['WEBSITE_ARTWORK_LIBRARY'] = ARTWORK_LIBRARY
 STAFF_ONLY = os.environ.get('TRUNKS_STAFF_ONLY') == '1'
 if STAFF_ONLY and os.environ.get('TRUNKS_SUPABASE_API') != '1':
     raise RuntimeError('Staff-only hosting requires the Supabase staff API.')
@@ -369,6 +371,7 @@ if os.environ.get('TRUNKS_SUPABASE_API') == '1':
             enable_simulation=enable_simulation,
             weekly_archive_dir=os.environ.get('TRUNKS_STAFF_REPORT_DIR'),
             owner_pin_only=owner_pin_login is not None,
+            public_owner_id=os.environ.get('TRUNKS_STAFF_OWNER_ID'),
         ))
 
     @app.cli.command('reset-staff-owner-pin')

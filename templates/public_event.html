@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{{ event.title }} | Trunks West Hollywood</title>
+  <meta name="description" content="{{ event.description or (event.title ~ ' at Trunks Bar in West Hollywood.') }}">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Trunks Bar">
+  <meta property="og:title" content="{{ event.title }} | Trunks Bar">
+  <meta property="og:description" content="{{ event.description or (event.title ~ ' at Trunks Bar in West Hollywood.') }}">
+  <meta property="og:url" content="{{ canonical }}">
+  <meta property="og:image" content="https://trunksbar.dev/assets/{{ artwork_image }}">
+  <link rel="canonical" href="{{ canonical }}">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/neon.js"></script>
+  <script defer src="/venue-clock.js"></script>
+  <script defer src="/site.js"></script>
+  <script type="application/ld+json" nonce="{{ nonce }}">{{ {
+    '@context': 'https://schema.org', '@type': 'Event', 'name': event.title,
+    'description': event.description, 'startDate': event.starts_at,
+    'endDate': event.ends_at, 'url': canonical,
+    'location': {'@type': 'Place', 'name': 'Trunks Bar',
+      'address': {'@type': 'PostalAddress', 'streetAddress': '8809 Santa Monica Blvd',
+        'addressLocality': 'West Hollywood', 'addressRegion': 'CA', 'postalCode': '90069',
+        'addressCountry': 'US'}}
+  } | tojson }}</script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header><nav class="wrap subnav" aria-label="Main navigation"><a class="brand" href="/" aria-label="Trunks Bar West Hollywood home"><span id="logo"></span></a><a href="/menu">Drink menu</a><a href="/events">Events</a><a href="/groups">Groups</a></nav></header>
+  <main id="main" class="wrap section desk" tabindex="-1">
+    <h1 class="event-art art-{{ event.art }} {{ event.scene }}">{{ event.title }}<strong>.</strong></h1>
+    <p class="event-date" id="published-event-date"></p>
+    <p class="countdown" data-start="{{ event.starts_at }}" data-end="{{ event.ends_at }}"></p>
+    <p>{{ event.description }}</p>
+    <address>8809 Santa Monica Blvd, West Hollywood, CA 90069</address>
+    <div class="actions">
+      <a class="btn primary" href="/events/{{ event.id }}/calendar.ics">Apple / Outlook ↓</a>
+      <a id="published-google-calendar" class="btn" href="https://calendar.google.com/calendar/render?action=TEMPLATE">Google Calendar</a>
+      <a class="btn" href="/groups">Group inquiries</a>
+      <button type="button" class="btn" data-share="{{ canonical }}" hidden>Copy event link</button>
+    </div>
+    <p id="share-status" role="status"></p>
+  </main>
+  <script nonce="{{ nonce }}">
+    (() => {
+      const start = new Date({{ event.starts_at | tojson }});
+      const end = new Date({{ event.ends_at | tojson }});
+      const date = value => new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/Los_Angeles', dateStyle: 'medium', timeStyle: 'short',
+      }).format(value);
+      document.querySelector('#published-event-date').textContent = date(start) + ' – ' + date(end) + ' Pacific';
+      const utc = value => value.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+      const calendar = new URL('https://calendar.google.com/calendar/render');
+      calendar.searchParams.set('action', 'TEMPLATE');
+      calendar.searchParams.set('text', {{ event.title | tojson }} + ' at Trunks');
+      calendar.searchParams.set('dates', utc(start) + '/' + utc(end));
+      calendar.searchParams.set('location', 'Trunks Bar, 8809 Santa Monica Blvd, West Hollywood, CA 90069');
+      calendar.searchParams.set('details', {{ event.description | tojson }});
+      document.querySelector('#published-google-calendar').href = calendar.href;
+    })();
+  </script>
+</body>
+</html>

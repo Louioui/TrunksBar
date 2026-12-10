@@ -33,6 +33,7 @@
     <div id="owner-dashboard" hidden>
       <button class="btn" id="owner-signout">Sign out</button>
       <button class="btn" id="owner-refresh">Refresh overview</button>
+      <a class="btn" href="#owner-website">Website settings</a>
       <section id="owner-recovered-work" aria-labelledby="owner-recovered-title" hidden>
         <h2 id="owner-recovered-title">Your unsaved work</h2>
         <p id="owner-recovered-message" role="status"></p>
@@ -205,6 +206,7 @@
           <button type="button" class="btn" id="owner-cancel-correction">Cancel</button>
         </form>
       </section>
+      {% include 'owner_website.html' %}
     </div>
   </main>
 </body>

@@ -5,6 +5,12 @@
   "buildCommand": "node scripts/build_public.cjs",
   "outputDirectory": "public-dist",
   "cleanUrls": true,
+  "rewrites": [
+    {"source": "/api/website/:section", "destination": "https://owner.trunksbar.dev/api/staff/public/website/:section"},
+    {"source": "/api/group-inquiries", "destination": "https://owner.trunksbar.dev/api/staff/public/group-inquiries"},
+    {"source": "/events/:id/calendar.ics", "destination": "https://owner.trunksbar.dev/api/staff/public/events/:id/calendar.ics"},
+    {"source": "/events/:id", "destination": "https://owner.trunksbar.dev/api/staff/public/events/:id"}
+  ],
   "headers": [
     {"source": "/(.*)", "headers": [
       {"key": "X-Content-Type-Options", "value": "nosniff"},

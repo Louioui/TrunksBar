@@ -13,7 +13,7 @@
 <meta property="og:image" content="https://trunksbar.dev/assets/bar.jpg">
 <meta property="og:image:alt" content="Rainbow Trunks Bar neon sign">
 
-<script defer src="/neon.js"></script><script defer src="/public-menu.js"></script><script defer src="/site.js"></script></head><body>
+<script defer src="/neon.js"></script><script defer src="/public-menu.js"></script><script defer src="/site.js"></script><script defer src="/group-inquiries.js"></script></head><body>
 <a class="skip" href="#main">Skip to content</a><header><nav class="wrap subnav" aria-label="Main navigation"><a class="brand" href="/" aria-label="Trunks Bar West Hollywood home"><span id="logo"></span></a><a href="/menu">Drink menu</a><a href="/events">Events</a><a href="/groups">Groups</a></nav></header><main id="main" class="wrap section desk" tabindex="-1"><h1>Group visits<strong>.</strong></h1>
 
 
@@ -25,6 +25,18 @@
   <div class="group-image" aria-hidden="true"></div>
   <h2>Plan a group visit</h2>
 
-  <p>Call Trunks to discuss your group size, date, and availability.</p><a class="btn primary" href="tel:+13106521015">Call (310) 652-1015</a>
+  <!-- BEGIN GROUP FORM: enabled only with a dedicated live guest-data database -->
+  <form id="group-inquiry-form" class="group-inquiry-form" action="/api/group-inquiries" method="post">
+    <label>Your name <input name="name" maxlength="120" autocomplete="name" required></label>
+    <label>Email <input name="email" type="email" maxlength="254" autocomplete="email" required></label>
+    <label>Visit date <input name="visit_day" type="date" required></label>
+    <label>Number of guests <input name="guests" type="number" min="1" max="1000" required></label>
+    <label class="group-inquiry-wide">Tell us about your plans <textarea name="note" maxlength="2000" rows="4"></textarea></label>
+    <label class="group-inquiry-trap" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off"></label>
+    <button class="btn primary" type="submit">Send inquiry</button>
+    <p id="group-inquiry-status" role="status" aria-live="polite"></p>
+  </form>
+  <!-- END GROUP FORM -->
+  <p>Prefer to talk? <a class="btn" href="tel:+13106521015">Call (310) 652-1015</a></p>
 
 </main></body></html>

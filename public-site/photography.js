@@ -39,6 +39,7 @@
   feedback.append(status, retry);
   image.parentElement.append(feedback);
   let current = 0, opener, touchX, loadTimeout;
+  const visibleLinks = () => [...document.querySelectorAll('[data-night-photo]:not([hidden])')];
   function unavailable() {
     clearTimeout(loadTimeout);
     status.textContent = 'Photo unavailable. Try again or view another photo.';
@@ -55,8 +56,10 @@
   });
   function display(index, retrying = false) {
     clearTimeout(loadTimeout);
-    current = (index + links.length) % links.length;
-    const link = links[current];
+    const available = visibleLinks();
+    if (!available.length) return;
+    current = (index + available.length) % available.length;
+    const link = available[current];
     feedback.hidden = false;
     retry.hidden = true;
     status.textContent = 'Loading photo…';
@@ -67,11 +70,11 @@
     loadTimeout = setTimeout(unavailable, 12000);
     image.src = source.href;
     dialog.querySelector('[data-photo-caption]').textContent = link.dataset.caption;
-    dialog.querySelector('[data-photo-count]').textContent = `${current + 1} / ${links.length}`;
+    dialog.querySelector('[data-photo-count]').textContent = `${current + 1} / ${available.length}`;
   }
   retry.addEventListener('click', () => display(current, true));
-  links.forEach((link, index) => link.addEventListener('click', event => {
-    event.preventDefault(); opener = link; display(index);
+  links.forEach(link => link.addEventListener('click', event => {
+    event.preventDefault(); opener = link; display(visibleLinks().indexOf(link));
     dialog.showModal(); document.documentElement.classList.add('night-viewer-open');
     dialog.querySelector('[data-photo-close]').focus();
   }));

@@ -1,0 +1,90 @@
+<section id="owner-website" class="owner-website" aria-labelledby="owner-website-heading">
+  <h2 id="owner-website-heading">Website</h2>
+  <p>Choose what guests see on the Trunks Bar website. Review a draft before publishing.</p>
+  <p><a href="https://trunksbar.dev/" target="_blank" rel="noopener">Open guest website ↗</a></p>
+  <p id="owner-website-status" role="status" aria-live="polite"></p>
+  <nav aria-label="Website settings" class="owner-website-nav">
+    <a href="#owner-website-events">Events &amp; artwork</a>
+    <a href="#owner-website-happy">Happy Hour</a>
+    <a href="#owner-website-menu">Drink menu</a>
+    <a href="#owner-website-photos">Photos</a>
+    <a href="#owner-website-inquiries">Group inquiries</a>
+  </nav>
+  <div class="owner-website-grid">
+    <section id="owner-website-events" class="owner-website-card" aria-labelledby="owner-website-events-heading">
+      <h3 id="owner-website-events-heading">Events &amp; artwork</h3>
+      <p>Choose an existing artwork design, then review the event below before publishing.</p>
+      <form id="owner-website-event-form">
+        <label>Event title <input name="title" maxlength="120" required></label>
+        <label>Starts (Pacific) <input name="starts_at" type="datetime-local" required></label>
+        <label>Ends (Pacific) <input name="ends_at" type="datetime-local" required></label>
+        <label>Description <textarea name="description" maxlength="2000"></textarea></label>
+        <label>Artwork <select name="art" required>
+          {% for category, families in website_artwork_library.items() %}<optgroup label="{{ category }}">
+            {% for family, choices in families.items() %}{% for key, name, image in choices %}<option value="{{ key }}" data-image="{{ image or '' }}">{{ family }} · {{ 'Default Trunks look' if key == 'amber' else name }}</option>{% endfor %}{% endfor %}
+          </optgroup>{% endfor %}
+        </select></label>
+        <img id="owner-website-art-preview" class="owner-website-art-preview" alt="Selected event artwork preview" hidden>
+        <label><input type="checkbox" name="visible" checked> Show to guests</label>
+        <label><input type="checkbox" name="featured"> Feature on homepage</label>
+        <label><input type="checkbox" name="annual"> Repeat every year</label>
+        <button class="btn" type="submit">Add event to draft</button>
+      </form>
+      <ul id="owner-website-event-list"></ul>
+      <button class="btn owner-website-publish" type="button" data-publish-section="events">Publish events &amp; artwork</button>
+      <button class="btn" type="button" data-discard-section="events">Discard draft changes</button>
+      <button class="btn" type="button" data-restore-section="events">Restore previous publication</button>
+      <p class="owner-website-revision" data-revision-section="events"></p>
+    </section>
+    <section id="owner-website-happy" class="owner-website-card" aria-labelledby="owner-website-happy-heading">
+      <h3 id="owner-website-happy-heading">Happy Hour</h3>
+      <p>Set the daily hours or temporarily override the schedule.</p>
+      <form id="owner-website-happy-form">
+        <label>Opens <input name="opens" type="time" required></label>
+        <label>Ends <input name="ends" type="time" required></label>
+        <label>Current mode <select name="mode"><option value="schedule">Follow schedule</option><option value="on">On</option><option value="off">Off</option></select></label>
+        <label>Override ends (Pacific) <input name="override_until" type="datetime-local"></label>
+        <button class="btn" type="submit">Save Happy Hour draft</button>
+      </form>
+      <p id="owner-website-happy-preview" class="owner-website-preview"></p>
+      <button class="btn owner-website-publish" type="button" data-publish-section="happy_hour">Publish Happy Hour</button>
+      <button class="btn" type="button" data-discard-section="happy_hour">Discard draft changes</button>
+      <button class="btn" type="button" data-restore-section="happy_hour">Restore previous publication</button>
+      <p class="owner-website-revision" data-revision-section="happy_hour"></p>
+    </section>
+    <section id="owner-website-menu" class="owner-website-card" aria-labelledby="owner-website-menu-heading">
+      <h3 id="owner-website-menu-heading">Drink menu</h3>
+      <p>Guests see drink names and categories. Prices are not shown.</p>
+      <form id="owner-website-menu-form">
+        <label>Drink name <input name="name" maxlength="120" required></label>
+        <label>Category <input name="category" maxlength="80" required></label>
+        <button class="btn" type="submit">Add drink to draft</button>
+      </form>
+      <ul id="owner-website-menu-list"></ul>
+      <button class="btn owner-website-publish" type="button" data-publish-section="menu">Publish drink menu</button>
+      <button class="btn" type="button" data-discard-section="menu">Discard draft changes</button>
+      <button class="btn" type="button" data-restore-section="menu">Restore previous publication</button>
+      <p class="owner-website-revision" data-revision-section="menu"></p>
+    </section>
+    <section id="owner-website-photos" class="owner-website-card" aria-labelledby="owner-website-photos-heading">
+      <h3 id="owner-website-photos-heading">Photos</h3>
+      <p>Choose approved photographer images for the gallery.</p>
+      <form id="owner-website-photos-form">
+        <div class="owner-website-photo-options">
+          {% for id, caption, alt in website_photos %}<div class="owner-website-photo-row"><img src="/assets/photography/{{ id }}-small.webp" alt="{{ alt }}" loading="lazy"><label><input type="checkbox" name="photo" value="{{ id }}"> {{ caption }}</label><button type="button" class="btn" data-photo-up aria-label="Move {{ caption }} earlier">↑</button><button type="button" class="btn" data-photo-down aria-label="Move {{ caption }} later">↓</button></div>{% endfor %}
+        </div>
+        <button class="btn" type="submit">Save photo draft</button>
+      </form>
+      <button class="btn owner-website-publish" type="button" data-publish-section="photos">Publish photos</button>
+      <button class="btn" type="button" data-discard-section="photos">Discard draft changes</button>
+      <button class="btn" type="button" data-restore-section="photos">Restore previous publication</button>
+      <p class="owner-website-revision" data-revision-section="photos"></p>
+    </section>
+    <section id="owner-website-inquiries" class="owner-website-card" aria-labelledby="owner-website-inquiries-heading">
+      <h3 id="owner-website-inquiries-heading">Group inquiries</h3>
+      <p>Guest messages belong here, separate from public website content.</p>
+      <p id="owner-website-inquiry-state">Loading inquiries…</p>
+      <ul id="owner-website-inquiry-list"></ul>
+    </section>
+  </div>
+</section>

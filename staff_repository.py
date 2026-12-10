@@ -53,6 +53,14 @@ class CoverageOfferChanged(RuntimeError):
     """The coverage offer is no longer eligible for withdrawal."""
 
 
+class GroupInquiryRateLimited(RuntimeError):
+    """The public inquiry intake has received too many requests."""
+
+
+class GroupInquiryConflict(RuntimeError):
+    """A submission ID was reused with different inquiry details."""
+
+
 class StaffRepository:
     def __init__(self, database_url: str, *, require_tls: bool = True, pin_lookup_key: bytes):
         if not database_url:
@@ -218,6 +226,196 @@ class StaffRepository:
                select (select id from added)""",
             (code, name, role, owner_id, owner_id),
         )
+
+    def website_section(self, owner_id, section):
+        with psycopg.connect(self._database_url, **self._connection_options) as connection:
+            return connection.execute(
+                """select w.draft,w.draft_version,w.published,w.published_version,w.published_at
+                   from trunks_staff.website_sections w
+                   join trunks_staff.owner_users o on o.organization_id=w.organization_id
+                   where o.id=%s and o.active and w.section=%s""",
+                (owner_id, section),
+            ).fetchone()
+
+    def published_website_section(self, owner_id, section):
+        with psycopg.connect(self._database_url, **self._connection_options) as connection:
+            return connection.execute(
+                """select w.published,w.published_version,w.published_at
+                   from trunks_staff.website_sections w
+                   join trunks_staff.owner_users o on o.organization_id=w.organization_id
+                   where o.id=%s and o.active and w.section=%s
+                         and w.published_version>0""",
+                (owner_id, section),
+            ).fetchone()
+
+    def save_website_draft(self, owner_id, section, content, expected_version):
+        with psycopg.connect(self._database_url, **self._connection_options) as connection:
+            organization = connection.execute(
+                "select organization_id from trunks_staff.owner_users where id=%s and active",
+                (owner_id,),
+            ).fetchone()
+            if not organization:
+                return None
+            organization = organization[0]
+            connection.execute(
+                """insert into trunks_staff.website_sections(organization_id,section)
+                   values(%s,%s) on conflict do nothing""", (organization, section),
+            )
+            row = connection.execute(
+                """update trunks_staff.website_sections set draft=%s::jsonb,
+                       draft_version=draft_version+1
+                   where organization_id=%s and section=%s and draft_version=%s
+                   returning draft_version""",
+                (json.dumps(content), organization, section, expected_version),
+            ).fetchone()
+            return row[0] if row else None
+
+    def publish_website_draft(self, owner_id, section, expected_draft_version,
+                              expected_published_version):
+        with psycopg.connect(self._database_url, **self._connection_options) as connection:
+            row = connection.execute(
+                """select w.organization_id,w.draft,w.draft_version,w.published_version
+                   from trunks_staff.website_sections w
+                   join trunks_staff.owner_users o on o.organization_id=w.organization_id
+                   where o.id=%s and o.active and w.section=%s for update of w""",
+                (owner_id, section),
+            ).fetchone()
+            if (not row or row[2] != expected_draft_version
+                    or row[3] != expected_published_version):
+                return None
+            organization, content, _, version = row
+            if not content:
+                return None
+            version += 1
+            connection.execute(
+                """update trunks_staff.website_sections set published=draft,
+                       published_version=%s,published_by=%s,published_at=now()
+                   where organization_id=%s and section=%s""",
+                (version, owner_id, organization, section),
+            )
+            connection.execute(
+                """insert into trunks_staff.website_publication_history
+                   (organization_id,section,version,content,published_by)
+                   values(%s,%s,%s,%s::jsonb,%s)""",
+                (organization, section, version, json.dumps(content), owner_id),
+            )
+            return version
+
+    def discard_website_draft(self, owner_id, section, expected_draft_version, initial):
+        with psycopg.connect(self._database_url, **self._connection_options) as connection:
+            row = connection.execute(
+                """update trunks_staff.website_sections w
+                   set draft=case when w.published_version>0 then w.published else %s::jsonb end,
+                       draft_version=w.draft_version+1
+                   from trunks_staff.owner_users o
+                   where o.id=%s and o.active and w.organization_id=o.organization_id
+                     and w.section=%s and w.draft_version=%s
+                   returning w.draft_version""",
+                (json.dumps(initial), owner_id, section, expected_draft_version),
+            ).fetchone()
+            return row[0] if row else None
+
+    def restore_website_publication(self, owner_id, section, expected_published_version):
+        with psycopg.connect(self._database_url, **self._connection_options) as connection:
+            row = connection.execute(
+                """select w.organization_id,w.published_version
+                   from trunks_staff.website_sections w
+                   join trunks_staff.owner_users o on o.organization_id=w.organization_id
+                   where o.id=%s and o.active and w.section=%s for update of w""",
+                (owner_id, section),
+            ).fetchone()
+            if not row or row[1] != expected_published_version or row[1] < 2:
+                return None
+            organization, version = row
+            previous = connection.execute(
+                """select content from trunks_staff.website_publication_history
+                   where organization_id=%s and section=%s and version=%s""",
+                (organization, section, version - 1),
+            ).fetchone()
+            if not previous:
+                return None
+            restored = connection.execute(
+                """update trunks_staff.website_sections
+                   set draft=%s::jsonb,draft_version=draft_version+1,
+                       published=%s::jsonb,published_version=published_version+1,
+                       published_by=%s,published_at=now()
+                   where organization_id=%s and section=%s
+                   returning draft_version,published_version""",
+                (json.dumps(previous[0]), json.dumps(previous[0]), owner_id,
+                 organization, section),
+            ).fetchone()
+            connection.execute(
+                """insert into trunks_staff.website_publication_history
+                   (organization_id,section,version,content,published_by)
+                   values(%s,%s,%s,%s::jsonb,%s)""",
+                (organization, section, restored[1], json.dumps(previous[0]), owner_id),
+            )
+            return restored
+
+    def submit_group_inquiry(self, owner_id, inquiry, source_hash):
+        with psycopg.connect(self._database_url, **self._connection_options) as connection:
+            organization = connection.execute(
+                "select organization_id from trunks_staff.owner_users where id=%s and active",
+                (owner_id,),
+            ).fetchone()
+            if not organization:
+                return None
+            organization = organization[0]
+            existing = connection.execute(
+                """select id,name,email,visit_day,guests,note
+                   from trunks_staff.group_inquiries
+                   where organization_id=%s and submission_id=%s""",
+                (organization, inquiry['submission_id']),
+            ).fetchone()
+            if existing:
+                if existing[1:] != (inquiry['name'], inquiry['email'], inquiry['visit_day'],
+                                   inquiry['guests'], inquiry['note']):
+                    raise GroupInquiryConflict()
+                return existing[0]
+            for fingerprint, limit in ((source_hash, 20), ('0' * 64, 200)):
+                allowed = connection.execute(
+                    """insert into trunks_staff.group_inquiry_rate_limits as r
+                       (organization_id,source_hash,window_start,attempts)
+                       values(%s,%s,date_trunc('hour',now()),1)
+                       on conflict (organization_id,source_hash,window_start)
+                       do update set attempts=r.attempts+1 where r.attempts<%s
+                       returning attempts""",
+                    (organization, fingerprint, limit),
+                ).fetchone()
+                if not allowed:
+                    raise GroupInquiryRateLimited()
+            return connection.execute(
+                """insert into trunks_staff.group_inquiries
+                   (organization_id,submission_id,name,email,visit_day,guests,note)
+                   values(%s,%s,%s,%s,%s,%s,%s)
+                   on conflict (organization_id,submission_id) do nothing
+                   returning id""",
+                (organization, inquiry['submission_id'], inquiry['name'], inquiry['email'],
+                 inquiry['visit_day'], inquiry['guests'], inquiry['note']),
+            ).fetchone()
+
+    def owner_group_inquiries(self, owner_id):
+        with psycopg.connect(self._database_url, **self._connection_options) as connection:
+            return connection.execute(
+                """select i.id,i.name,i.email,i.visit_day,i.guests,i.note,
+                          i.status,i.received_at,i.handled_at
+                   from trunks_staff.group_inquiries i
+                   join trunks_staff.owner_users o on o.organization_id=i.organization_id
+                   where o.id=%s and o.active
+                   order by (i.status='new') desc,i.received_at desc
+                   limit 200""", (owner_id,),
+            ).fetchall()
+
+    def mark_group_inquiry_handled(self, owner_id, inquiry_id):
+        with psycopg.connect(self._database_url, **self._connection_options) as connection:
+            return connection.execute(
+                """update trunks_staff.group_inquiries i
+                   set status='handled',handled_at=now(),handled_by=%s
+                   from trunks_staff.owner_users o
+                   where o.id=%s and o.active and i.organization_id=o.organization_id
+                     and i.id=%s and i.status='new'
+                   returning i.id""", (owner_id, owner_id, inquiry_id),
+            ).fetchone()
 
     def deactivate_employee(self, owner_id: UUID, employee_id: UUID) -> bool:
         return self._scalar(

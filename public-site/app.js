@@ -56,26 +56,26 @@ function renderMenu(menuUpdated = false) {
   if (menuUpdated || resultStatus.textContent !== announcement) resultStatus.textContent = announcement;
 }
 const tabs = $('.tabs');
-if (!tabs.children.length) {
-  // The static preview has no server-rendered category controls.
-  for (const name of ['All', ...Object.keys(drinks)]) {
+function renderCategoryTabs() {
+  if (category !== 'All' && !drinks[category]?.length) category = 'All';
+  tabs.replaceChildren();
+  for (const name of ['All', ...Object.keys(drinks).filter(key => drinks[key].length)]) {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = name;
+    button.setAttribute('aria-pressed', name === category);
     tabs.append(button);
   }
 }
-for (const button of tabs.querySelectorAll('button')) {
-  const name = button.textContent.trim();
-  button.setAttribute('aria-pressed', name === category);
-  button.onclick = () => {
-    category = name;
-    tabs.querySelector('[aria-pressed=true]').setAttribute('aria-pressed', false);
-    button.setAttribute('aria-pressed', true);
-    renderMenu();
-  };
-  button.disabled = false;
-}
+renderCategoryTabs();
+tabs.addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (!button || !tabs.contains(button)) return;
+  category = button.textContent.trim();
+  tabs.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed', false);
+  button.setAttribute('aria-pressed', true);
+  renderMenu();
+});
 searchInput.oninput = () => renderMenu();
 searchInput.disabled = false;
 if (!window.barMenu) renderMenu();
@@ -111,6 +111,7 @@ function applyMenu(latest) {
   const menuChanged = JSON.stringify(drinks) !== JSON.stringify(updatedDrinks);
   const scheduleChanged = hours.opens !== latest.hours.opens || hours.ends !== latest.hours.ends;
   drinks = updatedDrinks;
+  if (menuChanged) renderCategoryTabs();
   Object.assign(hours, latest.hours);
   if (scheduleChanged && happyHoursLabel) happyHoursLabel.textContent = 'Daily · ' + happyTimes();
   if (menuChanged && liveSpecials) {
@@ -131,6 +132,16 @@ function applyMenu(latest) {
     if (menuChanged || scheduleChanged) menuUpdateStatus.textContent = 'Menu updated';
   }
 }
+window.addEventListener('trunks:published-menu', event => {
+  if (!event.detail || typeof event.detail !== 'object') return;
+  applyMenu({menu: {'Happy Hour': [], ...event.detail}, hours});
+});
+window.addEventListener('trunks:published-happy-hour', event => {
+  const parsed = value => { const [hour, minute] = String(value).split(':').map(Number); return hour + minute / 60; };
+  applyMenu({menu: drinks, hours: {...hours, opens: parsed(event.detail.opens),
+    ends: parsed(event.detail.ends), happy_override: event.detail.mode === 'schedule' ? null : event.detail.mode,
+    happy_override_until: event.detail.override_until ? Date.parse(event.detail.override_until) / 1000 : null}});
+});
 
 if (window.barMenu) {
   let version = JSON.stringify({menu, hours});
@@ -163,13 +174,13 @@ function eventDate(month,day,year,hour){
 function updateStatus(now){
   const statusLabel = $('#status');
   if (!statusLabel) return;
-  const p=parts(now), hour=Number(p.hour);
+  const p=parts(now), hour=Number(p.hour), localHour=hour+Number(p.minute)/60;
   const earlyOpeningDate=events.some(([,m,d])=>m===+p.month&&d===+p.day);
   const holiday=earlyOpeningDate && (!window.specialDates ||
     window.specialDates.some(s=>s.startsWith(p.year+"-"+p.month+"-"+p.day+"T11:00")));
   const open=hour<2 || hour>=(holiday?11:p.weekday==='Sun'?12:13);
   const override=now.getTime()<hours.happy_override_until*1000 ? hours.happy_override : null;
-  const scheduledHappyHour=hour>=hours.opens&&hour<hours.ends;
+  const scheduledHappyHour=localHour>=hours.opens&&localHour<hours.ends;
   const happy=open&&(override ? override==='on' : scheduledHappyHour);
   const statusText=happy?'Happy hour now':open?'Open now':'Currently closed';
   if (statusLabel.textContent!==statusText) statusLabel.textContent=statusText;
@@ -248,6 +259,7 @@ function refreshLiveSections(eventFocus = focusedEventControl(), scrollPosition)
   liveTimer = setTimeout(refreshLiveSections, 60000 - now.getTime() % 60000);
 }
 refreshLiveSections();
+window.addEventListener('trunks:published-events', () => refreshLiveSections(null));
 
 document.addEventListener('click', event => {
   const link = event.target.closest('a');

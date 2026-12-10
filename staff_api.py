@@ -2,25 +2,32 @@
 
 import json
 import re
+import secrets
+import hashlib
+import hmac
+import os
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
-from flask import Blueprint, current_app, g, jsonify, render_template, request
+from flask import Blueprint, Response, current_app, g, jsonify, render_template, request
 from psycopg import Error as DatabaseError
 from psycopg.errors import UniqueViolation
 
 from staff_auth import OWNER_PIN, OWNER_SESSION, OwnerAuthRateLimited, OwnerAuthUnavailable
 from staff_repository import (
     ClockInSessionStale, CoverageOfferChanged, CoverageOfferUnavailable, DemoBadgeDisabled,
-    EarningsReportUnconfirmed, EmployeeAccessChanged, NfcBadgeAlreadyAssigned,
+    EarningsReportUnconfirmed, EmployeeAccessChanged, GroupInquiryConflict,
+    GroupInquiryRateLimited, NfcBadgeAlreadyAssigned,
     NfcBadgeDisabled, NfcBadgeRateLimited, SETUP_ALPHABET,
 )
 from staff_reports import (
     PACIFIC, list_weekly_archives, list_weekly_export_jobs, previous_week, read_weekly_archive,
     report_filename, retry_weekly_csv, timecards_csv, WeeklyExportBusy,
 )
+from website_content import (SECTIONS, current_event_occurrence, default_website_content, event_scene,
+                             validate_group_inquiry, validate_website_content)
 
 
 def json_log(request_id, endpoint, status):
@@ -28,6 +35,12 @@ def json_log(request_id, endpoint, status):
         "event": "staff_request_failed", "request_id": request_id,
         "endpoint": endpoint, "status": status,
     })
+
+
+def public_event_nonce():
+    if not hasattr(g, 'script_nonce'):
+        g.script_nonce = secrets.token_urlsafe(24)
+    return g.script_nonce
 
 
 def owner_bearer():
@@ -51,7 +64,8 @@ def parse_shift_time(value):
     return candidates.pop()
 
 
-def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive_dir=None, owner_pin_only=False):
+def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive_dir=None,
+              owner_pin_only=False, public_owner_id=None):
     api = Blueprint("supabase_staff", __name__, url_prefix="/api/staff")
 
     @api.before_request
@@ -60,8 +74,10 @@ def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive
 
     @api.after_request
     def private_response(response):
-        response.headers["Cache-Control"] = "private, no-store"
-        response.headers["X-Robots-Tag"] = "noindex, nofollow"
+        public_event = request.endpoint == 'supabase_staff.public_event_page' and response.status_code == 200
+        response.headers['Cache-Control'] = 'public, max-age=60' if public_event else 'private, no-store'
+        if not public_event:
+            response.headers['X-Robots-Tag'] = 'noindex, nofollow'
         request_id = getattr(g, "staff_request_id", None)
         if request_id is not None:
             response.headers["X-Request-ID"] = request_id
@@ -75,10 +91,106 @@ def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive
     def team_clock_page():
         return render_template("supabase_clock.html", enable_simulation=enable_simulation)
 
+    @api.get('/public/website/<section>')
+    def public_website_section(section):
+        if section not in SECTIONS:
+            return jsonify(error='Unknown website section.'), 404
+        if public_owner_id is None:
+            return jsonify(error='Website content unavailable.'), 503
+        try:
+            row = repository.published_website_section(public_owner_id, section)
+        except DatabaseError:
+            return jsonify(error='Website content unavailable.'), 503
+        if row is None:
+            return jsonify(section=section, version=0, content={})
+        content = row[0]
+        if section == 'events':
+            content = {'items': [{**current_event_occurrence(item), 'scene': event_scene(item)}
+                                 for item in content['items']]}
+        return jsonify(section=section, version=row[1], content=content,
+                       published_at=row[2].isoformat())
+
+    @api.post('/public/group-inquiries')
+    def public_group_inquiry():
+        if public_owner_id is None or os.environ.get('TRUNKS_GROUP_INQUIRIES_ENABLED') != '1':
+            return jsonify(error='Group inquiries are unavailable. Please call the bar.'), 503
+        if request.content_length is not None and request.content_length > 8000:
+            return jsonify(error='The inquiry is too large.'), 413
+        try:
+            inquiry = validate_group_inquiry(request.get_json(silent=True))
+            key = str(current_app.secret_key).encode()
+            address = (request.remote_addr or 'unknown').encode()
+            fingerprint = hmac.new(key, address, hashlib.sha256).hexdigest()
+            saved = repository.submit_group_inquiry(public_owner_id, inquiry, fingerprint)
+            if saved is None:
+                return jsonify(error='Group inquiries are unavailable. Please call the bar.'), 503
+        except ValueError as error:
+            return jsonify(error=str(error)), 400
+        except GroupInquiryConflict:
+            return jsonify(error='This inquiry was already sent with different details. Reload the page to start again.'), 409
+        except GroupInquiryRateLimited:
+            return jsonify(error='Too many inquiries were sent recently. Please call the bar.'), 429, {'Retry-After': '3600'}
+        except DatabaseError:
+            return jsonify(error='Could not send your inquiry. Please try again or call the bar.'), 503
+        return jsonify(received=True), 201
+
+    def guest_event(event_id):
+        if public_owner_id is None:
+            return None
+        row = repository.published_website_section(public_owner_id, 'events')
+        from photography import PHOTOS
+        content = row[0] if row else default_website_content('events', photos=PHOTOS)
+        events = validate_website_content(
+            'events', content, artwork=current_app.config.get('WEBSITE_ARTWORK', {}),
+        )['items']
+        return next(({**current_event_occurrence(item), 'scene': event_scene(item)} for item in events
+                     if item['id'] == str(event_id) and item['visible']), None)
+
+    @api.get('/public/events/<int:event_id>')
+    def public_event_page(event_id):
+        try:
+            event = guest_event(event_id)
+            if event is None:
+                return 'Event not found.', 404
+            artwork = current_app.config.get('WEBSITE_ARTWORK', {}).get(event['art'])
+            image = artwork[1] if artwork and artwork[1] else 'bar.jpg'
+            return render_template('public_event.html', event=event, artwork_image=image,
+                                   nonce=public_event_nonce(),
+                                   canonical=f'https://trunksbar.dev/events/{event_id}')
+        except (ValueError, DatabaseError):
+            return 'Event temporarily unavailable.', 503
+
+    @api.get('/public/events/<int:event_id>/calendar.ics')
+    def public_event_calendar(event_id):
+        try:
+            event = guest_event(event_id)
+            if event is None:
+                return 'Event not found.', 404
+            def ics(value):
+                return value.replace('\\', '\\\\').replace('\r', '').replace('\n', '\\n').replace(',', '\\,').replace(';', '\\;')
+            start = datetime.fromisoformat(event['starts_at']).astimezone(timezone.utc)
+            end = datetime.fromisoformat(event['ends_at']).astimezone(timezone.utc)
+            body = '\r\n'.join([
+                'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Trunks Bar//Events//EN',
+                'BEGIN:VEVENT', f'UID:trunks-event-{event_id}@trunksbar.dev',
+                f'DTSTAMP:{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}',
+                f'DTSTART:{start:%Y%m%dT%H%M%SZ}', f'DTEND:{end:%Y%m%dT%H%M%SZ}',
+                f'SUMMARY:{ics(event["title"])}', f'DESCRIPTION:{ics(event["description"])}',
+                'LOCATION:Trunks Bar\\, 8809 Santa Monica Blvd\\, West Hollywood\\, CA 90069',
+                f'URL:https://trunksbar.dev/events/{event_id}', 'END:VEVENT', 'END:VCALENDAR', '',
+            ])
+            return Response(body, mimetype='text/calendar')
+        except (ValueError, DatabaseError):
+            return 'Calendar temporarily unavailable.', 503
+
     @api.get("/owner/console")
     def owner_console_page():
+        from photography import PHOTOS
         return render_template("supabase_owner.html", weekly_archive_enabled=bool(weekly_archive_dir),
-                               owner_pin_only=owner_pin_only)
+                               owner_pin_only=owner_pin_only,
+                               website_artwork=current_app.config.get('WEBSITE_ARTWORK', {}),
+                               website_artwork_library=current_app.config.get('WEBSITE_ARTWORK_LIBRARY', {}),
+                               website_photos=PHOTOS)
 
     @api.post("/owner/sign-in")
     def owner_sign_in():
@@ -130,6 +242,164 @@ def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive
             })
         except (OwnerAuthUnavailable, DatabaseError):
             return jsonify(error="We could not load the owner overview yet. Try again."), 503
+
+    @api.route('/owner/website/<section>', methods=['GET', 'PUT'])
+    def owner_website_section(section):
+        if section not in SECTIONS:
+            return jsonify(error='Unknown website section.'), 404
+        token = owner_bearer()
+        if token is None:
+            return jsonify(error='Owner sign-in required.'), 401
+        try:
+            owner = owner_auth.resolve_owner(token)
+            if owner is None:
+                return jsonify(error='Owner sign-in required.'), 401
+            if request.method == 'GET':
+                row = repository.website_section(owner[0], section)
+                from photography import PHOTOS
+                initial = default_website_content(section, photos=PHOTOS) if row is None else None
+                return jsonify(section=section, draft=row[0] if row else initial,
+                               draft_version=row[1] if row else 0,
+                               published=row[2] if row else {},
+                               published_version=row[3] if row else 0,
+                               published_at=row[4].isoformat() if row and row[4] else None)
+            data = request.get_json(silent=True)
+            if (not isinstance(data, dict) or set(data) != {'content', 'expected_version'}
+                    or type(data['expected_version']) is not int or data['expected_version'] < 0):
+                return jsonify(error='Refresh the website editor and try again.'), 400
+            from photography import PHOTOS
+            content = validate_website_content(
+                section, data['content'], artwork=current_app.config.get('WEBSITE_ARTWORK', {}),
+                photos={photo[0] for photo in PHOTOS},
+            )
+            version = repository.save_website_draft(owner[0], section, content, data['expected_version'])
+            if version is None:
+                return jsonify(error='Website draft changed in another tab. Refresh before saving.'), 409
+            return jsonify(section=section, draft_version=version)
+        except ValueError as error:
+            return jsonify(error=str(error)), 400
+        except (OwnerAuthUnavailable, DatabaseError):
+            return jsonify(error='Website settings are temporarily unavailable.'), 503
+
+    @api.post('/owner/website/<section>/publish')
+    def owner_website_publish(section):
+        if section not in SECTIONS:
+            return jsonify(error='Unknown website section.'), 404
+        token = owner_bearer()
+        if token is None:
+            return jsonify(error='Owner sign-in required.'), 401
+        data = request.get_json(silent=True)
+        if (not isinstance(data, dict) or set(data) != {'draft_version', 'published_version'}
+                or any(type(value) is not int or value < 0 for value in data.values())):
+            return jsonify(error='Refresh the website editor and try again.'), 400
+        try:
+            owner = owner_auth.resolve_owner(token)
+            if owner is None:
+                return jsonify(error='Owner sign-in required.'), 401
+            row = repository.website_section(owner[0], section)
+            if row is None or not row[0]:
+                return jsonify(error='Save a website draft before publishing.'), 409
+            from photography import PHOTOS
+            validate_website_content(section, row[0],
+                                     artwork=current_app.config.get('WEBSITE_ARTWORK', {}),
+                                     photos={photo[0] for photo in PHOTOS})
+            version = repository.publish_website_draft(
+                owner[0], section, data['draft_version'], data['published_version'])
+            if version is None:
+                return jsonify(error='Website draft changed. Refresh before publishing.'), 409
+            return jsonify(section=section, published_version=version)
+        except ValueError as error:
+            return jsonify(error=str(error)), 400
+        except (OwnerAuthUnavailable, DatabaseError):
+            return jsonify(error='Website publishing is temporarily unavailable.'), 503
+
+    @api.post('/owner/website/<section>/discard')
+    def owner_website_discard(section):
+        if section not in SECTIONS:
+            return jsonify(error='Unknown website section.'), 404
+        token = owner_bearer()
+        if token is None:
+            return jsonify(error='Owner sign-in required.'), 401
+        data = request.get_json(silent=True)
+        if (not isinstance(data, dict) or set(data) != {'draft_version'}
+                or type(data['draft_version']) is not int or data['draft_version'] < 1):
+            return jsonify(error='Refresh the website editor and try again.'), 400
+        try:
+            owner = owner_auth.resolve_owner(token)
+            if owner is None:
+                return jsonify(error='Owner sign-in required.'), 401
+            from photography import PHOTOS
+            initial = validate_website_content(
+                section, default_website_content(section, photos=PHOTOS),
+                artwork=current_app.config.get('WEBSITE_ARTWORK', {}),
+                photos={photo[0] for photo in PHOTOS},
+            )
+            version = repository.discard_website_draft(
+                owner[0], section, data['draft_version'], initial)
+            if version is None:
+                return jsonify(error='Website draft changed. Refresh before discarding.'), 409
+            return jsonify(section=section, draft_version=version)
+        except (OwnerAuthUnavailable, DatabaseError):
+            return jsonify(error='Website draft could not be discarded.'), 503
+
+    @api.post('/owner/website/<section>/restore')
+    def owner_website_restore(section):
+        if section not in SECTIONS:
+            return jsonify(error='Unknown website section.'), 404
+        token = owner_bearer()
+        if token is None:
+            return jsonify(error='Owner sign-in required.'), 401
+        data = request.get_json(silent=True)
+        if (not isinstance(data, dict) or set(data) != {'published_version'}
+                or type(data['published_version']) is not int or data['published_version'] < 2):
+            return jsonify(error='No previous publication to restore.'), 400
+        try:
+            owner = owner_auth.resolve_owner(token)
+            if owner is None:
+                return jsonify(error='Owner sign-in required.'), 401
+            restored = repository.restore_website_publication(
+                owner[0], section, data['published_version'])
+            if restored is None:
+                return jsonify(error='Published version changed. Refresh before restoring.'), 409
+            return jsonify(section=section, draft_version=restored[0],
+                           published_version=restored[1])
+        except (OwnerAuthUnavailable, DatabaseError):
+            return jsonify(error='Could not restore the prior publication.'), 503
+
+    @api.get('/owner/group-inquiries')
+    def owner_group_inquiries():
+        token = owner_bearer()
+        if token is None:
+            return jsonify(error='Owner sign-in required.'), 401
+        try:
+            owner = owner_auth.resolve_owner(token)
+            if owner is None:
+                return jsonify(error='Owner sign-in required.'), 401
+            rows = repository.owner_group_inquiries(owner[0])
+            return jsonify(items=[dict(id=str(row[0]), name=row[1], email=row[2],
+                                       visit_day=row[3].isoformat(), guests=row[4],
+                                       note=row[5], status=row[6],
+                                       received_at=row[7].isoformat(),
+                                       handled_at=row[8].isoformat() if row[8] else None)
+                                  for row in rows])
+        except (OwnerAuthUnavailable, DatabaseError):
+            return jsonify(error='Could not load group inquiries.'), 503
+
+    @api.post('/owner/group-inquiries/<uuid:inquiry_id>/handled')
+    def owner_group_inquiry_handled(inquiry_id):
+        token = owner_bearer()
+        if token is None:
+            return jsonify(error='Owner sign-in required.'), 401
+        try:
+            owner = owner_auth.resolve_owner(token)
+            if owner is None:
+                return jsonify(error='Owner sign-in required.'), 401
+            updated = repository.mark_group_inquiry_handled(owner[0], inquiry_id)
+            if not updated:
+                return jsonify(error='Inquiry changed. Refresh the inbox.'), 409
+            return jsonify(handled=True)
+        except (OwnerAuthUnavailable, DatabaseError):
+            return jsonify(error='Could not update the inquiry.'), 503
 
     @api.get("/owner/support-status")
     def owner_support_status():

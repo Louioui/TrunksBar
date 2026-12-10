@@ -5,7 +5,7 @@ const root = path.resolve(__dirname, '..');
 const output = path.join(root, 'public-dist');
 const stage = fs.mkdtempSync(path.join(root, '.public-build-'));
 let previous;
-const publicPath = /^(?:index\.html|(?:menu|events|happy-hour|groups|gallery)\/index\.html|events\/\d+\/(?:index\.html|calendar\.ics|poster\.jpg)|menu\/qr\.png|qr\.png|robots\.txt|sitemap\.xml|(?:style|photography)\.css|(?:app|neon|site|venue-clock|photography|public-menu)\.js)$/;
+const publicPath = /^(?:index\.html|(?:menu|events|happy-hour|groups|gallery)\/index\.html|events\/\d+\/(?:index\.html|calendar\.ics|poster\.jpg)|menu\/qr\.png|qr\.png|robots\.txt|sitemap\.xml|(?:style|photography)\.css|(?:app|neon|site|venue-clock|photography|public-menu|website-live|group-inquiries)\.js)$/;
 function validateTree(directory, customerPages, prefix = '') {
   for (const name of fs.readdirSync(directory)) {
     const file = path.join(directory, name);
@@ -24,7 +24,8 @@ function validateTree(directory, customerPages, prefix = '') {
     }
     if (/\.(?:html|js|json|map|txt|svg|css)$/i.test(relative)) {
       const content = fs.readFileSync(file, 'utf8');
-      if (/\.html$/i.test(relative) && (/<form\b/i.test(content) ||
+      if (/\.html$/i.test(relative) && ((/<form\b/i.test(content) &&
+          !(relative === 'groups/index.html' && /<form\b[^>]*action="\/api\/group-inquiries"/i.test(content))) ||
           /(?:href|src|action)\s*=\s*["']?\/(?:staff|owner|team-clock|api\/staff)(?=[\s/"'?#>])/i.test(content))) {
         throw new Error('Private form or staff link in public build: ' + relative);
       }
@@ -44,6 +45,21 @@ try {
   validateTree(path.join(root, 'assets'), false);
   const next = path.join(stage, 'next');
   fs.cpSync(path.join(root, 'public-site'), next, {recursive: true});
+  if (process.env.TRUNKS_PUBLIC_GROUP_INQUIRIES !== '1' &&
+      fs.existsSync(path.join(next, 'groups/index.html'))) {
+    const groupPage = path.join(next, 'groups/index.html');
+    const markup = fs.readFileSync(groupPage, 'utf8');
+    const trimmed = markup.replace(/<!-- BEGIN GROUP FORM:[\s\S]*?<!-- END GROUP FORM -->/, '');
+    if (trimmed === markup) throw new Error('Public group inquiry gate was not found');
+    fs.writeFileSync(groupPage, trimmed);
+  }
+  // Event details are rendered from the current published revision by the staff backend.
+  // Remove checked-in snapshots so Vercel's filesystem does not shadow the rewrite.
+  if (fs.existsSync(path.join(next, 'events'))) {
+    for (const name of fs.readdirSync(path.join(next, 'events'))) {
+      if (/^[1-9][0-9]*$/.test(name)) fs.rmSync(path.join(next, 'events', name), {recursive: true});
+    }
+  }
   fs.cpSync(path.join(root, 'assets'), path.join(next, 'assets'), {recursive: true});
   if (fs.existsSync(output)) {
     previous = path.join(stage, 'previous');

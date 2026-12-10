@@ -46,6 +46,7 @@
 .compact .tabs button{min-height:44px;padding-inline:16px}
 .compact #menu{padding-top:28px}
 .group-image{height:clamp(150px,28vw,245px);border-radius:8px;background:linear-gradient(90deg,#09090d55,transparent),url(assets/bar-hero-mobile.webp) center 43%/cover;margin:24px 0}
+.group-inquiry-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;max-width:780px;margin:22px 0}.group-inquiry-form label{display:grid;gap:7px;font-weight:700}.group-inquiry-form input,.group-inquiry-form textarea{width:100%;background:#17171e;border:1px solid #ffffff55;border-radius:6px;color:var(--ivory);padding:12px}.group-inquiry-form .group-inquiry-wide{grid-column:1/-1}.group-inquiry-form .group-inquiry-trap{position:absolute;left:-9999px;opacity:0;pointer-events:none}.group-inquiry-form .btn{justify-self:start}.group-inquiry-form #group-inquiry-status{align-self:center;margin:0}@media(max-width:600px){.group-inquiry-form{grid-template-columns:1fr}}
 .featured-event,.event-art{--art:#ffbd58;display:block;background:radial-gradient(ellipse at top right,color-mix(in srgb,var(--art),transparent 70%),transparent 75%),#12121a;border-top:3px solid var(--art);padding:clamp(18px,4vw,48px);border-radius:8px}
 .art-amber{--art:#ffbd58}.art-violet{--art:#c7aaff}.art-emerald{--art:#79e4ad}
 .art-coral{--art:#ff977e}.art-rose{--art:#ff9ac2}.art-cyan{--art:#72e2ee}.art-sapphire{--art:#9db4ff}
