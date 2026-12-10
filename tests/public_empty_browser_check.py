@@ -10,6 +10,7 @@ from threading import Thread
 from flask import Flask,abort,send_from_directory
 from playwright.sync_api import sync_playwright
 from werkzeug.serving import make_server,WSGIRequestHandler
+from accessibility_support import audit_page
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -31,8 +32,18 @@ with app.app_context():
     write('UPDATE drinks SET visible=0',())
 """
     subprocess.run([sys.executable,'-c',code],cwd=ROOT,env=env,capture_output=True,check=True)
-    subprocess.run([sys.executable,str(ROOT/'scripts/export_public.py'),'--state',str(state),'--output',str(output)],
-        cwd=ROOT,env=env,capture_output=True,check=True)
+    # Patch only this isolated exporter process. The approved saved photographs
+    # and normal public snapshot remain unchanged by an empty-gallery rehearsal.
+    export_code="""
+import runpy,sys
+from unittest.mock import patch
+script=sys.argv[1]
+sys.argv=[script,*sys.argv[2:]]
+with patch('photography.PHOTOS', []):
+    runpy.run_path(script,run_name='__main__')
+"""
+    subprocess.run([sys.executable,'-c',export_code,str(ROOT/'scripts/export_public.py'),
+        '--state',str(state),'--output',str(output)],cwd=ROOT,env=env,capture_output=True,check=True)
     assert not list((output/'events').glob('[0-9]*'))
     app=Flask(__name__,static_folder=None)
     @app.get('/assets/<path:name>')
@@ -51,10 +62,11 @@ with app.app_context():
     thread=Thread(target=server.serve_forever,daemon=True);thread.start()
     origin=f'http://127.0.0.1:{server.server_port}'
     results=[]
+    audits=[]
     try:
         with sync_playwright() as p:
             browser=p.chromium.launch(channel='chrome',headless=True)
-            for width in (390,1180):
+            for width in (320,390,768,1180):
                 page=browser.new_page(viewport={'width':width,'height':860},reduced_motion='reduce')
                 errors=[]
                 page.on('pageerror',lambda error:errors.append(str(error)))
@@ -75,13 +87,34 @@ with app.app_context():
                 assert page.get_by_role('link',name='See all drinks',exact=True).is_visible()
                 assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
                 assert not errors,errors
-                results.append({'width':width,'empty_events_menu_happy_hour':'passed','errors':errors})
+                page.goto(origin+'/gallery/')
+                assert page.locator('[data-night-photo]').count()==0
+                page.screenshot(path=str(evidence/f'gallery-before-check-{width}.png'))
+                assert page.get_by_text('No photos are available right now.',exact=True).is_visible()
+                menu=page.get_by_role('link',name='Explore the drink menu',exact=True)
+                assert menu.is_visible() and menu.get_attribute('href')=='/menu'
+                assert page.get_by_role('link',name='See upcoming events',exact=True).get_attribute('href')=='/events'
+                assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+                page.screenshot(path=str(evidence/f'empty-gallery-{width}.png'))
+                audit=audit_page(page,f'empty-gallery-{width}',evidence)
+                if audit is not None:
+                    audits.append(audit)
+                    assert not audit['violations'],audit
+                menu.click()
+                assert page.url.rstrip('/').endswith('/menu')
+                assert page.get_by_role('heading',name='Drink Menu.').is_visible()
+                assert not errors,errors
+                results.append({'width':width,'empty_events_menu_happy_hour_gallery':'passed','errors':errors})
                 page.close()
             browser.close()
-        (evidence/'result.json').write_text(json.dumps({'result':'passed','checks':results,
+        (evidence/'result.json').write_text(json.dumps({'result':'passed','checks':results,'accessibility':audits,
             'scope':'Browser plugin not available; Chrome/Playwright fallback on a newly exported synthetic SQLite snapshot'},indent=2))
-        print('Empty events, drink menu and happy-hour states passed on phone and desktop.',flush=True)
+        print('Empty events, drink menu, happy-hour and gallery states passed on phone and desktop.',flush=True)
     except Exception as error:
+        try:
+            page.screenshot(path=str(evidence/'failed-browser.png'))
+        except Exception:
+            pass
         (evidence/'result.json').write_text(json.dumps({'result':'failed','checks':results,'error':str(error)},indent=2))
         raise
     finally:

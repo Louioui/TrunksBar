@@ -19,7 +19,7 @@ used by the Supabase integration. Most profiles are local; the separately named 
 
 | Check | Result | Evidence and limit |
 | --- | --- | --- |
-| Python baseline | 190 tests, 182 passed, 8 skipped, 0 failed | Latest full run after QA-21: 56.657 s, output `/tmp/trunks-summary-group-unit.txt`, ResourceWarnings treated as errors. All 190 cases completed without ResourceWarnings after fixing static-response cleanup in the new test. The eight skips are not counted as passes. Skips are legacy owner badge management and automatic allocations removed by product requirements, and are not passes. The earlier diagnostic warnings and their fixes are recorded in QA-10. |
+| Python baseline | 191 tests, 183 passed, 8 skipped, 0 failed | Latest full run after QA-22: 54.860 s, output `/tmp/trunks-empty-gallery-unit.txt`, ResourceWarnings treated as errors. All 191 cases completed without ResourceWarnings. The eight skips are not counted as passes. Skips are legacy owner badge management and automatic allocations removed by product requirements, and are not passes. The earlier diagnostic warnings and their fixes are recorded in QA-10. |
 | JavaScript regression suite | 27 passed, no failures/skips | `node --test tests/*.test.cjs`. Includes malformed sign-in/setup confirmations, lost punch replies, stale kiosk recovery, simulated readers and PIN fallback. VM/DOM fixtures do not substitute for browser tests. |
 | Customer gallery and navigation | Complete local Chrome run passed | Four widths (320/390/768/1180) × normal/slow/failed photographs passed gallery recovery, menu search/categories, event detail/reload/back, phone/map link targets, home navigation and width checks. Browser plugin not available; Playwright fallback. The same run passed stalled image timeout/retry and offline reconnection with no unexpected console/page errors in the viewport matrix. Latest Chrome evidence after QA-20: `trunks-public-quality-9e9em8yg/results.json`; WebKit27.2 mobile/touch emulation passes in `trunks-public-quality-n_myhgr0/results.json` in the temporary evidence parent below. Native Safari normal smoke checks now pass; mobile hardware and OS-wide native offline coverage remain outstanding; separate native Safari delayed-resource and dropped-connection evidence is recorded below. |
 | Public output boundaries and build guard | Passed locally | All 24 customer snapshot files matched built bytes; 55 internal link/image targets returned 200; 16 private route/file probes returned 404. A bounded local HTTP run returned 200 for 200 requests at concurrency 50. Recognizable database credentials, privileged JWTs and secret key patterns were absent in scanned text. Build tests reject private routes, CSVs, backup ZIPs, hidden environment files, secret patterns and symlinks while preserving the prior output. Pattern scanning is not proof that arbitrary secrets can never appear. |
@@ -759,9 +759,9 @@ offline/slow-network testing or console instrumentation.
 
 ## Count interpretation and current confidence
 
-The latest baseline suites contain **217 automated tests: 209 passed, 8 skipped,
-0 failed** (190 Python plus 27 JavaScript). The Python total is confirmed by
-`/tmp/trunks-summary-group-unit.txt`; the named JavaScript suite contains27cases.
+The latest baseline suites contain **218 automated tests: 210 passed, 8 skipped,
+0 failed** (191 Python plus 27 JavaScript). The Python total is confirmed by
+`/tmp/trunks-empty-gallery-unit.txt`; the named JavaScript suite contains27cases.
 Database/browser/load/property
 profiles below are separate exercises and are not added to this count; the
 1,200 generated serializer examples are inside one Python test. The
@@ -771,8 +771,8 @@ ten coverage browser groups/six axe scans and 261 Gunicorn HTTP load requests
 retain their own evidence and scope. Earlier reruns and failed diagnostic
 rehearsals are not counted as extra passes.
 
-There are **20 documented locally fixed findings (QA-02 through QA-21):
-5 High, 12 Medium, 3 Low; no Critical finding established**. Local regression
+There are **21 documented locally fixed findings (QA-02 through QA-22):
+5 High, 12 Medium, 4 Low; no Critical finding established**. Local regression
 results do not close every deployed risk. The three lock-safety functions were
 subsequently applied and hash-verified in the hosted pilot; the live staff
 deployment, real hosted PIN/report behavior, restart persistence and thirteen
@@ -1591,3 +1591,79 @@ This addresses an observed test-host resource limit, not an application bug.
 The expanded workload remained alive and progressed through cycle185afterward,
 with555completed cards,370earnings reports and19ofeach scheduled-write/offline
 recovery. Its live database was not restarted or changed by cleanup.
+
+
+## Bug record TRUNKS-QA-22 — empty gallery recovery
+
+- Severity: Low; a customer seeing an exported gallery with no curated entries
+  received a blank grid without an explanation or an action in that location.
+- Preconditions: An isolated public export patches only its exporter process's
+  photograph list to empty. No approved photograph or saved customer content is
+  removed. The normal deployed list still contains its curated photographs.
+- Reproduction: `tests/public_empty_browser_check.py` exports synthetic empty
+  events/menu/gallery state, opens Gallery at390px and requires an availability
+  message. It failed at that exact assertion in `trunks-public-empty-1evsaaut`;
+  `trunks-public-empty-tyv_a0tv/gallery-before-check-390.png` preserves the blank
+  grid before the fix. The first diagnostic attempted to capture after the
+  browser context had already closed; the later before-check image supplies
+  the actual missing visual evidence.
+- Root cause: `templates/gallery.html` rendered only the photograph loop, with
+  no empty branch.
+- Fix: Add a Photo availability section with “No photos are available right now.”
+  and explicit links to Explore the drink menu and See upcoming events. Three
+  scoped CSS rules span the gallery columns and wrap the links on narrow views.
+  Source and saved public photography styles match byte for byte.
+- Regression: A new isolated Flask test checks the message/public actions and
+  absence of photo triggers/private routes. The actual export/browser fixture
+  now verifies empty events, menu, happy hour and gallery at320/390/768/1180px,
+  follows the menu recovery link and rejects unexpected console/page errors.
+  `trunks-public-empty-a2d5q6lj/result.json` passes all four width groups. Its
+  four selected axe4.14.1scans have zero violations; each retains one incomplete
+  contrast entry for the existing WEST HOLLYWOOD SVG logo lettering. The new
+  message and links have no reported violation; this is not full WCAG certification.
+- Verification: Full Python191cases completed in54.860s:183passed/eight
+  intentional skips/zero failures, with ResourceWarnings treated as errors.
+  JavaScript27cases pass. Python compilation, byte comparison, build and diff
+  checks pass. The current127-check role/resource matrix passes in
+  `trunks-authorization-matrix-gvmtq7b6`. No staff runtime, schema, report amount,
+  saved content or production record was changed by this fix.
+- Broader browser verification: Chrome158and WebKit27.2each pass their twelve
+  width/network groups in `trunks-public-quality-ga4fxuev` and
+  `trunks-public-quality-cq4syghl`, including failed/stalled photograph retry and
+  offline recovery. Each also verifies24snapshot files,55local link/image
+  targets,16private404s and200local requests at concurrency50. These are
+  separate bounded local profiles, not a live hosting load test.
+- Release effect: Source/export behavior is fixed and verified. The current
+  gallery remains populated; only an isolated empty export exercises the new
+  branch. Public deployment verification is recorded separately in the safe
+  evidence collection. The independent expanded four-hour run is not restarted
+  for this unrelated presentation change and does not certify this later branch.
+
+### Public HTML with JavaScript disabled
+
+`tests/public_nojs_browser_check.py` preserves48actual page/engine/width groups:
+home, menu, events, gallery, happy hour and groups at320/390/768/1180px in
+installed Chrome and headless WebKit. `trunks-public-nojs-_pb1ybjk/result.json`
+passes meaningful headings/content, page identity, no width overflow, readable
+full drink list without prices, event detail/reload/back/forward/new-page deep
+links, direct gallery image navigation and the call-link target. Search/category
+enhancements remain disabled and hidden, so the full static list stays usable.
+No contact form is enabled on the public build; the current group inquiry is a
+call link, not a tested email/form submission. No social link is invented where
+none is present. This is headless rendering and viewport coverage, not native
+iOS Safari or a radio-bandwidth simulation.
+
+The first no-JavaScript harness incorrectly searched for a visible enhancement
+control; CSS intentionally hides it until scripting enables it. A later local
+fixture used the default five-request listen backlog, producing a reset during
+parallel lazy-image requests; the fixture now uses128, matching the established
+public test server. These are harness corrections, not two additional product
+findings. An exact browser-generated `/favicon.ico`404after direct-image viewing
+is retained as one expected diagnostic event; all other console/HTTP failures
+still fail the final profile. Earlier diagnostic results are retained and are
+not counted as extra passes. The final code is reproducible without new browser
+dependencies; Browser plugin is not available, so existing Playwright was used.
+
+The promoted repository no-JavaScript fixture was then rerun unchanged in behavior
+and again passed48groups in `trunks-public-nojs-razhwig7`. The earlier pass is
+historical evidence, not48additional unique scenarios.

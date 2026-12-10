@@ -53,3 +53,13 @@ class PublicContentFailureTests(unittest.TestCase):
             response=self.client.get(path)
             self.assertEqual(response.status_code,404)
             self.assertNotIn(b'Traceback',response.data)
+
+    def test_empty_photo_gallery_explains_the_state_and_offers_public_navigation(self):
+        with patch('photography.PHOTOS', []):
+            response=self.client.get('/gallery')
+        self.assertEqual(response.status_code,200)
+        self.assertIn(b'No photos are available right now.',response.data)
+        self.assertIn(b'Explore the drink menu',response.data)
+        self.assertIn(b'See upcoming events',response.data)
+        self.assertNotIn(b'data-night-photo',response.data)
+        self.assertNotIn(b'/api/staff',response.data)
