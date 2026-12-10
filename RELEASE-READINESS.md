@@ -3,8 +3,10 @@
 December 9, 2026 · America/Los_Angeles
 
 **Release decision: NOT READY.** The full three-file acceptance specification
-still has unfinished gates, including the actual owner's unassisted walkthrough
-and completed expanded current-code four-hour endurance evidence. The synthetic free owner trial is
+still has unfinished gates, including the actual owner's unassisted walkthrough,
+native Acrobat compatibility and rollout of the latest qualified staff changes.
+The expanded frozen four-hour workload has now passed, including its final
+sixteen-table restore, matching CSV and actual runner exit 0. The synthetic free owner trial is
 now live, verified on phone/desktop and after a service restart. Current CSV and
 Pride Ledger downloads work; archived weekly files are deliberately disabled
 for this free trial as selected by the user. This is not approval for real staff
@@ -181,11 +183,11 @@ preparation notes elsewhere in this report.
 | Repeated races | Sixteen named families now pass 100 repetitions each, including CSV/PDF overlap and two competing employee/offer variants. This is 1,600 required-profile pairs, excluding earlier reruns and rehearsals. Separate controlled fixtures exercise owner-first closure and both punch/correction update orders. |
 | Required load volumes | Named local profiles now include 500 schedules, 200 corrections, 500 coverage race pairs, 100 concurrent HTTP report/CSV responses, 100 weekly CSV files, 100 filtered PDFs, ten concurrent owner write workflows across ten rounds, public concurrency fifty and the earlier 1,000-timecard punch load. These are declared local profiles, not proof of production capacity. |
 | Failure injection | Export, dump and restore termination retain their evidence. Eighteen browser groups cover malformed/invalid receipts, 5/30-second replies, owner recovery, refresh after commit, tab closure after checkout and employee checkout expiry. Public export route/publication failures retain the previous snapshot. Actual fixture-owned Chromium termination during PDF generation now passes source/archive preservation and fresh-browser recovery in `trunks-pdf-edges-xbops9zh`. These are named controlled failures, not every possible provider/storage outage. |
-| Four-hour soak | The first frozen workload passes14,409.05s in `trunks-soak-evidence-1bq7_gtx`. The QA-18 frozen workload has also completed14,405.71s,420cycles,1,260cards,840earnings reports and a sixteen-table/CSV restore in `trunks-soak-evidence-tn8bns1e`. Both old shell wrappers subsequently reported a parse error after the fixture result; neither is a clean end-to-end runner pass. Both predate the repeated scheduled-write/browser-offline endurance coverage. The expanded four-hour run `trunks-soak-evidence-mbgdedov` remains live on the corrected frozen runner; only its terminal result and restore can close that remaining gate. |
+| Four-hour soak | Passed the expanded frozen workload: `trunks-soak-evidence-mbgdedov`,14,408.724s,415cycles,1,245timecards,830earnings reports,42scheduled-write recoveries and42browser-offline recoveries. All16restored tables and regenerated CSV match; original archive unchanged; actual runner and observer exits0. Later withdrawal/expiry/decision-context changes have separate targeted evidence, not four hours on their source. The two earlier fixture passes with subsequent shell parse errors remain historical and are not clean runner passes. See final measurements below. |
 | Public website | Local width/network/failed-photo and larger-text/keyboard smoke checks pass. Empty events/menu/happy-hour states pass phone/desktop Chrome; malformed dates and missing event links have regression tests. Failed/stalled event posters recover in a freshly exported synthetic snapshot. Current live phone/desktop interactions, snapshot comparison and sixteen private status probes have evidence. Native Safari27.2 also passes delayed-resource, dropped-connection and503image recovery, with the intermediate timeout screen explicitly unobserved. Native mobile Safari interactions, OS-wide native offline behavior and full manual accessibility review remain unverified. Snapshot comparison does not prove synchronization with a live owner database. |
 | Differential reports | The 500-record golden dataset matches the named surfaces, including employee-history timestamps/role/total. After report precision changed, `trunks-golden-reports-qhy0mnpm` reconfirmed all 500 rows, 200 corrections, full PDF, restored CSV and 100 filtered PDF overlaps. Empty, failed-font and long-name/max-amount PDF cases now pass; native Preview now passes; Acrobat remains unverified; the one-page HP OfficeJet8015e physical print passed with user confirmation. |
 | Scheduled archive metadata | Private per-week journals now record idempotency key, attempts, pending/failed/completed state, timestamps, filename, row count and SHA-256. Owner status/retry/download works in the local browser and actual process-interruption recovery passed. Verify the deployment uses durable shared private storage for web and scheduler. Legacy files without journals retain their older validation path until recovered/upgraded; this is not hosted Supabase Storage. |
-| Recovery | Isolated restoration matches all persisted golden rows, audit history, schedules, earnings and regenerated CSV. Two archive/journal/checkpoint volume restores pass. A separate 100-repeat fixture proves interrupted/repeated database restore, backup/correction consistency, restored-login source isolation and a fresh restored Owner Console/Pride Ledger. Native Preview passes a normal ledger smoke check; Acrobat, hosted Auth restoration and managed Supabase restore remain unverified. The running soak will compare its final restored dataset at completion. |
+| Recovery | Isolated restoration matches all persisted golden rows, audit history, schedules, earnings and regenerated CSV. Two archive/journal/checkpoint volume restores pass. A separate 100-repeat fixture proves interrupted/repeated database restore, backup/correction consistency, restored-login source isolation and a fresh restored Owner Console/Pride Ledger. The completed expanded soak also matches all16restored tables and its regenerated CSV. Native Preview passes a normal ledger smoke check; Acrobat, hosted Auth restoration and managed Supabase restore remain unverified. |
 | Security | Six-surface sealed source review and the latest141-check local role matrix retain their scoped evidence. Actual branch Auth/Data API and parent anonymous probes passed; thirteen deployed staff denial probes also passed. Later managed diff launch failed before creating a scan; subsequent local patch/CodeRabbit reviews are separate evidence. Full production deployment configuration and operations remain separate from the tested synthetic trial. |
 | Mutation coverage | Seven serializer and ten workflow/browser/PDF mutants are detected. These demonstrate sensitivity to seventeen selected defects, not exhaustive mutation coverage. |
 | Deployment | The free synthetic staff trial is live; actual hosted PINs, punches, tips, reports, boundaries and restart persistence passed. Real-staff production isolation/operation, scheduled archive hosting and owner usability remain separate open gates. |
@@ -214,8 +216,9 @@ TRUNKS_CHECK_PYTHON=/path/to/python bash scripts/check_staff_schema.sh --export-
 TRUNKS_CHECK_PYTHON=/path/to/python bash scripts/check_staff_schema.sh --restore-chaos 100
 ```
 
-Next action: complete interruption/restore and browser failure coverage while
-the corrected four-hour workload runs, then review its final resource trends.
+Next action: finish the approved native Reader installation after the user
+returns control, verify Acrobat rendering, collect the actual owner's unassisted
+walkthrough results and roll out the qualified staff changes to the free trial.
 Keep the release decision at NOT READY until the expanded requirements have
 current evidence or an explicitly accepted condition.
 
@@ -817,14 +820,15 @@ checks supersede earlier preparation notes; they do not establish real-staff
 production capacity, managed Auth/project restoration or scheduled archive
 hosting. Durable weekly archives and their scheduler are deliberately excluded
 from the approved free synthetic trial and remain required for the broader
-release scope. Human usability and the expanded endurance result remain open.
+release scope. Human usability remains open; the expanded endurance result is
+now complete, with final measurements recorded below.
 
 Confidence is high within the named local punch/report/recovery profiles,
 medium for the broader release scope. The limited free synthetic deployment has
 passed its named live checks. Owner/employee usability without instructions requires actual
 participants; automated completion does not establish that human outcome.
-The release decision remains **NOT READY** while the long endurance workload
-and hosted release requirements remain unfinished. No claim of complete WCAG
+The release decision remains **NOT READY** while required human checks and
+hosted release requirements remain unfinished. No claim of complete WCAG
 conformance, production capacity or absence of undiscovered defects is made.
 
 ## Real NFC card and new test employee
@@ -1934,6 +1938,107 @@ This is a CodeRabbit patch review, not a replacement managed Codex Security
 scan or proof that the entire system is free of vulnerabilities.
 
 Render application rollout remains separate and pending the native desktop
-handoff. The four-hour workload remains live; its terminal restore result and
-actual runner exit are not inferred from these UI checks. The full release
-decision remains NOT READY.
+handoff. The four-hour workload subsequently completed with its own terminal
+restore and actual runner-exit evidence below. The full release decision remains
+NOT READY.
+
+## Final expanded endurance result — December 9, 11:10 PM Pacific
+
+This final result supersedes the earlier running/checkpoint notes for
+`trunks-soak-evidence-mbgdedov`. The named endurance gate is closed. The fixture
+ran for **14,408.724 seconds (4 hours and 8.724 seconds)**, completed its final
+restore, and the existing runner handle67809 returned actual exit0. Observer
+handle79577 also returned exit0. `runner-terminal.json` records both terminal
+observations; completion was not inferred from a result file or an outer tee.
+The expanded runner emitted no parse error. The older two wrapper failures
+retain their historical failed-runner status.
+
+| Measurement | Final observation |
+| --- | --- |
+| Completed cycles | 415 |
+| Synthetic completed timecards / earnings reports | 1,245 /830 |
+| HTTP requests | 13,825:9,610HTTP200;830HTTP400;2,928HTTP401;415HTTP404;42HTTP503 |
+| Expected-status mismatches / unexpected browser errors | 0 /0; the non-200 responses are deliberate invalid, revoked, private-resource or outage cases, not13,825successful requests |
+| Local HTTP p50 / p95 / p99 / maximum | 0.00630 /0.09180 /0.11510 /2.47687 seconds |
+| Scheduled-write failure followed by next scheduled recovery | 42 |
+| Browser offline/reconnect recoveries | 42; maximum0.87129seconds;42expected offline console entries kept separate |
+| Approved-image loads | 415, checked against the approved bytes/hash |
+| Owner session renewals | 23 |
+| Final generated Pride Ledger | 114pages |
+| Final database connections / idle transactions | 1 /0; sampled maxima also1 /0 |
+| Isolated restore | All16staff tables equal; regenerated CSV equal |
+| Original completed archive | Unchanged SHA-256 `bb6f664f3fd131412437fa40470ab5f1b5fe670307e8d82c287c3aaecff082c5` |
+| Fixture samples / independent OS samples | 415 /478 |
+| Initial / final Python peak RSS | 111.42 /138.30MiB |
+| Peak sampled browser RSS / fixture subtree RSS | 990.80 /1,195.33MiB; database daemon excluded |
+| First / last quarter median browser RSS | 560.64 /607.55MiB |
+| First / last quarter median cycle interval | 31.60 /36.82seconds, including30-second sleep and growing report size |
+| First / last quarter median Python CPU per PDF page | 0.0721 /0.0573seconds |
+| Evidence growth during observer window | 5,450,564bytes;350to517files |
+
+The run uses real local HTTP, PostgreSQL and Chromium, with provider login
+stubbed and a stored database-backed owner session. It exercises punches,
+earnings, corrections, coverage, reports, approved images, intermittent
+dependency failure and restore. The manifest preserves its frozen source
+hashes. Later withdrawal, expiry and owner decision-context patches have their
+separate qualified race/API/browser evidence; this result is not four hours on
+those later revisions.
+
+Resource measurements do not prove an absence of memory leaks. Browser median
+RSS increased about8.4%, while report data and PDF pages grew; cycle intervals
+also include the fixed sleep. Python CPU per page did not increase in the
+sampled quarters. No unclosed transaction or connection accumulation appeared
+in the samples. The OS observer started after the fixture and covers its own
+window, not every allocation. Browser RSS is client-side Chromium consumption,
+not Render service RAM. These local measurements do not establish hosted
+capacity, zero queue delay or full production session-retention behavior.
+
+Safe collected files include `result.json`, `samples.jsonl`,
+`process-observation-result.json`, `process-observations.jsonl`,
+`resource-analysis.json`, `runner-terminal.json`, `manifest.json` and the
+synthetic `latest-ledger.pdf` under the collected profile directory. Raw backup
+dumps, station credentials and private session state are excluded.
+
+### Current rollout and remaining acceptance checks
+
+The source baseline remains220tests:185Python passes, eight intentional Python
+skips and27JavaScript passes, with no failures in those latest full runs.
+The latest focused coverage qualification has56browser groups,16selected axe
+scans with no violations/incomplete checks,141role/resource checks and14state
+groups/96requests. These scoped figures are not added to older reruns as unique
+tests. There are24locally fixed findings (five high,15medium,four low); no
+critical finding was established. Local fixes do not establish deployed fixes.
+
+Read-only served-asset verification still matches the Render trial's prior
+`ee8e9fc` client source, rather than the latest qualified coverage UI. The first
+owner-script request timed out after30seconds; a bounded retry returned200for
+both owner and clock scripts with their expected previous-source hashes. The
+timeout's cause is unverified. Asset matching does not independently establish
+the backend revision or current billing plan. The last native Render check
+showed a Pro workspace with this service on Free compute; no paid compute or
+storage was enabled. The approved free trial continues to exclude saved weekly
+archives while retaining direct CSV/PDF downloads and Supabase records.
+
+**Release decision: NOT READY.** Core local workflows, report agreement,
+integrity, bounded authorization and recovery retain high confidence within
+their stated profiles. Overall release confidence remains medium. Required
+open checks are the actual owner's unassisted walkthrough, native Acrobat
+viewing after the approved Installer authorization and deployment/verification
+of the latest qualified staff changes. These are verification/rollout gates,
+not newly discovered application defects. The broader release also needs its
+durable archive/scheduler operating arrangement; it is deliberately outside the
+accepted free synthetic trial. Managed project/Auth recovery, full manual
+accessibility and production capacity remain unverified operational scope.
+
+The ACR122U and physical card already passed the isolated local reader test
+with a new test employee. That does not enroll the card in the cloud PIN trial.
+On-site iMac, physical keyfob and QR integration remain separate physical tests.
+The HP OfficeJet8015e one-page paper test passed with the user's confirmation;
+Preview and browser PDF checks do not substitute for Acrobat. No raw card UID,
+PIN, credential or real employee record is included in the collected evidence.
+
+Recommended next action: the user completes macOS Installer authorization and
+returns control; finish native Reader verification, deploy the reviewed staff
+revision to the existing free trial, then record the owner's actual outcomes
+before changing the release decision. No additional paid hosting purchase is
+required for that approved synthetic trial.
