@@ -1390,3 +1390,32 @@ with this reviewed template after the local checks; deployment verification and
 any rollback are recorded separately. Roll back to the previously verified staff
 runtime if the health check, PIN sign-in, report download, or stored-data checks
 fail after deployment. No real-staff production release is implied.
+
+
+### QA-21 free trial deployment verified
+
+Render service `trunks-staff-pilot` / `srv-dcd0tb29lscs73dk2ul0` remains Free.
+The dashboard's Deploy-a-specific-commit flow selected exactly
+`ee8e9fc39a97229596fae7b1cb2abaefb341786b`; deployment
+`dep-dcd22ikipgvc739uoplg` finished **Deploy succeeded|Live** in2m11s after
+starting December9at7:49:30PM Pacific. No environment variables, paid compute,
+disk, credentials, schema, or auto-deploy setting changed.
+
+Actual before/after checks in `trunks-trial-accessibility-deploy-b3_jak6a`
+verify the pre-deployment owner session remains usable, persisted identity/time/
+earnings fields for the two current timecards have the same hash, and13private
+boundary probes retain their expected denials. Fresh real owner PIN sign-in,
+the named group in Chrome's actual accessibility tree, filtered TB-9001 CSV
+row counts and one-page Pride Ledger row IDs/money pass at390and1180px, with
+no unexpected browser errors. The selected employee ID also appears once in
+each PDF page header; an initial verifier assertion omitted that header and was
+corrected after inspecting the actual extracted PDF. It was not a product defect.
+Known synthetic employee PIN sign-in/sign-out also passes without new punches
+or earnings writes. Verification sessions are signed out; user sessions are not
+revoked. No screenshot of the full live employee list was captured, since the
+human trial may add data. Only the known synthetic worker was exported.
+
+A separate fifteen-minute, low-frequency HTTPS `/healthz` watch is running.
+Its intermediate200responses do not constitute a completed watch or a cloud
+CPU/memory/capacity measurement. The two long isolated endurance processes
+remain active; no restart was used to apply this presentation-only fix.
