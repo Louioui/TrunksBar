@@ -19,9 +19,12 @@ from pathlib import Path
 from xml.etree import ElementTree
 from flask import request
 from server import app
+from staff_api import staff_api
+from unittest.mock import Mock
 
 # Inspect the address the app actually sees without opening any network ports.
 app.add_url_rule('/test-peer', view_func=lambda: request.remote_addr)
+app.register_blueprint(staff_api(Mock(), Mock()))
 
 @app.get('/test-failure')
 def failure():
@@ -29,6 +32,9 @@ def failure():
 
 guest = app.test_client()
 site = 'https://trunks.example.test'
+pilot_clock = guest.get('/api/staff/team/clock', base_url=site)
+assert pilot_clock.status_code == 200
+assert "connect-src 'self' http://127.0.0.1:8765/scan;" in pilot_clock.headers['Content-Security-Policy']
 header = {'X-Forwarded-For': '192.0.2.24'}
 opted_in = os.environ['TRUNKS_TRUST_LOOPBACK_PROXY'] == '1'
 

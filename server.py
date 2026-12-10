@@ -749,7 +749,7 @@ def set_browser_headers(response):
         response.headers['X-Frame-Options'] = 'DENY'
         reader_connection = (
             "connect-src 'self' http://127.0.0.1:8765/scan; "
-            if request.endpoint in ('team.clock', 'team.owner') else ''
+            if request.endpoint in ('team.clock', 'team.owner', 'supabase_staff.team_clock_page') else ''
         )
         response.headers['Content-Security-Policy'] = (
             "default-src 'self'; "
