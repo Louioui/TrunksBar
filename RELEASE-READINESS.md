@@ -1825,5 +1825,21 @@ not counted as16scans. The first axe-enabled attempt `trunks-coverage-browser-t5
 exposed a fixture timing race: a pending manual refresh could replace its
 confirmation row. The qualifying harness waits for the refresh handler to
 finish before acting. This was a harness synchronization fix, not an automatic
-polling/product behavior change. Current source changes remain local until the
-final review and publication step; Render application deployment is separate.
+polling/product behavior change.
+
+The renewal regression passes in `trunks-coverage-owner-renewal-2sqvlhp2`, using
+two real local stored provider/application sessions and advancing only the
+fixture's renewal-age marker. The old credential is revoked and the new one
+resolves correctly. A short `--coverage-races 1` run then passes all11families;
+this is focused renewal smoke coverage, **not another100-repetition run**. The
+final CodeRabbit review of `6be28fb..cdc16ad` completes with zero findings across
+its three changed files. Earlier reviews and their resolved test findings remain
+retained, without inventing a replacement managed security scan.
+
+The verified application changes are saved on Master in `46467e8` and `6be28fb`;
+`cdc16ad` carries the final harness/evidence refinements. Publication to Git and
+Render deployment are separate. The hosted Supabase migration is already
+applied; the live Render application still runs `ee8e9fc` and does **not** have
+the new withdrawal control yet. Customer snapshot/artwork files are unchanged
+by this patch. Native desktop work remains paused for the user's pending macOS
+Installer authorization; no desktop-control workaround was used.
