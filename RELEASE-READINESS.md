@@ -169,20 +169,20 @@ These are unfinished requirements, not passing checks or confirmed defects.
 | Required scope | Remaining work |
 | --- | --- |
 | Owner workflows | Complete the requested mobile/tablet/desktop matrix, offline and session-expiry form preservation, any editable employee profile conflicts, keyboard/screen-reader review, and unassisted business-owner walkthrough. PIN/setup conflicts now pass 100 API pairs each and desktop/mobile browser recovery; schedule edits pass 100 API pairs. |
-| Employee and coverage state machines | Ten named coverage state groups have API/database evidence, including past/cancelled/disabled/overlapping cases and role/recipient denials. Two competing employee/offer variants pass 100 pairs each. Ten phone/desktop browser groups now verify offer/accept/approve, decline, deny, ignored and cancelled states across three browser time zones. The broader presentation matrix and generated schedule/coverage/export combinations remain due. |
-| Generated workflow cases | The 1,200 CSV cases and 1,000 real application workflow scenarios now pass. Generated schedule/coverage/export state combinations remain broader than these two declared profiles. |
+| Employee and coverage state machines | Ten named coverage state groups have API/database evidence, including past/cancelled/disabled/overlapping cases and role/recipient denials. Two competing employee/offer variants pass 100 pairs each. Ten phone/desktop browser groups now verify offer/accept/approve, decline, deny, ignored and cancelled states across three browser time zones. A further 1,000 generated schedule/coverage/export cases now pass; the broader presentation matrix remains separate. |
+| Generated workflow cases | The 1,200 CSV cases and 1,000 real application workflow scenarios now pass. A further 1,000 mixed schedule/coverage/export cases now pass; see the evening follow-up below. |
 | Repeated races | Sixteen named families now pass 100 repetitions each, including CSV/PDF overlap and two competing employee/offer variants. This is 1,600 required-profile pairs, excluding earlier reruns and rehearsals. Separate controlled fixtures exercise owner-first closure and both punch/correction update orders. |
 | Required load volumes | Named local profiles now include 500 schedules, 200 corrections, 500 coverage race pairs, 100 concurrent HTTP report/CSV responses, 100 weekly CSV files, 100 filtered PDFs, ten concurrent owner write workflows across ten rounds, public concurrency fifty and the earlier 1,000-timecard punch load. These are declared local profiles, not proof of production capacity. |
 | Failure injection | Export, dump and restore termination retain their evidence. Eighteen browser groups now cover malformed/invalid receipts, 5/30-second replies, owner recovery, refresh after commit, tab closure after checkout and employee checkout expiry. Public export route/publication failures retain the previous snapshot. Broader storage/PDF process failures remain separate. |
 | Four-hour soak | Current run uses a frozen private copy of templates, clients, assets and public snapshot; session `3549`, evidence `trunks-soak-evidence-1bq7_gtx`. The previous run ended at cycle 57 after 1,777.30 s with browser login timeout while source/template changes were being served; no failure screenshot was captured, so its exact browser cause is unproven. It cannot establish fixed-build endurance. A 65.91-second frozen-build rehearsal passed twelve cycles, two reauthentications and final restore (`trunks-soak-evidence-yi496d8o`). No four-hour pass is claimed. |
-| Public website | Local width/network/failed-photo and larger-text/keyboard smoke checks pass. Empty events/menu/happy-hour states now pass phone/desktop Chrome; malformed dates and missing event links have regression tests. Failed/stalled event posters recover in a freshly exported synthetic snapshot. Live phone/desktop normal interactions, snapshot comparison and sixteen private status probes have evidence. The live viewer still lacks the locally fixed recovery behavior. Native Safari normal and controlled failed-image recovery now pass; mobile Safari, general native offline/latency and full accessibility review remain due. Snapshot comparison does not prove synchronization with a live owner database. |
-| Differential reports | The 500-record golden dataset matches the named surfaces, including employee-history timestamps/role/total. After report precision changed, `trunks-golden-reports-qhy0mnpm` reconfirmed all 500 rows, 200 corrections, full PDF, restored CSV and 100 filtered PDF overlaps. Empty, failed-font and long-name/max-amount PDF cases now pass; native Preview now passes; Acrobat and physical printing remain due. |
+| Public website | Local width/network/failed-photo and larger-text/keyboard smoke checks pass. Empty events/menu/happy-hour states now pass phone/desktop Chrome; malformed dates and missing event links have regression tests. Failed/stalled event posters recover in a freshly exported synthetic snapshot. Live phone/desktop normal interactions, snapshot comparison and sixteen private status probes have evidence. The live viewer now passes failed-photo recovery after customer release. Native Safari normal and controlled failed-image recovery now pass; mobile Safari, general native offline/latency and full accessibility review remain due. Snapshot comparison does not prove synchronization with a live owner database. |
+| Differential reports | The 500-record golden dataset matches the named surfaces, including employee-history timestamps/role/total. After report precision changed, `trunks-golden-reports-qhy0mnpm` reconfirmed all 500 rows, 200 corrections, full PDF, restored CSV and 100 filtered PDF overlaps. Empty, failed-font and long-name/max-amount PDF cases now pass; native Preview now passes; Acrobat remains unverified; the one-page HP OfficeJet8015e physical print passed with user confirmation. |
 | Scheduled archive metadata | Private per-week journals now record idempotency key, attempts, pending/failed/completed state, timestamps, filename, row count and SHA-256. Owner status/retry/download works in the local browser and actual process-interruption recovery passed. Verify the deployment uses durable shared private storage for web and scheduler. Legacy files without journals retain their older validation path until recovered/upgraded; this is not hosted Supabase Storage. |
 | Recovery | Isolated restoration matches all persisted golden rows, audit history, schedules, earnings and regenerated CSV. Two archive/journal/checkpoint volume restores pass. A separate 100-repeat fixture proves interrupted/repeated database restore, backup/correction consistency, restored-login source isolation and a fresh restored Owner Console/Pride Ledger. Native Preview passes a normal ledger smoke check; Acrobat, hosted Auth restoration and managed Supabase restore remain unverified. The running soak will compare its final restored dataset at completion. |
 | Security | Current offline source review completed across six authority/publication/reporting surfaces with no reportable vulnerability established. It had one reviewer and makes no exhaustive file-coverage or deployment claim. Still run the full runtime resource/role matrix and verify actual exposed schemas, proxy/TLS, grants, logs and private storage on the intended release deployment. See source scan below. |
 | Mutation coverage | Seven serializer and ten workflow/browser/PDF mutants are detected. These demonstrate sensitivity to seventeen selected defects, not exhaustive mutation coverage. |
 | Deployment | Current staff build, permanent owner enrollment, production isolation/configuration, backup/rollback and public host verification remain open. |
-| Hardware | The real ACR122U/card now passes the isolated legacy local workflow with a new test employee. The PIN-only Supabase pilot still needs its physical-reader integration. On-site iMac, fob, QR and paper printer tests remain separate. |
+| Hardware | The real ACR122U/card now passes the isolated legacy local workflow with a new test employee. The PIN-only Supabase pilot still needs its physical-reader integration. On-site iMac, physical fob and QR tests remain separate; the HP one-page paper test passed. |
 
 ## Reproduction
 
@@ -918,3 +918,61 @@ were reused. Private Render configuration and the separate test PIN are outside
 the repository/evidence collection. This provisioning does not mean Render is
 running; actual deployed HTTPS, browser operation and restart persistence remain
 required before handing the owner a functioning trial link.
+
+
+Free trial preflight `trunks-free-owner-trial-preflight-6aaklsv_/result.json`
+passes actual provider owner-PIN sign-in, restricted TLS database access, one
+synthetic bartender and zero-tip checkout through the shipped Flask test client.
+Commit `e38ee6b` was pushed to Master with the reviewed source/configuration and
+regressions. All 190 Python cases completed in 55.212 seconds (182 pass, 8 skip),
+ResourceWarnings treated as errors, and all 27 JavaScript tests pass.
+
+The user explicitly confirmed private credential import into Render and creation
+of the free publicly reachable PIN-protected trial. Render's new-service form is
+prepared with $0 Free selected, reviewed start/build commands, `/healthz`, and
+automatic deployments off. Credential file upload is blocked by the Chrome
+extension's file-URL permission. No Render service has been created and no
+credential values have been printed or committed. The private `.env` and
+synthetic owner PIN remain in the mode0700 local trial folder. Completing the
+approved import is a browser setup step, not a request for renewed deployment
+permission. Do not label the staff trial live until the deployment and its
+workflow/restart checks pass.
+
+
+## Generated planning and export properties while deployment import is pending
+
+`trunks-planning-properties-bkj8ldex/result.json` passes **1,000 further seeded
+mixed scenarios**, complementing the earlier 1,000 punch/session/earnings cases.
+Real disposable PostgreSQL, Flask APIs and private archive files were used.
+The initial twelve-case rehearsal caught a harness request missing the required
+`cancel: false` field; correcting the request contract produced the clean full
+run. No product fix was required.
+
+The model generated 317 Barback, 363 Security and 320 Bartender scenarios;
+172 employee declines, 172 ignored offers, 149 cancellations, 164 approvals,
+180 owner decisions before acceptance, and 163 owner denials. Versioned schedule
+edits reject 1,000 stale second-tab updates. All 1,000 unrelated teammate response
+attempts return404. Coverage replays preserve one assignment and one audit event
+per transition. The API profile contains 7,302 requests: 4,981 expected200,
+1,321 expected409 and 1,000 expected404, without unexpected responses.
+
+Exports include 328 ordinary writes, 343 injected CSV write failures and 329
+failures after CSV publication but before completion metadata. Each retry reaches
+completed status, preserves row counts, exact elapsed seconds, independent
+manual earnings totals and zero-versus-blank representation for its generated
+historical Pacific week. All 1,000 completed archives were rechecked against their
+completion checksums after all later generated rows. This is API/filesystem
+property evidence, not concurrent race evidence, a browser pass or hosted load.
+
+Run `TRUNKS_CHECK_PYTHON=/path/to/python bash scripts/check_staff_schema.sh
+--planning-properties 1000`. The runner creates and stops its own local database.
+Shell syntax and the new fixture's Python compilation pass.
+
+During the deployment review, current Render documentation confirmed that a
+Supabase direct IPv6 endpoint is unsuitable without a paid IPv4 add-on. The free
+trial must use the project's actual shared **session pooler on port5432**.
+The currently prepared private environment still needs that connection setting
+corrected and tested before launch; the precise pooler hostname must come from
+Supabase's Connect panel, not a region-derived guess. TLS hostname verification
+must remain enabled with the trust chain appropriate to that pooler. No Render
+service was deployed with the unverified direct endpoint.

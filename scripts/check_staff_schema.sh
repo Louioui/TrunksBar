@@ -343,6 +343,17 @@ check_workflow_properties(f"host={os.environ['TRUNKS_CHECK_SOCKET']} dbname=post
 PY
 fi
 
+if [[ "${1:-}" == "--planning-properties" ]]; then
+    TRUNKS_CHECK_SOCKET="$scratch" TRUNKS_PLANNING_COUNT="${2:-1000}" "${TRUNKS_CHECK_PYTHON:-python3}" - <<'PY'
+import os
+import sys
+sys.path.insert(0, "tests")
+from staff_planning_properties_fixture import check_planning_properties
+check_planning_properties(f"host={os.environ['TRUNKS_CHECK_SOCKET']} dbname=postgres",
+                          int(os.environ["TRUNKS_PLANNING_COUNT"]))
+PY
+fi
+
 if [[ "${1:-}" == "--export-ui" ]]; then
     TRUNKS_CHECK_SOCKET="$scratch" "${TRUNKS_CHECK_PYTHON:-python3}" - <<'PY'
 import os
