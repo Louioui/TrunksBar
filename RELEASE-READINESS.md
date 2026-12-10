@@ -216,8 +216,8 @@ TRUNKS_CHECK_PYTHON=/path/to/python bash scripts/check_staff_schema.sh --export-
 TRUNKS_CHECK_PYTHON=/path/to/python bash scripts/check_staff_schema.sh --restore-chaos 100
 ```
 
-Next action: finish the approved native Reader installation after the user
-returns control, verify Acrobat rendering, collect the actual owner's unassisted
+Next action: after the user returns desktop control, verify the installed
+Acrobat application's rendering, collect the actual owner's unassisted
 walkthrough results and roll out the qualified staff changes to the free trial.
 Keep the release decision at NOT READY until the expanded requirements have
 current evidence or an explicitly accepted condition.
@@ -2023,7 +2023,7 @@ archives while retaining direct CSV/PDF downloads and Supabase records.
 integrity, bounded authorization and recovery retain high confidence within
 their stated profiles. Overall release confidence remains medium. Required
 open checks are the actual owner's unassisted walkthrough, native Acrobat
-viewing after the approved Installer authorization and deployment/verification
+viewing after the user returns desktop control and deployment/verification
 of the latest qualified staff changes. These are verification/rollout gates,
 not newly discovered application defects. The broader release also needs its
 durable archive/scheduler operating arrangement; it is deliberately outside the
@@ -2037,8 +2037,27 @@ The HP OfficeJet8015e one-page paper test passed with the user's confirmation;
 Preview and browser PDF checks do not substitute for Acrobat. No raw card UID,
 PIN, credential or real employee record is included in the collected evidence.
 
-Recommended next action: the user completes macOS Installer authorization and
-returns control; finish native Reader verification, deploy the reviewed staff
+Recommended next action: the user returns desktop control; finish native
+Reader verification, deploy the reviewed staff
 revision to the existing free trial, then record the owner's actual outcomes
 before changing the release decision. No additional paid hosting purchase is
 required for that approved synthetic trial.
+
+## Installed Acrobat receipt — read-only follow-up
+
+An independent read-only filesystem/package check after the final endurance
+report found `/Applications/Adobe Acrobat DC/Adobe Acrobat.app`, version
+26.003.22210, with its executable present. The application package receipt
+records installation on December9 at9:01:59PM Pacific. Deep strict codesign
+verification returned exit0; its Developer ID is Adobe Inc., teamJQ525L2MZD,
+with a stapled notarization ticket. This supersedes the earlier observation
+that installation was still unverified. The unified application bundle's
+`com.adobe.Acrobat.Pro` identifier alone does not establish a paid entitlement;
+no paid subscription, sign-in or activation was performed by this check.
+
+No application was launched or controlled. Manual takeover remains pending
+because the user has not explicitly returned desktop control. Native PDF
+opening, rendering, first-launch prompts and print compatibility therefore
+remain unverified. The read-only receipt cannot establish those outcomes or
+substitute for the actual owner's walkthrough. Safe receipt:
+`acrobat-installation-readonly.json` in the collected evidence directory.
