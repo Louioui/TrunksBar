@@ -181,7 +181,7 @@ preparation notes elsewhere in this report.
 | Repeated races | Sixteen named families now pass 100 repetitions each, including CSV/PDF overlap and two competing employee/offer variants. This is 1,600 required-profile pairs, excluding earlier reruns and rehearsals. Separate controlled fixtures exercise owner-first closure and both punch/correction update orders. |
 | Required load volumes | Named local profiles now include 500 schedules, 200 corrections, 500 coverage race pairs, 100 concurrent HTTP report/CSV responses, 100 weekly CSV files, 100 filtered PDFs, ten concurrent owner write workflows across ten rounds, public concurrency fifty and the earlier 1,000-timecard punch load. These are declared local profiles, not proof of production capacity. |
 | Failure injection | Export, dump and restore termination retain their evidence. Eighteen browser groups cover malformed/invalid receipts, 5/30-second replies, owner recovery, refresh after commit, tab closure after checkout and employee checkout expiry. Public export route/publication failures retain the previous snapshot. Actual fixture-owned Chromium termination during PDF generation now passes source/archive preservation and fresh-browser recovery in `trunks-pdf-edges-xbops9zh`. These are named controlled failures, not every possible provider/storage outage. |
-| Four-hour soak | The first frozen workload now passes 14,409.05 s, 420 cycles, 1,260 cards, 840 earnings reports and a sixteen-table/CSV restore in `trunks-soak-evidence-1bq7_gtx`. Its old shell wrapper subsequently reported a parse error after the fixture result; that is not a clean end-to-end runner result. This workload predates QA-18/QA-19 and did not repeat failed-export/browser-offline recovery. The QA-18 frozen run remains live. The fixture now covers those missing endurance operations, approved image loads and browser/log counts, with two short restore-checked rehearsals; an expanded current-code four-hour run remains required. |
+| Four-hour soak | The first frozen workload passes14,409.05s in `trunks-soak-evidence-1bq7_gtx`. The QA-18 frozen workload has also completed14,405.71s,420cycles,1,260cards,840earnings reports and a sixteen-table/CSV restore in `trunks-soak-evidence-tn8bns1e`. Both old shell wrappers subsequently reported a parse error after the fixture result; neither is a clean end-to-end runner pass. Both predate the repeated scheduled-write/browser-offline endurance coverage. The expanded four-hour run `trunks-soak-evidence-mbgdedov` remains live on the corrected frozen runner; only its terminal result and restore can close that remaining gate. |
 | Public website | Local width/network/failed-photo and larger-text/keyboard smoke checks pass. Empty events/menu/happy-hour states pass phone/desktop Chrome; malformed dates and missing event links have regression tests. Failed/stalled event posters recover in a freshly exported synthetic snapshot. Current live phone/desktop interactions, snapshot comparison and sixteen private status probes have evidence. Native Safari27.2 also passes delayed-resource, dropped-connection and503image recovery, with the intermediate timeout screen explicitly unobserved. Native mobile Safari interactions, OS-wide native offline behavior and full manual accessibility review remain unverified. Snapshot comparison does not prove synchronization with a live owner database. |
 | Differential reports | The 500-record golden dataset matches the named surfaces, including employee-history timestamps/role/total. After report precision changed, `trunks-golden-reports-qhy0mnpm` reconfirmed all 500 rows, 200 corrections, full PDF, restored CSV and 100 filtered PDF overlaps. Empty, failed-font and long-name/max-amount PDF cases now pass; native Preview now passes; Acrobat remains unverified; the one-page HP OfficeJet8015e physical print passed with user confirmation. |
 | Scheduled archive metadata | Private per-week journals now record idempotency key, attempts, pending/failed/completed state, timestamps, filename, row count and SHA-256. Owner status/retry/download works in the local browser and actual process-interruption recovery passed. Verify the deployment uses durable shared private storage for web and scheduler. Legacy files without journals retain their older validation path until recovered/upgraded; this is not hosted Supabase Storage. |
@@ -1164,8 +1164,9 @@ the long Python invocation changed the source file it later resumed reading.
 The workload/restore evidence remains valid, but the original command is not
 represented as a clean end-to-end runner pass. The runner now executes an
 in-memory source snapshot, preserving its original argument/path behavior.
-The other already-running old runner is left untouched and may have the same
-post-fixture limitation. This harness defect is distinct from application bugs.
+The QA-18 old runner was left untouched and subsequently showed the same
+post-fixture limitation, recorded in its completed section below. This harness
+defect is distinct from application bugs.
 
 ### Expanded endurance workload
 
@@ -1527,3 +1528,66 @@ The installation and native Acrobat viewing result remain unverified until that
 handoff is completed. This is distinct from the already granted legal approval;
 do not ask the user to approve the Reader license again. Preview, browser PDF
 and confirmed physical printing retain their separate evidence.
+
+
+## QA-18 frozen four-hour workload completed — December 9, 8:44 PM Pacific
+
+`trunks-soak-evidence-tn8bns1e/result.json` now records **14,405.71 seconds,
+420 cycles, 1,260 completed timecards and 840 earnings reports**. The final
+sixteen-table restore matches all persisted rows and reproduces the CSV exactly;
+backed-up sessions are rejected. All420samples have exactly three completed
+cards and two earnings reports per cycle, one database connection, no idle
+transactions, no unexpected browser errors and one unchanged original archive
+checksum: `65c1ad2b66e54ecc82a9a78ef085ce10a4ddf24adad5d29ef70b282df4838d6a`.
+
+There are13,548measured HTTP requests:9,294successes,840validation denials,
+2,951authentication denials,420route denials and43deliberately injected
+DB-unavailable503s followed by recovery. The final local HTTP p50/p95/p99/max
+is0.00620/0.09148/0.11396/2.70040seconds. Python peak RSS grew from108.81to
+133.8MiB as the report grew from one to116pages. The independent OS observer
+finished479samples and confirmed process exit; peak browser RSS was802.64MiB
+and peak fixture subtree RSS983.67MiB, excluding the database daemon.
+
+`resource-analysis.json` independently checks all420samples and their invariant
+counts. First-/last-quarter median browser RSS is666.16/504.39MiB. Median cycle
+interval grows31.665to36.690seconds while each interval includes a30-second
+sleep and progressively larger reports; Python CPU per PDF page falls from
+0.0744to0.0551seconds. These measurements describe this workload, not proof
+that no memory leak can exist or a hosted Render resource/capacity test.
+
+The application fixture and restore passed, **but the shell log ends with the
+known unexpected-EOF runner error**. The outer logging command returned zero,
+which does not override that diagnostic. An initial progress update incorrectly
+called this a successful command exit; the log was then inspected and that
+claim corrected. Preserve the distinction between passed workload evidence
+and the failed old mutable shell wrapper. No fresh four-hour run was started
+to hide this outcome. The already-running expanded workload uses the corrected
+in-memory runner and still must finish independently.
+
+This frozen profile predates QA-19 and the later repeated scheduled-write and
+offline operations. Later coverage/UI fixes have their separate targeted checks;
+this older pass does not certify them. At the separate expanded checkpoint,
+179cycles/5,744.41seconds have completed537cards,358earnings reports and18of
+each scheduled-write/offline recovery, with an unchanged original archive and
+no unexpected browser errors. That checkpoint is incomplete four-hour evidence.
+
+
+### Test-resource cleanup after the completed QA-18 run
+
+The data volume had only2.6GiBavailable while the Reader installer and the
+expanded endurance run were still pending. There were298isolated PostgreSQL
+working directories from repeated rehearsals. Only225stopped clusters created
+since this active goal began were eligible for cleanup. For each, ownership,
+creation time, directory/symlink checks, absence of postmaster.pid and a real
+`pg_ctl status` not-running result were checked again immediately before
+removing only its `db` working subdirectory. Older directories and the active
+cluster were excluded. No backup, collected evidence, source file, live website,
+NFC station, user document or active database was removed.
+
+The completed cleanup recovered12,033,978,368bytes (about11.2GiB), raising free
+space from2,806,882,304to14,840,860,672bytes at measurement time. Its audit is
+`trunks-test-resource-cleanup/result.json` in the safe evidence collection.
+This addresses an observed test-host resource limit, not an application bug.
+The expanded workload remained alive and progressed through cycle185afterward,
+with555completed cards,370earnings reports and19ofeach scheduled-write/offline
+recovery. Its live database was not restarted or changed by cleanup.
