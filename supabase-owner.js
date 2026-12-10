@@ -223,6 +223,9 @@
           text(value.full_name) && role(value.role) && date(value.starts_at) && date(value.ends_at)) &&
         rows('coverage', value => id(value.id) && ['Offered', 'Accepted'].includes(value.status) &&
           (!Object.hasOwn(value, 'expired') || typeof value.expired === 'boolean') &&
+          (!Object.hasOwn(value, 'role') || role(value.role)) &&
+          ['offered_by_code', 'offered_to_code'].every(key => !Object.hasOwn(value, key) ||
+            typeof value[key] === 'string' && /^TB-[0-9]{4,12}$/.test(value[key])) &&
           text(value.offered_by) && text(value.offered_to) && date(value.starts_at) && date(value.ends_at)) &&
         rows('audit', value => text(value.actor_type) && text(value.action) && date(value.created_at));
     }
@@ -455,9 +458,14 @@
     for (const request of status.coverage ?? []) {
       const row = document.createElement('section');
       const title = document.createElement('p');
-      title.textContent = request.offered_by + ' offered a shift to ' + request.offered_to +
+      title.textContent = request.offered_by + (request.offered_by_code ? ' · ' + request.offered_by_code : '') +
+        ' offered a shift to ' + request.offered_to + (request.offered_to_code ? ' · ' + request.offered_to_code : '') +
         ' · ' + (request.expired === true ? 'Expired' : request.status);
       row.append(title);
+      const timing = document.createElement('p');
+      timing.textContent = 'Shift: ' + (request.role ? request.role + ' · ' : '') +
+        pacific.format(new Date(request.starts_at)) + ' to ' + pacific.format(new Date(request.ends_at));
+      row.append(timing);
       if (request.expired === true) {
         const explanation = document.createElement('p');
         explanation.textContent = 'This shift has started. Coverage can no longer be approved; the original employee remains assigned.';

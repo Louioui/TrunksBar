@@ -6,6 +6,7 @@ import secrets
 from tempfile import mkdtemp
 from threading import Thread
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from flask import Flask,send_from_directory
 import psycopg
@@ -34,6 +35,7 @@ def check_coverage_browser(dsn):
         employee=repo.create_employee(owner,f'TB-{9900+index}',f'Synthetic coverage worker {index}','Security')
         pin=str(799000+index);assert repo.reset_employee_pin(owner,employee,pin)
         workers.append((employee,pin))
+    duplicate_name=repo.create_employee(owner,'TB-9902','Synthetic coverage worker 0','Security')
     app=Flask(__name__,template_folder=str(ROOT/'templates'))
     app.register_blueprint(staff_api(SupabaseOwnerAuth('https://synthetic.example.invalid','synthetic',repo),repo,owner_pin_only=True))
     @app.get('/<path:name>')
@@ -50,6 +52,16 @@ def check_coverage_browser(dsn):
         button.click()
         expect(button).to_be_enabled()
         expect(page.locator('#clock-message')).to_contain_text('Schedule and updates refreshed.')
+    def check_owner_shift_dates(row,starts_at,ends_at,sender_code='TB-9900'):
+        expect(row).to_contain_text('Shift:')
+        expect(row).to_contain_text(sender_code)
+        expect(row).to_contain_text('TB-9901')
+        expect(row).to_contain_text('Security')
+        for instant in (starts_at,ends_at):
+            local=instant.astimezone(ZoneInfo('America/Los_Angeles'))
+            expect(row).to_contain_text(local.strftime('%b %d, %Y').replace(' 0',' '))
+            expect(row).to_contain_text(local.strftime('%I:%M %p').lstrip('0'))
+            expect(row).to_contain_text(local.tzname())
     try:
         with sync_playwright() as p:
             browser=p.chromium.launch(channel='chrome',headless=True)
@@ -118,6 +130,7 @@ def check_coverage_browser(dsn):
                     console.locator('#owner-refresh').click()
                     request=console.locator('#owner-coverage section').last
                     expect(request).to_contain_text('Offered')
+                    check_owner_shift_dates(request,start,start+timedelta(hours=2))
                     with psycopg.connect(dsn) as db:
                         request_id=db.execute('select id from trunks_staff.coverage_requests where schedule_id=%s',(shift,)).fetchone()[0]
                     if outcome=='approved':
@@ -155,6 +168,7 @@ def check_coverage_browser(dsn):
                         elapsed_start,elapsed_end=('-6 hours','-5 hours') if outcome=='expired_accepted' else ('-2 hours','1 hour')
                         with psycopg.connect(dsn) as db:
                             db.execute("update trunks_staff.schedules set starts_at=clock_timestamp()+%s::interval,ends_at=clock_timestamp()+%s::interval where id=%s",(elapsed_start,elapsed_end,shift))
+                            expired_times=db.execute('select starts_at,ends_at from trunks_staff.schedules where id=%s',(shift,)).fetchone()
                         refresh_clock(original);refresh_clock(replacement)
                         console.locator('#owner-refresh').click()
                         expect(console.locator('#owner-refresh')).to_be_enabled()
@@ -163,6 +177,7 @@ def check_coverage_browser(dsn):
                         expect(sent.get_by_role('button',name='Withdraw offer',exact=True)).to_have_count(0)
                         expect(replacement.locator(f'#clock-coverage li[data-coverage-request-id="{request_id}"]')).to_have_count(0)
                         expect(request).to_contain_text('Expired')
+                        check_owner_shift_dates(request,*expired_times)
                         expect(request.get_by_role('button',name='Approve',exact=True)).to_have_count(0)
                         expect(request.get_by_role('button',name='Close expired offer',exact=True)).to_be_visible()
                         request.screenshot(path=str(evidence/f'{outcome}-{width}.png'))
@@ -340,6 +355,33 @@ def check_coverage_browser(dsn):
                 console.locator('#owner-coverage section').last.get_by_role('button',name='Deny',exact=True).click()
                 expect(console.locator('#owner-message')).to_contain_text('Coverage denied.')
                 other_tab.close()
+                assert not errors,errors
+                # Identical names and matching shift times must remain
+                # distinguishable by employee ID before the owner decides.
+                ambiguous_start=datetime.now(timezone.utc)+timedelta(days=20,hours=width_index*4)
+                ambiguous=[]
+                for sender in (workers[0][0],duplicate_name):
+                    assigned,offered=uuid4(),uuid4()
+                    repo.assign_shift(owner,sender,assigned,'Security',ambiguous_start,ambiguous_start+timedelta(hours=2))
+                    repo._scalar('select trunks_staff.offer_coverage(%s,%s,%s,%s)',(sender,assigned,'TB-9901',offered))
+                    ambiguous.append((assigned,offered,sender))
+                console.locator('#owner-refresh').click()
+                expect(console.locator('#owner-refresh')).to_be_enabled()
+                first_offer=console.locator('#owner-coverage section').filter(has_text='TB-9900')
+                selected_offer=console.locator('#owner-coverage section').filter(has_text='TB-9902')
+                expect(first_offer).to_have_count(1);expect(selected_offer).to_have_count(1)
+                check_owner_shift_dates(first_offer,ambiguous_start,ambiguous_start+timedelta(hours=2))
+                check_owner_shift_dates(selected_offer,ambiguous_start,ambiguous_start+timedelta(hours=2),'TB-9902')
+                console.locator('#owner-coverage').screenshot(path=str(evidence/f'owner-duplicate-names-{width}.png'))
+                selected_offer.get_by_role('button',name='Approve',exact=True).click()
+                expect(console.locator('#owner-message')).to_contain_text('Coverage approved.')
+                with psycopg.connect(dsn) as db:
+                    states={str(row[0]):(row[1],row[2]) for row in db.execute('select c.id,c.status,s.employee_id from trunks_staff.coverage_requests c join trunks_staff.schedules s on s.id=c.schedule_id where c.id=any(%s::uuid[])',([row[1] for row in ambiguous],)).fetchall()}
+                    assert states=={str(ambiguous[0][1]):('Offered',workers[0][0]),str(ambiguous[1][1]):('Approved',workers[1][0])}
+                    assert db.execute("select entity_id from trunks_staff.audit_events where entity_id=any(%s::uuid[]) and action='coverage_approved'",([row[1] for row in ambiguous],)).fetchall()==[(ambiguous[1][1],)]
+                checks.append({'width':width,'outcome':'owner_duplicate_names','database_state':'selected offer Approved, other offer remains Offered','browser_time_zones':['Pacific','Tokyo','London']})
+                first_offer.get_by_role('button',name='Deny',exact=True).click()
+                expect(console.locator('#owner-message')).to_contain_text('Coverage denied.')
                 assert not errors,errors
                 # Keep the next viewport's synthetic shifts within the real
                 # 30-upcoming-shift projection instead of accumulating fixtures.

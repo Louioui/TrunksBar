@@ -785,9 +785,10 @@ class StaffRepository:
                 (owner_id,),
             ).fetchall()
             coverage = connection.execute(
-                """select c.id, c.status, s.starts_at <= clock_timestamp() as expired,
-                          requester.full_name as offered_by,
-                          replacement.full_name as offered_to, s.starts_at, s.ends_at
+                """select c.id, c.status, s.role, s.starts_at <= clock_timestamp() as expired,
+                          requester.full_name as offered_by, requester.employee_code as offered_by_code,
+                          replacement.full_name as offered_to, replacement.employee_code as offered_to_code,
+                          s.starts_at, s.ends_at
                    from trunks_staff.coverage_requests c
                    join trunks_staff.owner_users o using (organization_id)
                    join trunks_staff.schedules s on s.id = c.schedule_id

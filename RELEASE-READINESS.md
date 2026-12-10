@@ -19,7 +19,7 @@ used by the Supabase integration. Most profiles are local; the separately named 
 
 | Check | Result | Evidence and limit |
 | --- | --- | --- |
-| Python baseline | 193 tests, 185 passed, 8 skipped, 0 failed | Latest full run after QA-24: 56.398 s, output `/tmp/trunks-expired-coverage-unit.txt`, ResourceWarnings treated as errors. All 193 cases completed without ResourceWarnings. The eight skips are legacy owner badge management and automatic allocations removed by product requirements and are not counted as passes. The earlier diagnostic warnings and their fixes are recorded in QA-10. |
+| Python baseline | 193 tests, 185 passed, 8 skipped, 0 failed | Latest full run after QA-25: 72.772 s, output `/tmp/trunks-owner-coverage-context-unit.txt`, ResourceWarnings treated as errors. All 193 cases completed without ResourceWarnings. The eight skips are legacy owner badge management and automatic allocations removed by product requirements and are not counted as passes. The earlier diagnostic warnings and their fixes are recorded in QA-10. |
 | JavaScript regression suite | 27 passed, no failures/skips | `node --test tests/*.test.cjs`. Includes malformed sign-in/setup confirmations, lost punch replies, stale kiosk recovery, simulated readers and PIN fallback. VM/DOM fixtures do not substitute for browser tests. |
 | Customer gallery and navigation | Complete local Chrome run passed | Four widths (320/390/768/1180) × normal/slow/failed photographs passed gallery recovery, menu search/categories, event detail/reload/back, phone/map link targets, home navigation and width checks. Browser plugin not available; Playwright fallback. The same run passed stalled image timeout/retry and offline reconnection with no unexpected console/page errors in the viewport matrix. Latest Chrome evidence after QA-20: `trunks-public-quality-9e9em8yg/results.json`; WebKit27.2 mobile/touch emulation passes in `trunks-public-quality-n_myhgr0/results.json` in the temporary evidence parent below. Native Safari normal smoke checks now pass; mobile hardware and OS-wide native offline coverage remain outstanding; separate native Safari delayed-resource and dropped-connection evidence is recorded below. |
 | Public output boundaries and build guard | Passed locally | All 24 customer snapshot files matched built bytes; 55 internal link/image targets returned 200; 16 private route/file probes returned 404. A bounded local HTTP run returned 200 for 200 requests at concurrency 50. Recognizable database credentials, privileged JWTs and secret key patterns were absent in scanned text. Build tests reject private routes, CSVs, backup ZIPs, hidden environment files, secret patterns and symlinks while preserving the prior output. Pattern scanning is not proof that arbitrary secrets can never appear. |
@@ -176,7 +176,7 @@ preparation notes elsewhere in this report.
 | Required scope | Remaining work |
 | --- | --- |
 | Owner workflows | The named offline/session-expiry recovery matrix passes phone390px plus tablet768px, laptop1024px and desktop1180px. Actual keyboard-only add/reset/report and employee punch/tip workflows pass at390/1180px, with separate native print evidence. Full manual assistive-technology review and the unassisted business-owner walkthrough remain open. The current Supabase trial has no editable employee-profile form; no profile-editor conflict guarantee is claimed. PIN/setup conflicts pass100API pairs each and desktop/mobile browser recovery; schedule edits pass100API pairs. |
-| Employee and coverage state machines | Fourteen named state groups now cover96API requests, including past/cancelled/disabled/overlapping offers, sender withdrawal and role/recipient denials. The latest52browser groups cover four widths and three time zones, including Offered/Accepted expiry and closing expired offers without transfer. The additional1,000generated schedule/coverage/export cases retain their separate evidence. Targeted concurrency checks and presentation checks have distinct scopes; later reruns are not extra unique scenarios. |
+| Employee and coverage state machines | Fourteen named state groups now cover96API requests, including past/cancelled/disabled/overlapping offers, sender withdrawal and role/recipient denials. The latest56browser groups cover four widths and three time zones, including Offered/Accepted expiry, closing expired offers without transfer, exact Pacific shift details and decisions between employees with identical names. The additional1,000generated schedule/coverage/export cases retain their separate evidence. Targeted concurrency checks and presentation checks have distinct scopes; later reruns are not extra unique scenarios. |
 | Generated workflow cases | The 1,200 CSV cases and 1,000 real application workflow scenarios now pass. A further 1,000 mixed schedule/coverage/export cases now pass; see the evening follow-up below. |
 | Repeated races | Sixteen named families now pass 100 repetitions each, including CSV/PDF overlap and two competing employee/offer variants. This is 1,600 required-profile pairs, excluding earlier reruns and rehearsals. Separate controlled fixtures exercise owner-first closure and both punch/correction update orders. |
 | Required load volumes | Named local profiles now include 500 schedules, 200 corrections, 500 coverage race pairs, 100 concurrent HTTP report/CSV responses, 100 weekly CSV files, 100 filtered PDFs, ten concurrent owner write workflows across ten rounds, public concurrency fifty and the earlier 1,000-timecard punch load. These are declared local profiles, not proof of production capacity. |
@@ -794,18 +794,18 @@ offline/slow-network testing or console instrumentation.
 
 The latest baseline suites contain **220 automated tests: 212 passed, 8 skipped,
 0 failed** (193 Python plus 27 JavaScript). The Python total is confirmed by
-`/tmp/trunks-expired-coverage-unit.txt`; the named JavaScript suite contains27cases.
+`/tmp/trunks-owner-coverage-context-unit.txt`; the named JavaScript suite contains27cases.
 Database/browser/load/property
 profiles below are separate exercises and are not added to this count; the
 1,200 generated serializer examples are inside one Python test. The
 1,000 application workflows, 1,600 required race pairs, seventeen selected
 mutants, 141 authorization checks, 48 public readability groups/44 axe scans,
-52 coverage browser groups, separately named accessibility scans and261Gunicorn HTTP load requests
+56 coverage browser groups, separately named accessibility scans and261Gunicorn HTTP load requests
 retain their own evidence and scope. Earlier reruns and failed diagnostic
 rehearsals are not counted as extra passes.
 
-There are **23 documented locally fixed findings (QA-02 through QA-24):
-5 High, 14 Medium, 4 Low; no Critical finding established**. QA-03 was reopened
+There are **24 documented locally fixed findings (QA-02 through QA-25):
+5 High, 15 Medium, 4 Low; no Critical finding established**. QA-03 was reopened
 for an additional owner-row/notification foreign-key deadlock and verified after
 the compatible-lock fix; it is not counted as a new finding. Local regression
 results do not close every deployed risk. The three lock-safety functions were
@@ -1883,3 +1883,42 @@ Installer authorization; no desktop-control workaround was used.
   application rollout, together with QA-23. The running endurance workload keeps
   its original frozen source; these targeted checks qualify the later display
   change separately. The full release decision remains NOT READY.
+
+## Bug record TRUNKS-QA-25 — identify the shift before deciding coverage
+
+- Severity: Medium; the Owner Console coverage row showed two names and a state
+  but omitted the shift's dates, times, role and employee IDs. Multiple offers
+  between the same people, or offers from employees sharing a name, were not
+  clearly distinguishable before a decision. This is a decision-context defect;
+  no incorrect database transfer was demonstrated in the before check.
+- Reproduction: `trunks-coverage-browser-wep2jzbz` opens a real pending offer and
+  fails the new **Shift:** assertion. Its visible row contains only names,
+  Offered, Approve and Deny. The existing owner API already supplied timestamps,
+  but the browser did not display them.
+- Fix: The authenticated owner projection adds the two existing employee codes
+  and scheduled role. The row displays those codes, role and full start/end
+  dates/times in Pacific time, including PST/PDT. Optional new field types are
+  checked; names/codes and timing strings use textContent. No permissions,
+  approval policy, assignment write or tip/report calculation changes.
+- Verification: `trunks-coverage-browser-_n5jxcme` passes56groups across
+  320/390/768/1180px. Independent Python ZoneInfo expectations check both dates,
+  clock times and zone labels while owner browsers use London time. Four added
+  cases create simultaneous offers from two employees with identical names and
+  matching shift times, then select the intended sender by employee ID. Only
+  that request is approved/transferred; the other remains Offered with the
+  original employee, and the approval audit identifies only the selected offer.
+  The synthetic remainder is deliberately denied during cleanup.
+- Accessibility/browser health:16selected axe scans report zero violations and
+  zero incomplete checks; unexpected browser errors are zero. The390px duplicate
+  row screenshot was visually inspected: IDs and dates wrap readably, both
+  controls remain visible, and the two offers are distinguishable.
+- Regression:193Python cases completed in72.772s (185passed/eightintentional
+  skips),27JavaScript cases passed, and the141-check authorization profile
+  `trunks-authorization-matrix-3rwij9fb` passed. These counts retain their scopes
+  rather than adding earlier reruns as new unique tests.
+- Publication: QA-24 and QA-25 remain local pending the free CodeRabbit review
+  window and separate application rollout. The first review attempt for this
+  continuation returned a free OSS rate limit with a29-minute wait, not a review
+  result. Its retry is scheduled no earlier than December9,10:44PM Pacific and
+  checks the intended commit before starting. Render CLI is not installed;
+  native desktop work still waits for the user to return from Installer.

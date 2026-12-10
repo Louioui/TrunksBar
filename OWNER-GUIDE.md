@@ -34,6 +34,11 @@ Use **Edit or cancel** beside an assignment to change it. Cancelling requires co
 
 To offer a future shift, an employee selects it under **My schedule**, enters a teammate's employee ID and chooses **Offer shift**. That teammate can accept or decline. Acceptance waits for the owner's decision. The owner sees **Offered** or **Accepted** and can approve or deny the request. The original employee remains scheduled until the owner approves the transfer. An unanswered offer stays offered. Overlapping assignments prevent transfer, and cancelling the shift closes its coverage offer.
 
+The updated owner coverage rows show both employee IDs, the shift role and
+both dates/times in Pacific time. Check those details before approving,
+especially when employees share a name or have multiple offers. This context
+display is verified locally and awaits deployment to the live trial.
+
 The updated Team Clock also lets the original employee choose **Withdraw offer**
 while an offer is waiting for a response or owner approval. **Keep offer** cancels
 the confirmation; **Confirm withdrawal** closes the offer and notifies both
