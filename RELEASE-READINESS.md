@@ -976,3 +976,65 @@ corrected and tested before launch; the precise pooler hostname must come from
 Supabase's Connect panel, not a region-derived guess. TLS hostname verification
 must remain enabled with the trust chain appropriate to that pooler. No Render
 service was deployed with the unverified direct endpoint.
+
+
+## Live free Owner Console trial — December 9, 6:31 PM Pacific
+
+The user returned control and explicitly asked to finish setup manually. The
+approved private environment was imported into Render without displaying or
+committing its values. The actual Supabase Connect panel supplied
+`aws-1-us-west-1.pooler.supabase.com:5432`; the project-suffixed restricted login
+and TLS verify-full with the public Supabase CA passed before launch. Checking
+`pg_stat_ssl` behind a TLS-terminating session pooler is not a client-TLS test;
+client libpq TLS state and certificate verification were checked instead.
+
+Render service `srv-dcd0tb29lscs73dk2ul0` deployed commit
+`a56f5ecb3a23699f5aaefc2700ee1bfc27ee5e15`, deployment
+`dep-dcd0tba9lscs73dk2vig`, in 1m42s. The UI reported **Deploy succeeded | Live**.
+Free compute remains selected, Python3.13.11, one worker/four threads,
+automatic deployment off, and `/healthz` returning200.
+
+- Customer: `https://trunksbar.dev`
+- Owner: `https://trunks-staff-pilot.onrender.com/api/staff/owner/console`
+- Employee: `https://trunks-staff-pilot.onrender.com/api/staff/team/clock`
+
+Actual CUA Chrome actions verified owner PIN login, the synthetic bartender's
+PIN login, a new clock-in, clock-out with manually entered POS12.25/cash3.50,
+and owner refresh showing $15.75 and no open shift. Including the initial zero
+report gives two completed cards. No split is calculated or transferred.
+
+`trunks-live-owner-trial-ydu1w3r0/result.json` independently passes actual hosted
+Auth, thirteen private denial probes, owner organization scoping, one synthetic
+employee, two timecards, and real CSV downloads/Pride Ledger generation at
+390px and1180px. Each PDF has one nonblank page; the CSV/PDF values agree with
+the report. No unexpected browser errors occurred. CUA's download event timed
+out, so it was not counted as a download pass; the real Playwright download
+files establish that result.
+
+Render's **Restart service** operation reported success. After restart, an
+existing stored API session and a fresh owner PIN sign-in both read the same
+canonical timecard hash, exact amounts and two records. Both verifier sessions
+were signed out and revocation checked. A page reload requires PIN sign-in
+because this UI deliberately retains its token only in memory; no browser
+persistence claim is made. A later CUA sign-in also opened the protected console.
+
+Saved weekly archives remain disabled exactly as selected for the free trial;
+current CSV and PDF downloads work. The free host can sleep, delaying its next
+request. This is a synthetic owner-usability trial, not approval to collect real
+employee records. The actual owner walkthrough and full release endurance gate
+remain open. The customer domain has not been moved or exposed to staff data.
+
+Private configuration and the test owner PIN were retained in the local user's
+Application Support directory, mode0700 directory/mode0600 files, outside the
+repository, public build and curated evidence. No credential values appear in
+this report. The on-site NFC bridge remains a separate local hardware test.
+
+### Interrupted PDF generation
+
+`trunks-pdf-edges-xbops9zh/result.json` adds an actual crash of the fixture-owned
+headless Chromium during PrintToPDF's beforeprint phase. All sixteen staff-table
+snapshots and the completed CSV archive checksum stayed unchanged. A fresh
+browser regenerated the two-page ledger with the three expected employee codes
+and exact $199,999,999.98 total. Normal/failed-font geometry, literal text, maximum
+amounts, zero/blank values and empty-filter print states also pass. No user's
+interactive browser was attached to or crashed by this test.

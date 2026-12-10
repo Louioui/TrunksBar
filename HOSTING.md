@@ -37,8 +37,10 @@ The user selected a free synthetic-record trial on December 9, 2026. The
 reviewable configuration is `deploy/render-staff-pilot.yaml`: one free Oregon
 Flask service, four Gunicorn threads, Supabase Pilot, dedicated staff routing,
 PIN-only owner configuration, no simulated badge form, and automatic deploys off.
-It has not yet been provisioned. Supply all `sync: false` values privately.
+It is live at `https://trunks-staff-pilot.onrender.com` (Render service `srv-dcd0tb29lscs73dk2ul0`). Private values were imported into Render after user confirmation; they are not in this repository.
 Set `TRUNKS_PUBLIC_URL` to the actual HTTPS address Render assigns.
+
+The trial uses the verified IPv4 session pooler `aws-1-us-west-1.pooler.supabase.com:5432` with a project-suffixed restricted login and TLS `verify-full`. The direct database address is IPv6 and is not the selected Render connection.
 
 Use a dedicated restricted database login and synthetic owner organization;
 keep the stable PIN lookup secret and owner Auth service password in Render's
@@ -56,8 +58,7 @@ The free host can sleep and has an ephemeral filesystem. Do not set
 Current filtered CSV and Pride Ledger downloads remain available; saved weekly
 archives are disabled by configuration, as selected by the user. Supabase
 retains test employees, schedules, timecards, earnings and audit history across
-web restarts. Test sign-in, one synthetic workflow and restart persistence on
-the deployed service before giving the owner the link. This limited trial is
+web restarts. Actual hosted sign-in, a synthetic punch/tip workflow, phone/desktop CSV/PDF downloads, private route denials and restart persistence all passed on December 9. See `RELEASE-READINESS.md`. This limited trial is
 not approval for collecting real employee records or full production readiness.
 
 The older paid SQLite Blueprint below is retained for reference; do not apply
