@@ -42,7 +42,7 @@ used by the Supabase integration. Most profiles are local; the separately named 
 | Backup restore | Passed local fixture | `bash scripts/check_staff_schema.sh --restore-check`: sixteen staff tables and restricted grants restored into an isolated database; corrections, earnings, schedule, audit and CSV preserved; backed-up app sessions excluded; current owner PIN and fresh employee sign-in verified. Hosted managed restore remains outstanding. |
 | Restore interruption, races and restored ledger | Passed locally | `--restore-chaos 100`: 100 backup/correction races and 100 restore/report races, repeated restore equality, real dump termination, actual pre-commit restore termination and rollback, fresh recovery, source-database CONNECT denied to restored login, and old sessions rejected. A fresh restored Owner Console and one-page Pride Ledger matched recorded tips. Evidence: `trunks-restore-chaos-9lowm38s/result.json`. Browser provider login alone was stubbed; the restored owner session was stored and validated by the restored database. |
 | Browser response and session recovery | Eighteen grouped cases passed | Latest standalone `--browser-failures` evidence: `trunks-browser-failures-t_u2r8fd/result.json`. Adds Enter-key PIN-reset cancellation and explicit confirmation to six malformed overview collection variants, malformed action receipts, 5/30-second replies, offline/reconnect, refresh after commit, tab closure after checkout, owner/employee expiry, conflict-aware private draft recovery, cross-owner isolation, and 200% text at 320/768/1180px. Real local Chrome/HTTP/database; provider login alone is stubbed. Injected 401/503/offline console entries are recorded separately; unexpected errors fail the run. |
-| Runtime role/resource matrix | 121 passed | `--authorization-matrix`, two synthetic businesses, three roles each, real owner and employee sessions. Owner actions/report resources denied to employees and anonymous/unknown/expired sessions; cross-business edits and employee-targeted queries do not reveal or alter other records. Disabled employee sessions cannot punch. No correction, tip or extra timecard was created by denied operations. Evidence: `trunks-authorization-matrix-v0zr49ai/result.json`. This declared matrix is not an exhaustive authorization or hosted RLS audit. |
+| Runtime role/resource matrix | 127 checks passed | `--authorization-matrix`, two synthetic businesses, three roles each, real owner and employee sessions. Owner actions/report resources denied to employees and anonymous/unknown/expired sessions; cross-business edits and employee-targeted queries do not reveal or alter other records. Disabled employee sessions cannot punch. No correction, tip or extra timecard was created by denied operations. Evidence: `trunks-authorization-matrix-v0zr49ai/result.json`. This declared matrix includes permitted control requests as well as denials; it is not 127 denial checks, an exhaustive authorization audit or a hosted RLS audit. |
 | Workflow mutation sensitivity | Eight baseline profiles and ten mutants passed expectations | Latest evidence `trunks-workflow-mutations-nyk9ds0m/result.json`. Includes token/tenant/stale/receipt/access/coverage/export guards, omitted PDF row total and an incomplete overview row. Only assertion failures count; invalid/import/timeout failures do not. Temporary source copies and disposable databases; worktree modules were unchanged. An earlier invalid duplicate mutant was rejected rather than counted. Together with the seven serializer mutants this covers seventeen selected defects, without claiming an exhaustive mutation score. |
 | Concurrent CSV/PDF generation | 100 overlapping pairs passed | Latest report-precision reconciliation `trunks-golden-reports-qhy0mnpm/result.json` includes 100 barrier-started real HTTP 500-row CSV jobs overlapping browser generation of the explicitly filtered ten-row Pride Ledger. Each CSV matches the full snapshot; each PDF retains precisely its ten scoped rows. `csv-pdf-overlap.json` records measured overlap intervals. The 500-row full ledger, 200 corrections and isolated restore still match. |
 | Expanded competing coverage | 500 pairs passed | The latest `--coverage-races 100` reran the original three families and added 100 named-recipient-versus-other-employee acceptance pairs and 100 competing offers to two different teammates. One permitted outcome and one audit trail survive each case. These are targeted offers, not an open-shift claim board. Output: `/tmp/trunks-coverage-expanded-output.txt`. |
@@ -175,14 +175,14 @@ preparation notes elsewhere in this report.
 
 | Required scope | Remaining work |
 | --- | --- |
-| Owner workflows | The named offline/session-expiry recovery matrix now passes phone390px plus tablet768px, laptop1024px and desktop1180px; see the evening viewport section. Full keyboard/screen-reader review and the unassisted business-owner walkthrough remain open. The current Supabase trial has no editable employee-profile form; no profile-editor conflict guarantee is claimed. PIN/setup conflicts now pass 100 API pairs each and desktop/mobile browser recovery; schedule edits pass 100 API pairs. |
+| Owner workflows | The named offline/session-expiry recovery matrix passes phone390px plus tablet768px, laptop1024px and desktop1180px. Actual keyboard-only add/reset/report and employee punch/tip workflows pass at390/1180px, with separate native print evidence. Full manual assistive-technology review and the unassisted business-owner walkthrough remain open. The current Supabase trial has no editable employee-profile form; no profile-editor conflict guarantee is claimed. PIN/setup conflicts pass100API pairs each and desktop/mobile browser recovery; schedule edits pass100API pairs. |
 | Employee and coverage state machines | Ten named coverage state groups have API/database evidence, including past/cancelled/disabled/overlapping cases and role/recipient denials. Two competing employee/offer variants pass 100 pairs each. Ten phone/desktop browser groups now verify offer/accept/approve, decline, deny, ignored and cancelled states across three browser time zones. A further 1,000 generated schedule/coverage/export cases now pass; the broader presentation matrix remains separate. |
 | Generated workflow cases | The 1,200 CSV cases and 1,000 real application workflow scenarios now pass. A further 1,000 mixed schedule/coverage/export cases now pass; see the evening follow-up below. |
 | Repeated races | Sixteen named families now pass 100 repetitions each, including CSV/PDF overlap and two competing employee/offer variants. This is 1,600 required-profile pairs, excluding earlier reruns and rehearsals. Separate controlled fixtures exercise owner-first closure and both punch/correction update orders. |
 | Required load volumes | Named local profiles now include 500 schedules, 200 corrections, 500 coverage race pairs, 100 concurrent HTTP report/CSV responses, 100 weekly CSV files, 100 filtered PDFs, ten concurrent owner write workflows across ten rounds, public concurrency fifty and the earlier 1,000-timecard punch load. These are declared local profiles, not proof of production capacity. |
 | Failure injection | Export, dump and restore termination retain their evidence. Eighteen browser groups cover malformed/invalid receipts, 5/30-second replies, owner recovery, refresh after commit, tab closure after checkout and employee checkout expiry. Public export route/publication failures retain the previous snapshot. Actual fixture-owned Chromium termination during PDF generation now passes source/archive preservation and fresh-browser recovery in `trunks-pdf-edges-xbops9zh`. These are named controlled failures, not every possible provider/storage outage. |
 | Four-hour soak | The first frozen workload now passes 14,409.05 s, 420 cycles, 1,260 cards, 840 earnings reports and a sixteen-table/CSV restore in `trunks-soak-evidence-1bq7_gtx`. Its old shell wrapper subsequently reported a parse error after the fixture result; that is not a clean end-to-end runner result. This workload predates QA-18/QA-19 and did not repeat failed-export/browser-offline recovery. The QA-18 frozen run remains live. The fixture now covers those missing endurance operations, approved image loads and browser/log counts, with two short restore-checked rehearsals; an expanded current-code four-hour run remains required. |
-| Public website | Local width/network/failed-photo and larger-text/keyboard smoke checks pass. Empty events/menu/happy-hour states now pass phone/desktop Chrome; malformed dates and missing event links have regression tests. Failed/stalled event posters recover in a freshly exported synthetic snapshot. Live phone/desktop normal interactions, snapshot comparison and sixteen private status probes have evidence. The live viewer now passes failed-photo recovery after customer release. Native Safari normal and controlled failed-image recovery now pass; mobile Safari, general native offline/latency and full accessibility review remain due. Snapshot comparison does not prove synchronization with a live owner database. |
+| Public website | Local width/network/failed-photo and larger-text/keyboard smoke checks pass. Empty events/menu/happy-hour states pass phone/desktop Chrome; malformed dates and missing event links have regression tests. Failed/stalled event posters recover in a freshly exported synthetic snapshot. Current live phone/desktop interactions, snapshot comparison and sixteen private status probes have evidence. Native Safari27.2 also passes delayed-resource, dropped-connection and503image recovery, with the intermediate timeout screen explicitly unobserved. Native mobile Safari interactions, OS-wide native offline behavior and full manual accessibility review remain unverified. Snapshot comparison does not prove synchronization with a live owner database. |
 | Differential reports | The 500-record golden dataset matches the named surfaces, including employee-history timestamps/role/total. After report precision changed, `trunks-golden-reports-qhy0mnpm` reconfirmed all 500 rows, 200 corrections, full PDF, restored CSV and 100 filtered PDF overlaps. Empty, failed-font and long-name/max-amount PDF cases now pass; native Preview now passes; Acrobat remains unverified; the one-page HP OfficeJet8015e physical print passed with user confirmation. |
 | Scheduled archive metadata | Private per-week journals now record idempotency key, attempts, pending/failed/completed state, timestamps, filename, row count and SHA-256. Owner status/retry/download works in the local browser and actual process-interruption recovery passed. Verify the deployment uses durable shared private storage for web and scheduler. Legacy files without journals retain their older validation path until recovered/upgraded; this is not hosted Supabase Storage. |
 | Recovery | Isolated restoration matches all persisted golden rows, audit history, schedules, earnings and regenerated CSV. Two archive/journal/checkpoint volume restores pass. A separate 100-repeat fixture proves interrupted/repeated database restore, backup/correction consistency, restored-login source isolation and a fresh restored Owner Console/Pride Ledger. Native Preview passes a normal ledger smoke check; Acrobat, hosted Auth restoration and managed Supabase restore remain unverified. The running soak will compare its final restored dataset at completion. |
@@ -759,8 +759,10 @@ offline/slow-network testing or console instrumentation.
 
 ## Count interpretation and current confidence
 
-The latest baseline suites contain **212 automated tests: 204 passed, 8 skipped,
-0 failed** (185 Python plus 27 JavaScript). Database/browser/load/property
+The latest baseline suites contain **217 automated tests: 209 passed, 8 skipped,
+0 failed** (190 Python plus 27 JavaScript). The Python total is confirmed by
+`/tmp/trunks-summary-group-unit.txt`; the named JavaScript suite contains27cases.
+Database/browser/load/property
 profiles below are separate exercises and are not added to this count; the
 1,200 generated serializer examples are inside one Python test. The
 1,000 application workflows, 1,600 required race pairs, seventeen selected
@@ -771,15 +773,20 @@ rehearsals are not counted as extra passes.
 
 There are **20 documented locally fixed findings (QA-02 through QA-21):
 5 High, 12 Medium, 3 Low; no Critical finding established**. Local regression
-results do not close deployed risk: the coverage and correction lock patches
-are confirmed absent from the hosted database, while current staff deployment,
-exposed-schema settings, durable shared archive storage, scheduled jobs and
-managed restoration remain unverified. These are release blockers. The live
-customer viewer still lacks the locally verified image-recovery updates.
+results do not close every deployed risk. The three lock-safety functions were
+subsequently applied and hash-verified in the hosted pilot; the live staff
+deployment, real hosted PIN/report behavior, restart persistence and thirteen
+private boundary probes now have their separate evidence. The current customer
+release includes the image recovery and QA-20 heading fixes. These completed
+checks supersede earlier preparation notes; they do not establish real-staff
+production capacity, managed Auth/project restoration or scheduled archive
+hosting. Durable weekly archives and their scheduler are deliberately excluded
+from the approved free synthetic trial and remain required for the broader
+release scope. Human usability and the expanded endurance result remain open.
 
 Confidence is high within the named local punch/report/recovery profiles,
-medium for the broader locally rendered workflows and low for deployment
-readiness. Owner/employee usability without instructions requires actual
+medium for the broader release scope. The limited free synthetic deployment has
+passed its named live checks. Owner/employee usability without instructions requires actual
 participants; automated completion does not establish that human outcome.
 The release decision remains **NOT READY** while the long endurance workload
 and hosted release requirements remain unfinished. No claim of complete WCAG
@@ -1495,18 +1502,28 @@ Bash/diff checks and the full affected keyboard profile pass; no product runtime
 or deployment configuration changed for this addition.
 
 
-## Acrobat compatibility check — prepared, approval pending
+## Acrobat compatibility check — approved installation, macOS authorization pending
 
 A fresh application-directory check found no Acrobat/Reader installation in
 `/Applications` or the user's Applications folder. Adobe's official
 [free Reader page](https://get.adobe.com/reader/) explicitly states that its
 download button accepts Terms and Conditions, linked to the
 [Reader license](https://www.adobe.com/cc-shared/assets/pdf/legal/licenses-terms/pdf/reader-eula-en-us-20220701.pdf).
-The download/install action is prepared in a separate Chrome tab, but no button
-accepting terms was clicked and no application was installed. A specific user
-confirmation is pending under the computer-use rule for legal agreements. This
-is distinct from the PDF skill, which does not itself require that approval.
-No paid subscription or trial is proposed. The native Acrobat viewing check
-remains unverified; Preview, browser-generated PDFs and confirmed physical
-printing retain their separate evidence. No Adobe account credentials or
-private staff records were submitted for this preparation.
+The user subsequently explicitly approved the free Reader license and
+installation. Adobe's official2026.003.22210DMG was downloaded and its image
+checksum verified. Package verification identifies Adobe Inc. (JQ525L2MZD),
+a trusted Developer ID Installer chain and successful Apple notarization;
+Gatekeeper's installation assessment accepts it. The DMG SHA-256 is
+`dc2e553692e4f8140ca5c200b7143a62a759b77594f945f6485674db21d5f1a3`.
+
+The normal macOS Installer reached Standard Install on Macintosh HD, requiring
+2.36GB. After Install, its log reports that authorization is being checked and
+it is waiting for authorization. The CLI noninteractive attempt also stopped
+because a password is required; it did not install the application. Native
+control cannot access the protected SecurityAgent authentication app. Manual
+takeover was requested for the user to authorize directly in macOS. No Mac
+password was requested in chat, security bypass attempted or paid plan selected.
+The installation and native Acrobat viewing result remain unverified until that
+handoff is completed. This is distinct from the already granted legal approval;
+do not ask the user to approve the Reader license again. Preview, browser PDF
+and confirmed physical printing retain their separate evidence.

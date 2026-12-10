@@ -46,6 +46,12 @@ When correcting an existing timecard, review its original times, enter the corre
 
 ## Saved weekly reports and recovery
 
+The current free online trial uses synthetic records. Live CSV downloads and
+Pride Ledger printing work, but saved weekly archives and their scheduled
+export service are disabled for this trial. This is the selected trial scope;
+it does not mean that an archive is waiting to finish. Contact Trunks IT before
+using this trial for real staff records.
+
 **Saved reports and export status** shows pending, failed and completed weekly archives when IT has configured the private reporting service. Select **Retry** for a failed export. If another export is running, wait and refresh. A completed archive keeps the values it had when saved; later corrections appear in a new live report.
 
 If a saved file cannot be verified, contact Trunks IT to restore its verified backup. Repeated retries preserve completed archives. The web service and scheduled export process need the same durable private archive storage.
