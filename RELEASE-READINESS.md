@@ -1434,3 +1434,38 @@ created339completed synthetic cards, with12failed scheduled-write recoveries,
 no idle transactions and an unchanged original archive. It remains incomplete
 until the requested14,400seconds and final restore comparison. The QA-18 frozen
 profile is also still active, with its documented older wrapper limitation.
+
+
+## Native Safari request-delay and connection-loss profile
+
+Native **Safari27.2 on macOS** was exercised through CUA against the current
+public-only build and the loopback-only fault server now preserved as
+`tests/public_native_safari_fixture.py`. Evidence:
+`trunks-safari-network-prvgk7k5/result.json`, station metadata, request journal,
+AX snapshots and screenshots. The source stylesheet hash matches the QA-20 fix.
+
+The gallery initially rendered with400ms actual per-request delay for HTML/JS.
+The first large photograph showed Loading and eventually rendered; the journal
+records an actual30.004-second completed image request. Its intermediate timeout
+screen was not captured, so this profile does not claim to verify that timeout
+UI. The second photograph's connection closed before any HTTP headers. Safari
+made several network attempts, then showed the clear Photo unavailable message
+and Try again. An explicit retry displayed the correct photograph. The third
+photograph returned503and followed the same successful explicit-retry path.
+The journal records eight closed connections, two503responses and two completed
+retry requests; these are network events, not eight separate user scenarios.
+
+Next remained usable between the failures. Escape closed the viewer and its AX
+state confirmed focus returned to the original opening thumbnail. Native Safari
+then navigated to the delayed menu and searching Trunks Bull returned exactly one
+drink. The current Drink Menu heading was visually inspected and readable.
+Only the newly opened test tab was closed; the prior Safari Start Page remained.
+The owned local server exited on scoped SIGINT (expected exit130).
+
+This adds actual native desktop Safari delayed-resource and dropped-connection
+recovery evidence. It does not certify mobile Safari, an OS-wide offline state,
+radio bandwidth, the native Safari console stream, or every customer workflow
+under latency. No live site, Mac network setting, private record or credential
+changed. Run `node scripts/build_public.cjs` then
+`python3 tests/public_native_safari_fixture.py` to reproduce the fixture; use the
+printed URL in a fresh Safari tab and record actual observed states.
