@@ -73,7 +73,7 @@ used by the Supabase integration. Most profiles are local; the separately named 
   `tests/supabase_clock_recovery.test.cjs`. Both passed in the current worktree.
 - Release effect: Fixed locally; staff app deployment remains unverified.
 
-## Current source security review
+## Earlier source security review
 
 Codex Security Standard scan `cd72b781-f67f-4e58-98bb-b913c5e402bb` completed
 and was sealed on December 9, 2026 at 2:34 PM Pacific. It established no
@@ -1193,3 +1193,40 @@ one image load and no unexpected browser errors. An independent OS subtree
 observer is active. The expected end is about **11:09PM Pacific**, followed by
 its final restore comparison; no four-hour result is claimed yet. The separate
 QA-18 run remains active and is not restarted by this addition.
+
+
+## Current-source independent security review — December9,7:18PM Pacific
+
+Codex Security Standard scan `621eb081-cafd-4ef9-bf1c-b9f4478fb5d7` was accepted,
+sealed and indexed after a read-only current-source review by the parent and
+one independent fresh-context baseline auditor. It established **zero reportable
+findings** in the six investigated identity/session, tenant/SQL, sensitive-write,
+private-report/rendering, publication/ingress and bounded legacy/secret surfaces.
+This is not an exhaustive review of all1,365 inventoried files or proof that
+no vulnerability exists. The directory-snapshot digest binds the reviewed source;
+Git was not the authoritative identity for this managed scan.
+
+The [canonical report](/Users/mac/.codex/state/plugins/codex-security/scans/TrunksBar/unversioned_20261210T031201Z_hfx1_76a/report.md)
+and [threat model](/Users/mac/.codex/state/plugins/codex-security/scans/TrunksBar/unversioned_20261210T031201Z_hfx1_76a/threatmodel.md)
+are retained by the managed workbench. The model preserves early mapping notes
+followed by its completed-source-investigation section; completed findings and
+review-state dispositions are authoritative for the final review. No sealed
+artifact was hand-edited or replaced. This current-source review supplements
+the earlier sealed scan; the prior failed diff launcher remains a failed attempt.
+
+The reviewers traced explicit bearer authority, database-derived employee and
+owner identities, role/organization predicates, schema grants/RLS, lock/replay
+controls, archive path/mode/checksum rules, literal CSV/PDF rendering, public
+build boundaries and credential references. No application execution, service
+requests, real credentials or live configuration were used by this source scan.
+Other hosted/dynamic release evidence remains separate.
+
+Operational questions remain: verify the intended live ingress/grants/settings;
+set an explicit policy before re-enabling legacy Manager venue-wide read access
+(the selected staff-only host denies that route); and decide deployment-level
+distributed-guessing/availability protection beyond employee per-client PIN
+quotas. No supplied rule established that authorized legacy Manager reads are
+a vulnerability. Binary/compressed contents and the full optional legacy
+business workflow were not exhaustively reviewed. Daybreak account access was
+not granted; the advisory did not block local completion. Scan usage still had
+a turn-in-progress warning, so final usage accounting is left to the host.
