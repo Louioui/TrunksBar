@@ -394,12 +394,12 @@ PY
 fi
 
 if [[ "${1:-}" == "--browser-failures" ]]; then
-    TRUNKS_CHECK_SOCKET="$scratch" "${TRUNKS_CHECK_PYTHON:-python3}" - <<'PY'
+    TRUNKS_BROWSER_WIDTH="${2:-390}" TRUNKS_CHECK_SOCKET="$scratch" "${TRUNKS_CHECK_PYTHON:-python3}" - <<'PY'
 import os
 import sys
 sys.path.insert(0, "tests")
 from staff_browser_failure_fixture import check_browser_failures
-check_browser_failures(f"host={os.environ['TRUNKS_CHECK_SOCKET']} dbname=postgres")
+check_browser_failures(f"host={os.environ['TRUNKS_CHECK_SOCKET']} dbname=postgres", int(os.environ['TRUNKS_BROWSER_WIDTH']))
 PY
 fi
 

@@ -23,7 +23,8 @@ from staff_soak_fixture import QuietHandler
 ROOT=Path(__file__).resolve().parents[1]
 
 
-def check_browser_failures(dsn):
+def check_browser_failures(dsn, viewport_width=390):
+    assert viewport_width in (390, 768, 1024, 1180), viewport_width
     evidence=Path(mkdtemp(prefix='trunks-browser-failures-'))
     print(f'Browser failure evidence: {evidence}',flush=True)
     repository=StaffRepository(dsn+' user=trunks_staff_test_login',require_tls=False,pin_lookup_key=secrets.token_bytes(32))
@@ -62,7 +63,7 @@ def check_browser_failures(dsn):
     async def run():
         async with async_playwright() as p:
             browser=await p.chromium.launch(channel='chrome',headless=True)
-            page=await browser.new_page(viewport={'width':390,'height':850})
+            page=await browser.new_page(viewport={'width':viewport_width,'height':850})
             page.on('pageerror',lambda error:errors.append(str(error)))
             page.on('console',lambda entry:console_errors.append(entry.text) if entry.type=='error' else None)
             async def owner_login(route):
@@ -108,7 +109,8 @@ def check_browser_failures(dsn):
                 assert not unnamed,('Owner controls missing accessible names',unnamed)
                 await page.screenshot(path=str(evidence/f'owner-large-text-{width}.png'))
             await page.evaluate("document.documentElement.style.fontSize=''")
-            await page.set_viewport_size({'width':390,'height':850})
+            await page.set_viewport_size({'width':viewport_width,'height':850})
+            assert page.viewport_size['width'] == viewport_width
             cases.append('authenticated owner controls have accessible names and no document overflow at 200% text across 320/768/1180px')
             access=page.locator('#owner-reset-pin')
             await access.locator('[name=employee_id]').select_option(str(bartender))
@@ -437,11 +439,11 @@ def check_browser_failures(dsn):
             await browser.close()
     try:
         asyncio.run(run())
-        (evidence/'result.json').write_text(json.dumps({'result':'passed','cases':cases,
+        (evidence/'result.json').write_text(json.dumps({'result':'passed','viewport':{'width':viewport_width,'height':850},'cases':cases,
             'scope':'local real HTTP/database with controlled browser response faults; owner provider sign-in only stubbed'},indent=2))
         print(json.dumps({'result':'passed','cases':cases}),flush=True)
     except Exception as error:
-        (evidence/'result.json').write_text(json.dumps({'result':'failed','completed_cases':cases,'error_type':type(error).__name__}))
+        (evidence/'result.json').write_text(json.dumps({'result':'failed','viewport':{'width':viewport_width,'height':850},'completed_cases':cases,'error_type':type(error).__name__}))
         raise
     finally:
         server.shutdown()

@@ -175,7 +175,7 @@ preparation notes elsewhere in this report.
 
 | Required scope | Remaining work |
 | --- | --- |
-| Owner workflows | Complete the requested mobile/tablet/desktop matrix, offline and session-expiry form preservation, any editable employee profile conflicts, keyboard/screen-reader review, and unassisted business-owner walkthrough. PIN/setup conflicts now pass 100 API pairs each and desktop/mobile browser recovery; schedule edits pass 100 API pairs. |
+| Owner workflows | The named offline/session-expiry recovery matrix now passes phone390px plus tablet768px, laptop1024px and desktop1180px; see the evening viewport section. Full keyboard/screen-reader review and the unassisted business-owner walkthrough remain open. The current Supabase trial has no editable employee-profile form; no profile-editor conflict guarantee is claimed. PIN/setup conflicts now pass 100 API pairs each and desktop/mobile browser recovery; schedule edits pass 100 API pairs. |
 | Employee and coverage state machines | Ten named coverage state groups have API/database evidence, including past/cancelled/disabled/overlapping cases and role/recipient denials. Two competing employee/offer variants pass 100 pairs each. Ten phone/desktop browser groups now verify offer/accept/approve, decline, deny, ignored and cancelled states across three browser time zones. A further 1,000 generated schedule/coverage/export cases now pass; the broader presentation matrix remains separate. |
 | Generated workflow cases | The 1,200 CSV cases and 1,000 real application workflow scenarios now pass. A further 1,000 mixed schedule/coverage/export cases now pass; see the evening follow-up below. |
 | Repeated races | Sixteen named families now pass 100 repetitions each, including CSV/PDF overlap and two competing employee/offer variants. This is 1,600 required-profile pairs, excluding earlier reruns and rehearsals. Separate controlled fixtures exercise owner-first closure and both punch/correction update orders. |
@@ -1272,3 +1272,59 @@ as errors: `/tmp/trunks-font-fix-unit-results.txt`. The JavaScript suite passed
 all27tests with no skips: `/tmp/trunks-font-fix-js-results.txt`. The public build
 and `git diff --check` also passed. No business-rule, database or staff API code
 changed in this fix.
+
+
+### QA-20 publication verified
+
+The Vercel devteam/trunks-bar preview `7PgKi33uVeUbe7pP2r9MDBHUnHMP`
+finished Ready in22seconds from commit`f271766`. Its menu rendered the fix,
+searching Paloma returned exactly Casamigos Paloma, and its browser console had
+no warnings/errors. After that check, the same commit was pushed to Master.
+The production dashboard then confirmed Ready deployment
+`FAXwyNH2mjZFYqu4BtNerQLjStFX` serving **https://trunksbar.dev** from`f271766`.
+
+Post-deployment read-only checks pass in `trunks-public-deployed-ra8cd02n`:
+all24customer files are content-equivalent (21byte-identical; three normalized
+calendar files), and all16private probes are denied. Actual live phone390px and
+desktop1180px menu, event, contact and gallery interactions plus client-injected
+failed-photo recovery pass with no unexpected browser errors in
+`trunks-public-live-browser-gyd3ygzh`. The free Render staff trial remains on
+its previously verified deployment; this public typography change did not alter
+its database, authentication or hosting plan.
+
+
+## Owner recovery viewport matrix — December9 evening
+
+The existing detailed HTTP/database/browser fault fixture now accepts an explicit
+owner viewport width (`--browser-failures 768`,1024or1180; default390 unchanged).
+The authoritative final runs each passed all18named groups with clean command
+exit: tablet768px `trunks-browser-failures-22psyke3`, narrow laptop1024px
+`trunks-browser-failures-8rsjr5k1`, desktop1180px
+`trunks-browser-failures-pfdeq355`. The earlier390px profile remains the phone
+failure-recovery evidence. These are54group executions, not54unique behaviors.
+
+Each final run repeats malformed/incomplete overviews and successful replies,
+explicit PIN-reset confirmation,5/30-second replies, offline/reconnect,
+refresh after a committed write, owner expiry and same-owner draft restoration,
+competing correction/schedule versions, another-owner draft isolation and the
+15-minute recovery-copy expiry. Existing employee checkout fault scenarios also
+repeat, at their fixed768px employee viewport. Each run retains an additional
+320/768/1180px200%-text/accessible-control-name sweep. These bounded AX checks
+are not a full screen-reader or manual keyboard usability certification.
+
+The first parameterization attempt failed before page creation because an inner
+width loop shadowed the new argument; this was a test-harness failure, corrected
+by using a separate viewport argument. An intermediate successful run reset the
+owner back to390px after its readability sweep, so it is excluded from the new
+width acceptance counts. The final fixture explicitly restores and asserts the
+requested viewport before the recovery interactions. No product runtime files
+were changed for this matrix. Bash syntax, Python compilation and diff checks
+pass. Provider sign-in alone is stubbed; actual repository writes, HTTP routes,
+audit checks and browser fault handling execute against isolated synthetic data.
+
+These results close the named automated owner recovery width gap. Human owner
+and employee discoverability, full assistive-technology checks, native mobile
+Safari and production operations remain separate. The current Supabase trial
+has no editable employee-profile form; the tested employee access changes are
+PIN/setup/deactivation controls. No last-write-wins profile guarantee is inferred
+for an absent editor. Schedule and correction conflicts retain their actual tests.
