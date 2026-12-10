@@ -51,7 +51,7 @@
 </div>
 <div class="facts"><div class="wrap fact-grid"><div><i data-icon="clock"></i><span><small>Happy Hour</small><span class="happy-times">Daily · {{hours.opens|clock(false)}}–{{hours.ends|clock(false)}}</span></span></div><div><i data-icon="pin"></i><span><small>Find Us</small>8809 Santa Monica Blvd</span></div><div><i data-icon="door"></i><span><small>Bar Hours</small>Mon–Sat 1 PM–2 AM · Sun noon–2 AM</span></div></div></div>
 {% from 'photo_macros.html' import photo, viewer %}
-<div class="wrap"><div class="night-strip" aria-label="Photographs from inside Trunks">
+<div class="wrap"><div class="night-strip" role="group" aria-label="Photographs from inside Trunks">
 {{photo(('mtg3967','Behind the bar','A bartender pouring drinks at Trunks'), '(max-width:750px) 25vw, 25vw')}}
 {{photo(('mtg4163','Good company','Three friends laughing together at Trunks'), '25vw')}}
 {{photo(('mtg3971','Here’s to tonight','Fresh drinks held together over the bar'), '25vw')}}
