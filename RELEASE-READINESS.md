@@ -19,9 +19,9 @@ used by the Supabase integration. Most profiles are local; the separately named 
 
 | Check | Result | Evidence and limit |
 | --- | --- | --- |
-| Python baseline | 190 tests, 182 passed, 8 skipped, 0 failed | Latest full run: 55.212 s, output `/tmp/trunks-free-trial-unit-results.txt`, ResourceWarnings treated as errors. All 190 cases completed without ResourceWarnings after fixing static-response cleanup in the new test. The eight skips are not counted as passes. Skips are legacy owner badge management and automatic allocations removed by product requirements, and are not passes. The earlier diagnostic warnings and their fixes are recorded in QA-10. |
+| Python baseline | 190 tests, 182 passed, 8 skipped, 0 failed | Latest full run after QA-21: 56.657 s, output `/tmp/trunks-summary-group-unit.txt`, ResourceWarnings treated as errors. All 190 cases completed without ResourceWarnings after fixing static-response cleanup in the new test. The eight skips are not counted as passes. Skips are legacy owner badge management and automatic allocations removed by product requirements, and are not passes. The earlier diagnostic warnings and their fixes are recorded in QA-10. |
 | JavaScript regression suite | 27 passed, no failures/skips | `node --test tests/*.test.cjs`. Includes malformed sign-in/setup confirmations, lost punch replies, stale kiosk recovery, simulated readers and PIN fallback. VM/DOM fixtures do not substitute for browser tests. |
-| Customer gallery and navigation | Complete local Chrome run passed | Four widths (320/390/768/1180) × normal/slow/failed photographs passed gallery recovery, menu search/categories, event detail/reload/back, phone/map link targets, home navigation and width checks. Browser plugin not available; Playwright fallback. The same run passed stalled image timeout/retry and offline reconnection with no unexpected console/page errors in the viewport matrix. Latest evidence after accessibility/contrast fixes: `trunks-public-quality-mw02go40/results.json` in the temporary evidence parent below. Native Safari normal smoke checks now pass; mobile hardware and Safari network-failure coverage remain outstanding. |
+| Customer gallery and navigation | Complete local Chrome run passed | Four widths (320/390/768/1180) × normal/slow/failed photographs passed gallery recovery, menu search/categories, event detail/reload/back, phone/map link targets, home navigation and width checks. Browser plugin not available; Playwright fallback. The same run passed stalled image timeout/retry and offline reconnection with no unexpected console/page errors in the viewport matrix. Latest Chrome evidence after QA-20: `trunks-public-quality-9e9em8yg/results.json`; WebKit27.2 mobile/touch emulation passes in `trunks-public-quality-n_myhgr0/results.json` in the temporary evidence parent below. Native Safari normal smoke checks now pass; mobile hardware and Safari network-failure coverage remain outstanding. |
 | Public output boundaries and build guard | Passed locally | All 24 customer snapshot files matched built bytes; 55 internal link/image targets returned 200; 16 private route/file probes returned 404. A bounded local HTTP run returned 200 for 200 requests at concurrency 50. Recognizable database credentials, privileged JWTs and secret key patterns were absent in scanned text. Build tests reject private routes, CSVs, backup ZIPs, hidden environment files, secret patterns and symlinks while preserving the prior output. Pattern scanning is not proof that arbitrary secrets can never appear. |
 | Repeated employee shift load | 1,000 completed timecards, 680 earnings reports, 0 duplicates | `TRUNKS_CHECK_PYTHON=/tmp/trunks-pilot-check-env/bin/python bash scripts/check_staff_schema.sh --punch-load 20 20`. Fifty employees, twenty rounds, twenty parallel requests. 2,000 clock-in calls and 2,000 clock-out calls include replays. Each new round signs in afresh. |
 | Load database integrity | Passed | Exact employee-to-role and per-employee shift counts, exact reported amounts and audit counts, no remaining open timecards and no negative durations. |
@@ -1411,11 +1411,26 @@ no unexpected browser errors. The selected employee ID also appears once in
 each PDF page header; an initial verifier assertion omitted that header and was
 corrected after inspecting the actual extracted PDF. It was not a product defect.
 Known synthetic employee PIN sign-in/sign-out also passes without new punches
-or earnings writes. Verification sessions are signed out; user sessions are not
-revoked. No screenshot of the full live employee list was captured, since the
+or earnings writes. Sessions from the successful verification run are explicitly signed out; user
+sessions are not revoked. No screenshot of the full live employee list was captured, since the
 human trial may add data. Only the known synthetic worker was exported.
 
 A separate fifteen-minute, low-frequency HTTPS `/healthz` watch is running.
 Its intermediate200responses do not constitute a completed watch or a cloud
 CPU/memory/capacity measurement. The two long isolated endurance processes
 remain active; no restart was used to apply this presentation-only fix.
+
+
+The post-deployment health watch completed **900.331seconds** with **31samples,
+zero errors**, and a maximum observed HTTPS `/healthz` latency of0.3823seconds.
+Evidence: `trunks-trial-accessibility-deploy-b3_jak6a/health-result.json` and
+`health-samples.jsonl`. This is a bounded health observation, not a stress test,
+Render resource measurement or guarantee of future uptime. The watcher exited
+cleanly; it creates no standing automation. No rollback trigger was observed.
+
+At the separate expanded endurance checkpoint of3,549.87seconds,113cycles have
+created339completed synthetic cards, with12failed scheduled-write recoveries,
+12offline recoveries, zero unexpected browser errors, one database connection,
+no idle transactions and an unchanged original archive. It remains incomplete
+until the requested14,400seconds and final restore comparison. The QA-18 frozen
+profile is also still active, with its documented older wrapper limitation.
