@@ -2,11 +2,14 @@
 
 December 9, 2026 · America/Los_Angeles
 
-**Release decision: NOT READY.** The expanded three-file acceptance specification
-is still in progress. The local results below do not prove deployment readiness,
-four-hour endurance, cross-browser compatibility, or unassisted owner usability.
-Confidence is medium for the tested local staff flows and low for the full
-expanded release scope until the outstanding checks have evidence.
+**Release decision: NOT READY.** The full three-file acceptance specification
+still has unfinished gates, including the actual owner's unassisted walkthrough
+and completed four-hour endurance evidence. The synthetic free owner trial is
+now live, verified on phone/desktop and after a service restart. Current CSV and
+Pride Ledger downloads work; archived weekly files are deliberately disabled
+for this free trial as selected by the user. This is not approval for real staff
+records or a completed full-production release. Confidence is high within the
+named core workflow/report/recovery checks and medium for the full release scope.
 
 ## Current verified results
 
@@ -47,8 +50,8 @@ used by the Supabase integration. Most profiles are local; the separately named 
 | Ten concurrent owner write workflows | 100 workflows / 1,100 requests passed | Ten stored owner sessions × ten rounds: employee creation, PIN setup with access revision, shift assignment, employee punches/earnings, audited correction, and report/CSV review. Exactly 100 completed timecards, 100 earnings reports totaling $1,400, 100 corrections attributed to the ten owners, no duplicate/open/negative records. WSGI p50/p95/p99/max 0.0089/0.4256/0.7733/0.8660 s, 10.85 s total. Evidence: `trunks-owner-workflow-load-f5we2y7o/result.json`. Excludes provider/network/proxy/production capacity. |
 | Public large text and keyboard access | 48 groups and 44 axe scans passed | `trunks-public-readability-3dpx80_z/result.json`: 320/390/768/1180px × 100/200% root text × home/menu/events/gallery/groups, accessible names, reduced-motion check, keyboard menu/gallery focus return and four failed-thumbnail states. Selected WCAG A/AA rules report no violations; image/gradient contrast entries remain marked incomplete and require contextual review. Separate 84-run white-photo contrast checks pass. No unexpected browser errors. This is bounded evidence, not full WCAG conformance. |
 | PDF edge cases | Passed normal and failed-font runs | `trunks-pdf-edges-x9ajku4a/result.json`: 120-character unbroken name, literal HTML/formula-like punctuation, accented text, maximum input amounts, zero versus missing earnings and overnight rows. Both two-page PDFs retain values, cell/row geometry and nonblank pages; an empty filter clears print pages and hides print actions. First page rendered and visually inspected. Provider login alone is stubbed; native viewers/printer remain due. |
-| Hosted public site | Boundaries passed; local public fixes not deployed | Confirmed customer address `https://trunksbar.dev` by user reply. Latest HTTPS probe returns 200 with certificate verification. Sixteen unauthenticated private GET probes return 404; their bodies were never read. Seventeen of 24 customer files now match byte for byte; three calendars have identical fields after line-ending normalization, giving twenty content-equivalent files. Photography CSS/JS and the home/gallery HTML differ from the updated local recovery/accessibility build. Evidence: `trunks-public-deployed-oyt41lvr/result.json`. No hosted writes, credentials or load test. |
-| Live public interactions | Phone and desktop normal flows passed; known viewer recovery gap reproduced | `trunks-public-live-browser-lgye7ypc/result.json`: 390/1180px home/navigation, drink search without prices, event detail/reload/back, phone-link target and gallery next/Escape/focus return all pass with no console/page errors. Browser-only image abortion reproduces the deployed viewer's missing retry control. No production files, contacts or records were changed and no load test was run against the live site. |
+| Hosted public site | Current customer content and boundaries passed | `trunks-public-deployed-8cehdsp4/result.json`: all 24 customer text files content-equivalent (21 byte matches, three calendars normalized); sixteen private probes404. Live phone/desktop and failed-photo recovery pass in `trunks-public-live-browser-wds31x72`. |
+| Live public interactions | Phone/desktop and failed-photo recovery passed | `trunks-public-live-browser-wds31x72/result.json`, 390/1180px, no unexpected browser errors. Client-only failed-image injection; no public content or customer records changed by tests. |
 | Hosted Supabase catalog and advisors | Read-only checks completed | Pilot `nggdfbegihlthuaoiasz` ACTIVE_HEALTHY; all sixteen staff tables have RLS, no anonymous schema access, no anonymous/authenticated SELECT on four credential/session tables, and backend role has no LOGIN/superuser/BYPASSRLS. Advisor security/performance/health checks completed, with no reported security issue and informational performance items. Coverage/correction lock changes are absent from the deployed functions/migration history. Evidence: `/tmp/trunks-hosted-audit.8dvt0q/configuration.json`. No employee rows, credentials or hosted data changes. Data API schema setting returned null, so exposure settings remain unverified. |
 | Release dependency resolution and advisories | Passed bounded checks | Current test environment `pip check` has no broken requirements. A non-installing Python 3.13/Linux x86_64 wheel resolution succeeds for the declared Render target and twelve resolved packages. OSV returned no known advisory for those exact twelve package versions on December 9. Evidence: `/tmp/trunks-render-dependency-resolution.txt` and `/tmp/trunks-dependency-advisories.json`. This is neither a hosted build nor a native browser/OS/PostgreSQL binary vulnerability audit. [OSV batch API reference](https://google.github.io/osv.dev/post-v1-querybatch/). |
 
@@ -179,9 +182,9 @@ These are unfinished requirements, not passing checks or confirmed defects.
 | Differential reports | The 500-record golden dataset matches the named surfaces, including employee-history timestamps/role/total. After report precision changed, `trunks-golden-reports-qhy0mnpm` reconfirmed all 500 rows, 200 corrections, full PDF, restored CSV and 100 filtered PDF overlaps. Empty, failed-font and long-name/max-amount PDF cases now pass; native Preview now passes; Acrobat remains unverified; the one-page HP OfficeJet8015e physical print passed with user confirmation. |
 | Scheduled archive metadata | Private per-week journals now record idempotency key, attempts, pending/failed/completed state, timestamps, filename, row count and SHA-256. Owner status/retry/download works in the local browser and actual process-interruption recovery passed. Verify the deployment uses durable shared private storage for web and scheduler. Legacy files without journals retain their older validation path until recovered/upgraded; this is not hosted Supabase Storage. |
 | Recovery | Isolated restoration matches all persisted golden rows, audit history, schedules, earnings and regenerated CSV. Two archive/journal/checkpoint volume restores pass. A separate 100-repeat fixture proves interrupted/repeated database restore, backup/correction consistency, restored-login source isolation and a fresh restored Owner Console/Pride Ledger. Native Preview passes a normal ledger smoke check; Acrobat, hosted Auth restoration and managed Supabase restore remain unverified. The running soak will compare its final restored dataset at completion. |
-| Security | Current offline source review completed across six authority/publication/reporting surfaces with no reportable vulnerability established. It had one reviewer and makes no exhaustive file-coverage or deployment claim. Still run the full runtime resource/role matrix and verify actual exposed schemas, proxy/TLS, grants, logs and private storage on the intended release deployment. See source scan below. |
+| Security | Six-surface sealed source review and 127-check local role matrix retain their scoped evidence. Actual branch Auth/Data API and parent anonymous probes passed; thirteen deployed staff denial probes also passed. Later managed diff launch failed before creating a scan. Full production deployment configuration and operations remain separate from the tested synthetic trial. |
 | Mutation coverage | Seven serializer and ten workflow/browser/PDF mutants are detected. These demonstrate sensitivity to seventeen selected defects, not exhaustive mutation coverage. |
-| Deployment | Current staff build, permanent owner enrollment, production isolation/configuration, backup/rollback and public host verification remain open. |
+| Deployment | The free synthetic staff trial is live; actual hosted PINs, punches, tips, reports, boundaries and restart persistence passed. Real-staff production isolation/operation, scheduled archive hosting and owner usability remain separate open gates. |
 | Hardware | The real ACR122U/card now passes the isolated legacy local workflow with a new test employee. The PIN-only Supabase pilot still needs its physical-reader integration. On-site iMac, physical fob and QR tests remain separate; the HP one-page paper test passed. |
 
 ## Reproduction
@@ -1038,3 +1041,19 @@ browser regenerated the two-page ledger with the three expected employee codes
 and exact $199,999,999.98 total. Normal/failed-font geometry, literal text, maximum
 amounts, zero/blank values and empty-filter print states also pass. No user's
 interactive browser was attached to or crashed by this test.
+
+
+## Render Pro verification requested by the user
+
+Read-only Render UI inspection confirms **My Workspace — PRO**. The selected
+`trunks-staff-pilot` service independently shows **Free, $0/month, 0.1CPU,
+512MB RAM** on its Compute page. No subscription or compute setting was changed
+by this check. The Free service still sleeps and does not support a persistent
+disk; the workspace's Pro status does not itself demonstrate paid compute for
+this service. Safe receipt: `trunks-live-owner-trial-ydu1w3r0/render-plan-check.json`.
+The earlier free trial choice and disabled archived reports remain in effect.
+
+A fresh local bridge probe returned200 with state`waiting`: the reader bridge is
+online but no card was detected at this latest check. This does not undo the
+previous real-card enrollment and clock-in/out proof in the isolated local
+station; it also does not establish NFC support on the hosted PIN-only pilot.
