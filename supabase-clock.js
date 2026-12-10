@@ -434,7 +434,8 @@
       while (Date.now() < deadline && !token) {
         let response;
         try {
-          response = await fetch('http://127.0.0.1:8765/scan', {
+          const localKiosk = location.hostname === '127.0.0.1' && location.pathname === '/clock';
+          response = await fetch(localKiosk ? '/scan' : 'http://127.0.0.1:8765/scan', {
             cache: 'no-store', signal: AbortSignal.timeout(2500),
           });
         } catch {

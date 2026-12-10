@@ -13,6 +13,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
 from urllib.parse import parse_qs, urlsplit
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 from team_clock import badge_digest
 
@@ -134,10 +136,67 @@ def issue_qr(db_path, member, output):
 def create_server(reader, origin, port):
     # The same USB reader can be reached from multiple browser tabs. Never queue another hardware call behind a stalled one.
     scan_lock = Lock()
+    team_post = re.compile(
+        r'/api/staff/team/(?:setup|sign-in|nfc-sign-in|sign-out|clock-in|coverage'
+        r'|clock-out/[0-9a-fA-F-]{36}|coverage/[0-9a-fA-F-]{36}/(?:response|withdraw))\Z'
+    )
+    public_asset = re.compile(r'/assets/[A-Za-z0-9._-]+\Z')
 
     class Handler(BaseHTTPRequestHandler):
+        def local_origin(self):
+            return f'http://127.0.0.1:{self.server.server_port}'
+
+        def valid_host(self):
+            return self.headers.get('Host') == f'127.0.0.1:{self.server.server_port}'
+
+        def send_data(self, status, payload, content_type):
+            self.send_response(status)
+            self.send_header('Content-Type', content_type)
+            self.send_header('Content-Length', str(len(payload)))
+            self.send_header('Cache-Control', 'private, no-store')
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            self.send_header('Referrer-Policy', 'no-referrer')
+            if content_type.startswith('text/html'):
+                self.send_header('Content-Security-Policy',
+                                 "default-src 'self'; script-src 'self'; connect-src 'self'; "
+                                 "style-src 'self'; object-src 'none'; base-uri 'none'; "
+                                 "frame-ancestors 'none'; form-action 'self'")
+                self.send_header('X-Frame-Options', 'DENY')
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def proxy(self, path, method='GET', body=None):
+            headers = {'Accept-Encoding': 'identity'}
+            if method == 'POST':
+                headers['Content-Type'] = 'application/json'
+                authorization = self.headers.get('Authorization', '')
+                if authorization:
+                    headers['Authorization'] = authorization
+            elif path == '/api/staff/team/status':
+                authorization = self.headers.get('Authorization', '')
+                if authorization:
+                    headers['Authorization'] = authorization
+            request = Request(origin + path, data=body, headers=headers, method=method)
+            try:
+                with urlopen(request, timeout=15) as upstream:
+                    status, payload = upstream.status, upstream.read(2_000_001)
+                    content_type = upstream.headers.get('Content-Type', 'application/octet-stream')
+            except HTTPError as error:
+                with error:
+                    status, payload = error.code, error.read(2_000_001)
+                    content_type = error.headers.get('Content-Type', 'application/json')
+            except (URLError, TimeoutError):
+                self.send_data(502, b'{"error":"Staff server unavailable. Use your PIN after reconnecting."}',
+                               'application/json')
+                return
+            if len(payload) > 2_000_000:
+                self.send_data(502, b'{"error":"Staff server response too large."}', 'application/json')
+                return
+            self.send_data(status, payload, content_type)
+
         def do_OPTIONS(self):
-            if (urlsplit(self.path).path != '/scan'
+            if (not self.valid_host()
+                    or urlsplit(self.path).path != '/scan'
                     or self.headers.get('Origin') != origin
                     or self.headers.get('Access-Control-Request-Method') != 'GET'):
                 self.send_response(403)
@@ -154,11 +213,29 @@ def create_server(reader, origin, port):
             self.end_headers()
 
         def do_GET(self):
-            if urlsplit(self.path).path != '/scan':
+            if not self.valid_host():
+                self.send_error(403)
+                return
+            path = urlsplit(self.path).path
+            if path == '/clock':
+                self.proxy('/api/staff/team/clock')
+                return
+            if path in ('/supabase-clock.js', '/style.css', '/assets/favicon.svg') or public_asset.fullmatch(path):
+                self.proxy(path)
+                return
+            if path == '/api/staff/team/status':
+                if self.headers.get('Sec-Fetch-Site') != 'same-origin':
+                    self.send_error(403)
+                    return
+                self.proxy(path)
+                return
+            if path != '/scan':
                 self.send_error(404)
                 return
             requester = self.headers.get('Origin')
-            if requester != origin:
+            local_kiosk = (requester in (None, self.local_origin())
+                           and self.headers.get('Sec-Fetch-Site') == 'same-origin')
+            if requester != origin and not local_kiosk:
                 self.send_response(403)
                 self.send_header('Content-Type', 'application/json')
                 self.send_header('Cache-Control', 'no-store')
@@ -187,10 +264,31 @@ def create_server(reader, origin, port):
                 self.send_response(503)
             self.send_header('Content-Type', 'application/json')
             self.send_header('Cache-Control', 'no-store')
-            self.send_header('Access-Control-Allow-Origin', origin)
+            self.send_header('Access-Control-Allow-Origin', requester or self.local_origin())
             self.send_header('Vary', 'Origin')
             self.end_headers()
             self.wfile.write(payload)
+
+        def do_POST(self):
+            if (not self.valid_host()
+                    or self.headers.get('Origin') != self.local_origin()
+                    or self.headers.get('Sec-Fetch-Site') != 'same-origin'
+                    or self.headers.get('Content-Type', '').split(';')[0] != 'application/json'):
+                self.send_error(403)
+                return
+            path = urlsplit(self.path).path
+            if not team_post.fullmatch(path):
+                self.send_error(404)
+                return
+            try:
+                length = int(self.headers.get('Content-Length', '0'))
+            except ValueError:
+                self.send_error(400)
+                return
+            if not 0 < length <= 64_000:
+                self.send_error(413)
+                return
+            self.proxy(path, 'POST', self.rfile.read(length))
 
     return ThreadingHTTPServer(('127.0.0.1', port), Handler)
 
@@ -229,7 +327,7 @@ def main():
     else:
         if not args.origin or urlsplit(args.origin).path not in ('', '/'):
             parser.error('--origin must be the exact website origin')
-        print(f'ACR122U bridge listening on 127.0.0.1:{args.port} for {args.origin}')
+        print(f'ACR122U kiosk ready at http://127.0.0.1:{args.port}/clock (staff server: {args.origin})')
         serve(reader, args.origin.rstrip('/'), args.port)
 
 

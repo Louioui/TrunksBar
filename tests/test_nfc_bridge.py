@@ -2,6 +2,7 @@
 import json
 import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -19,6 +20,81 @@ class FakeReader:
 
 
 class BridgeHttpTest(unittest.TestCase):
+    def test_local_kiosk_proxies_only_team_clock_calls(self):
+        seen = []
+
+        class StaffServer(BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append(('GET', self.path, self.headers.get('Authorization')))
+                payload = b'<html><script src="/supabase-clock.js"></script></html>' if self.path.endswith('/clock') else b'{}'
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/html' if self.path.endswith('/clock') else 'application/json')
+                self.send_header('Content-Length', str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def do_POST(self):
+                seen.append(('POST', self.path, self.headers.get('Authorization')))
+                self.rfile.read(int(self.headers['Content-Length']))
+                payload = b'{"token":"synthetic"}'
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def log_message(self, *_args):
+                pass
+
+        upstream = ThreadingHTTPServer(('127.0.0.1', 0), StaffServer)
+        upstream_thread = threading.Thread(target=upstream.serve_forever, daemon=True)
+        upstream_thread.start()
+        self.addCleanup(upstream_thread.join, 2)
+        self.addCleanup(upstream.server_close)
+        self.addCleanup(upstream.shutdown)
+        reader = FakeReader()
+        reader.uid = '04A1B2C3'
+        server = create_server(reader, f'http://127.0.0.1:{upstream.server_port}', 0)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 2)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        local = f'http://127.0.0.1:{server.server_port}'
+
+        with urlopen(local + '/clock') as response:
+            self.assertEqual(response.status, 200)
+            self.assertIn("connect-src 'self'", response.headers['Content-Security-Policy'])
+            self.assertIn(b'/supabase-clock.js', response.read())
+        with urlopen(Request(local + '/scan', headers={'Sec-Fetch-Site': 'same-origin'})) as response:
+            self.assertEqual(json.load(response)['credential'], 'ACR122U-04A1B2C3')
+        with urlopen(Request(local + '/api/staff/team/status', headers={
+            'Sec-Fetch-Site': 'same-origin', 'Authorization': 'Bearer synthetic',
+        })) as response:
+            self.assertEqual(response.status, 200)
+        with urlopen(Request(local + '/api/staff/team/nfc-sign-in', data=b'{}', headers={
+            'Origin': local, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
+        })) as response:
+            self.assertEqual(json.load(response), {'token': 'synthetic'})
+        self.assertEqual(seen, [
+            ('GET', '/api/staff/team/clock', None),
+            ('GET', '/api/staff/team/status', 'Bearer synthetic'),
+            ('POST', '/api/staff/team/nfc-sign-in', None),
+        ])
+        for request in (
+            Request(local + '/api/staff/owner/overview', data=b'{}', headers={
+                'Origin': local, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
+            }),
+            Request(local + '/api/staff/team/nfc-sign-in', data=b'{}', headers={
+                'Origin': 'https://other.example', 'Sec-Fetch-Site': 'cross-site', 'Content-Type': 'application/json',
+            }),
+        ):
+            with self.assertRaises(HTTPError) as blocked:
+                urlopen(request)
+            self.addCleanup(blocked.exception.close)
+            self.assertIn(blocked.exception.code, (403, 404))
+        self.assertEqual(len(seen), 3)
+
     def test_a_slow_hardware_read_does_not_queue_a_second_read(self):
         entered, release = threading.Event(), threading.Event()
 
