@@ -62,6 +62,10 @@ class StaffHostingTests(unittest.TestCase):
 
     def test_staff_pages_assets_health_and_https_enforcement(self):
         client = self.load()
+        self.assertEqual(client.get('/', base_url='https://team.trunksbar.dev').location,
+                         '/api/staff/team/clock')
+        self.assertEqual(client.get('/', base_url='https://owner.trunksbar.dev').location,
+                         '/api/staff/owner/console')
         response = client.get('/', base_url='https://localhost')
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.location, '/api/staff/owner/console')

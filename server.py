@@ -691,7 +691,8 @@ def retry_inquiry_mail(limit):
 def protect():
     if STAFF_ONLY:
         if request.path == '/' and request.method in ('GET', 'HEAD'):
-            return redirect('/api/staff/owner/console', 302)
+            dashboard = '/api/staff/team/clock' if request.host.split(':', 1)[0].lower() == 'team.trunksbar.dev' else '/api/staff/owner/console'
+            return redirect(dashboard, 302)
         staff_static = {'/style.css', '/supabase-owner.css', '/supabase-owner.js', '/supabase-clock.js'}
         if (request.blueprint != 'supabase_staff' and request.endpoint != 'staff_health'
                 and request.endpoint not in ('asset', 'staff_app_asset') and request.path not in staff_static):

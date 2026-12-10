@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from nfc_bridge import MacReader, credential  # noqa: E402
 
 
-PILOT = "https://trunks-staff-pilot.onrender.com"
+PILOT = "https://owner.trunksbar.dev"
 
 
 class NoRedirects(HTTPRedirectHandler):
