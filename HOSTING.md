@@ -74,7 +74,7 @@ one paid Starter web service and a 1 GB persistent disk. Review Render's current
 monthly quote before provisioning. The domain registration stays at Vercel.
 
 1. Import `https://github.com/Louioui/TrunksBar` as a Render Blueprint on `Master`.
-2. Enter a new private 8–12 digit `TRUNKS_OWNER_PIN` when prompted. Do not reuse
+2. Enter a new private 7–12 digit `TRUNKS_OWNER_PIN` when prompted. Do not reuse
    the development PIN posted in chat. The production database starts fresh;
    local preview data is not uploaded.
 3. Deploy and confirm the service becomes healthy. Keep one service instance;

@@ -118,7 +118,7 @@ verification. Permanent enrollment and web deployment are separate steps.
 flask --app server reset-staff-owner-pin
 ```
 
-The command prompts privately for a randomly chosen 10–12 digit PIN. It saves
+The command prompts privately for a randomly chosen 7–12 digit PIN. It saves
 a salted hash and revokes previous Owner Console sessions in one transaction.
 Keep the administrator connection in the operator shell. The running web
 service only needs its dedicated staff database login. The weekly CSV job

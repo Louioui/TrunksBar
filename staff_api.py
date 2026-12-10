@@ -88,7 +88,7 @@ def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive
             if owner_pin_only:
                 pin = data.get("pin")
                 if set(data) != {"pin"} or not isinstance(pin, str) or not OWNER_PIN.fullmatch(pin):
-                    return jsonify(error="Enter your 10- to 12-digit owner PIN."), 400
+                    return jsonify(error="Enter your 7- to 12-digit owner PIN."), 400
                 token = owner_auth.sign_in_with_pin(pin)
             else:
                 email, password = data.get("email"), data.get("password")

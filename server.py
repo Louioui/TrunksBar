@@ -324,10 +324,10 @@ STAFF_ONLY = os.environ.get('TRUNKS_STAFF_ONLY') == '1'
 if STAFF_ONLY and os.environ.get('TRUNKS_SUPABASE_API') != '1':
     raise RuntimeError('Staff-only hosting requires the Supabase staff API.')
 app.secret_key = secret('session-key')
-OWNER_PIN_PATTERN = re.compile(r'[0-9]{8,12}')
+OWNER_PIN_PATTERN = re.compile(r'[0-9]{7,12}')
 configured_owner_pin = os.environ.get('TRUNKS_OWNER_PIN')
 if configured_owner_pin and not OWNER_PIN_PATTERN.fullmatch(configured_owner_pin):
-    raise ValueError('TRUNKS_OWNER_PIN must be 8–12 digits.')
+    raise ValueError('TRUNKS_OWNER_PIN must be 7–12 digits.')
 legacy_pin = os.environ.get('TRUNKS_PASSWORD', '')
 OWNER_PIN = configured_owner_pin or (legacy_pin if OWNER_PIN_PATTERN.fullmatch(legacy_pin) else
                                     secret('owner-pin', lambda: f'{secrets.randbelow(10**10):010d}'))
@@ -383,7 +383,7 @@ if os.environ.get('TRUNKS_SUPABASE_API') == '1':
             raise click.ClickException('The administrator connection must match the configured staff project.') from None
         pin = click.prompt('New staff owner PIN', hide_input=True, confirmation_prompt=True)
         if not STAFF_OWNER_PIN.fullmatch(pin):
-            raise click.ClickException('Use a randomly chosen owner PIN of 10 to 12 digits.')
+            raise click.ClickException('Use a randomly chosen owner PIN of 7 to 12 digits.')
         admin_repository = StaffRepository(
             admin_url, pin_lookup_key=os.environ['TRUNKS_STAFF_PIN_LOOKUP_KEY'].encode('utf-8'),
         )
@@ -565,7 +565,7 @@ def staff_notice_redirect(section, message, error=False):
 def reset_owner_pin():
     pin = click.prompt('New owner PIN', hide_input=True, confirmation_prompt=True)
     if not OWNER_PIN_PATTERN.fullmatch(pin):
-        raise click.ClickException('Use 8–12 digits.')
+        raise click.ClickException('Use 7–12 digits.')
     hashed = generate_password_hash(pin)
     fd, temp_path = tempfile.mkstemp(dir=STATE)
     pending = Path(temp_path)

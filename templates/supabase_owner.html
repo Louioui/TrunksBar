@@ -16,7 +16,7 @@
     <form id="owner-login" method="post">
       {% if owner_pin_only %}
       <label>Owner PIN
-        <input type="password" inputmode="numeric" name="pin" pattern="[0-9]{10,12}" minlength="10" maxlength="12" autocomplete="off" required>
+        <input type="password" inputmode="numeric" name="pin" pattern="[0-9]{7,12}" minlength="7" maxlength="12" autocomplete="off" required>
       </label>
       {% else %}
       <label>Owner email <input type="email" name="email" autocomplete="username" required></label>

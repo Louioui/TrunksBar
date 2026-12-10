@@ -14,7 +14,7 @@ from uuid import UUID
 from werkzeug.security import check_password_hash
 
 OWNER_SESSION = re.compile(r"own_[A-Za-z0-9_-]{43}")
-OWNER_PIN = re.compile(r"[0-9]{10,12}")
+OWNER_PIN = re.compile(r"[0-9]{7,12}")
 
 
 @dataclass(frozen=True)

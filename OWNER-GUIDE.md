@@ -6,7 +6,7 @@ The release test decision and remaining launch work are recorded in [RELEASE-REA
 
 ## Owner sign-in and employee access
 
-Use the owner PIN supplied privately by Trunks IT. Owner PINs have 10–12 digits; employee personal PINs have 6–12 digits. Staff never need the owner's PIN.
+Use the owner PIN supplied privately by Trunks IT. Owner PINs have 7–12 digits; employee personal PINs have 6–12 digits. Staff never need the owner's PIN.
 
 Under **Employees**, enter the employee's name, ID and role, then select **Add employee**. A personal PIN can be set directly or the owner can give the employee a private setup code. On Team Clock, the employee opens **Set up your PIN** and chooses their PIN before the code expires. A setup code lasts 24 hours and can be used once.
 
