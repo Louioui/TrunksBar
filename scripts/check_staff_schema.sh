@@ -364,6 +364,16 @@ check_export_ui(f"host={os.environ['TRUNKS_CHECK_SOCKET']} dbname=postgres")
 PY
 fi
 
+if [[ "${1:-}" == "--combined-recovery" ]]; then
+    TRUNKS_CHECK_SOCKET="$scratch" TRUNKS_COMBINED_COUNT="${2:-100}" "${TRUNKS_CHECK_PYTHON:-python3}" - <<'PY'
+import os
+import sys
+sys.path.insert(0, "tests")
+from staff_combined_recovery_fixture import check_combined_recovery
+check_combined_recovery(os.environ['TRUNKS_CHECK_SOCKET'],int(os.environ['TRUNKS_COMBINED_COUNT']))
+PY
+fi
+
 if [[ "${1:-}" == "--restore-chaos" ]]; then
     TRUNKS_CHECK_SOCKET="$scratch" TRUNKS_RESTORE_RACES="${2:-100}" "${TRUNKS_CHECK_PYTHON:-python3}" - <<'PY'
 import os

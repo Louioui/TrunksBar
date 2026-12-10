@@ -1081,3 +1081,54 @@ Pride Ledger and sign out. The PIN is available only in the private local
 Application Support sign-in file. The user was asked to report task outcomes
 and points of confusion. Availability and handoff do not establish usability;
 the actual owner's results remain pending.
+
+
+## Mobile Safari simulator attempt — partial evidence
+
+`trunks-mobile-safari-SWJOND/result.json` records a separate temporary iPhone18Pro
+with iOS27.0 and real Mobile Safari. The live customer homepage rendered its
+header/navigation, hero, happy hour and contact actions; the local customer home
+also eventually rendered. Screenshots show actual simulator frames in serve-sim.
+This does not establish interaction, recovery or console-health passes.
+
+First startup required 128 seconds of runtime migration. URL-open commands
+timed out, with some navigation appearing later. Runtime accessibility snapshots
+exposed Safari controls but not the web-page controls; mirror clicks/native text
+input did not produce timely confirmable transitions, and a DeviceHub AX query
+failed. These are harness/environment limits, not an established customer bug.
+The mirror terminal exited with its scoped helper cleanup, the temporary
+simulator was shut down and deleted, and its temporary tool profile was cleared.
+Existing simulator devices/data were left alone. Mobile Safari workflow and
+network-failure coverage therefore remain open.
+
+Simulator initialization overlapped the ongoing local endurance measurements;
+these timings include other host activity and are not dedicated-machine or
+Render performance estimates. Neither endurance process was restarted.
+
+
+## Five-way backup/report/write concurrency
+
+`trunks-combined-recovery-1cjpqhx_/result.json` passes 100 barrier-started rounds
+of real pg_dump, a real HTTP CSV request, Chromium report refresh/Pride Ledger
+generation, an owner correction, and an employee's manual-earnings checkout.
+`intervals.json` proves all five measured operations actually overlap in every
+round. Each restored backup is a consistent before/after snapshot: correction
+count matches the corrected punch, and a closed barback card always has its
+exact $1.25 report while an open one has none. Backed-up sessions are excluded.
+The live source has one intended checkout and one audited correction per round.
+
+The independent CSV checks admit only the valid adjacent correction/checkout
+states. Browser hours and POS/cash/barback summaries, PDF row counts, hours and
+earnings match the exact response used by that browser, rather than a later
+request that could observe a newer state. All 100 checksum checks preserve the one original completed archive; no new archive is generated
+from the subsequently changed source. There are no unexpected browser errors.
+These 100 five-way rounds supplement the sixteen pairwise families; earlier
+smoke and less strict rehearsal runs are not additional acceptance repetitions.
+
+Runner: `TRUNKS_CHECK_PYTHON=/tmp/trunks-pilot-check-env/bin/python bash scripts/check_staff_schema.sh --combined-recovery 100`.
+The first smoke harness mistakenly clicked **Refresh overview** while waiting
+for a report response; that action correctly refreshes only the overview. The
+fixture now uses **Apply filters**. This was a harness assumption, not a product
+regression. The final run includes the strengthened exact summary assertions.
+Actual Supabase provider login and hosted capacity are outside this local
+PostgreSQL/HTTP/Chromium profile. No product runtime files changed.
