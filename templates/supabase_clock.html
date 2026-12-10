@@ -16,9 +16,15 @@
       <label>Personal PIN
         <input name="pin" type="password" inputmode="numeric" autocomplete="off" pattern="[0-9]{6,12}" minlength="6" maxlength="12" aria-describedby="pin-help" required>
       </label>
-      <p id="pin-help">Enter your 6–12 digit PIN. Card, keyfob, and QR readers are unavailable on this pilot screen.</p>
+      <p id="pin-help">Enter your 6–12 digit PIN. You can also tap an assigned NFC card or keyfob.</p>
       <button class="btn primary">Sign in with PIN</button>
     </form>
+    <section id="clock-nfc" aria-labelledby="clock-nfc-title">
+      <h2 id="clock-nfc-title">Tap card or keyfob</h2>
+      <p>Use the reader connected to this Mac. Your card or keyfob signs you in directly.</p>
+      <button type="button" class="btn" id="clock-nfc-scan">Start NFC scan</button>
+      <p id="clock-nfc-status" role="status" aria-live="polite"></p>
+    </section>
     <details id="clock-pin-setup">
       <summary>Set up your PIN</summary>
       <form id="clock-setup-form" method="post">

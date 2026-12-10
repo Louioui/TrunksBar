@@ -44,6 +44,8 @@ grant usage on schema auth to authenticated;
 \i supabase/staff-employee-setup.sql
 \i supabase/staff-employee-setup.sql
 \i supabase/staff-backend-role.sql
+\i supabase/migrations/20261210082141_trunks_staff_live_nfc.sql
+\i supabase/migrations/20261210082141_trunks_staff_live_nfc.sql
 \i supabase/staff-extension-schema.sql
 \i supabase/staff-owner-sessions.sql
 \i supabase/staff-owner-sessions.sql
@@ -203,6 +205,17 @@ begin
 end $$;
 SQL
 echo "Staff schema replay, row isolation, coverage, corrections, and schedule changes passed."
+
+if [[ "${1:-}" == "--live-nfc" ]]; then
+    TRUNKS_CHECK_SOCKET="$scratch" "${TRUNKS_CHECK_PYTHON:-python3}" - <<'PY'
+import os
+import sys
+sys.path.insert(0, "tests")
+from staff_live_nfc_fixture import check_live_nfc
+
+check_live_nfc(f"host={os.environ['TRUNKS_CHECK_SOCKET']} dbname=postgres")
+PY
+fi
 
 if [[ "${1:-}" == "--restore-check" ]]; then
     TRUNKS_CHECK_SOCKET="$scratch" "${TRUNKS_CHECK_PYTHON:-python3}" - <<'PY'

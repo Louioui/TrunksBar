@@ -10,6 +10,7 @@ end $$;
 grant usage on schema trunks_staff to trunks_staff_backend;
 grant select on all tables in schema trunks_staff to trunks_staff_backend;
 grant insert on trunks_staff.employees, trunks_staff.employee_pin_credentials,
+    trunks_staff.employee_credentials,
     trunks_staff.employee_sessions, trunks_staff.pin_attempt_windows, trunks_staff.timecards,
     trunks_staff.tip_reports, trunks_staff.schedules, trunks_staff.coverage_requests,
     trunks_staff.notifications, trunks_staff.audit_events to trunks_staff_backend;
@@ -21,6 +22,7 @@ grant delete on trunks_staff.employee_sessions to trunks_staff_backend;
 -- PostgreSQL row locks need an UPDATE grant on at least one column.
 grant update (id) on trunks_staff.owner_users, trunks_staff.employee_credentials
     to trunks_staff_backend;
+grant update (disabled_at) on trunks_staff.employee_credentials to trunks_staff_backend;
 grant execute on all functions in schema trunks_staff to trunks_staff_backend;
 
 do $$

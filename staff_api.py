@@ -14,7 +14,8 @@ from psycopg.errors import UniqueViolation
 from staff_auth import OWNER_PIN, OWNER_SESSION, OwnerAuthRateLimited, OwnerAuthUnavailable
 from staff_repository import (
     ClockInSessionStale, CoverageOfferChanged, CoverageOfferUnavailable, DemoBadgeDisabled,
-    EarningsReportUnconfirmed, EmployeeAccessChanged, SETUP_ALPHABET,
+    EarningsReportUnconfirmed, EmployeeAccessChanged, NfcBadgeAlreadyAssigned,
+    NfcBadgeDisabled, NfcBadgeRateLimited, SETUP_ALPHABET,
 )
 from staff_reports import (
     PACIFIC, list_weekly_archives, list_weekly_export_jobs, previous_week, read_weekly_archive,
@@ -333,6 +334,73 @@ def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive
         if token is None:
             return jsonify(error="Unable to sign in. Check your PIN or try again shortly."), 401
         return jsonify(token=token)
+
+    @api.post("/team/nfc-sign-in")
+    def team_nfc_sign_in():
+        data = request.get_json(silent=True)
+        credential = data.get("credential") if isinstance(data, dict) else None
+        if not isinstance(credential, str) or not re.fullmatch(r"ACR122U-(?:[0-9A-F]{2}){4,10}", credential):
+            return jsonify(error="Tap a card or keyfob on the reader."), 400
+        try:
+            token = repository.sign_in_with_nfc_badge(
+                credential, client_address=request.remote_addr or "unknown"
+            )
+        except NfcBadgeRateLimited:
+            return jsonify(error="Too many unrecognized scans. Wait a minute or use your PIN."), 429
+        except NfcBadgeDisabled:
+            return jsonify(error="This badge is disabled. Use your PIN or contact Trunks support."), 403
+        except DatabaseError:
+            return jsonify(error="Card sign-in is temporarily unavailable. Use your PIN."), 503
+        if token is None:
+            return jsonify(error="Badge not recognized. Try again or use your PIN."), 401
+        return jsonify(token=token)
+
+    @api.post("/owner/technician/nfc/<uuid:employee_id>")
+    def technician_enroll_nfc(employee_id):
+        token = owner_bearer()
+        if token is None:
+            return jsonify(error="Owner sign-in required."), 401
+        data = request.get_json(silent=True)
+        kind = data.get("kind") if isinstance(data, dict) else None
+        credential = data.get("credential") if isinstance(data, dict) else None
+        if kind not in ("NFC_CARD", "NFC_KEYFOB") or not isinstance(credential, str) or not re.fullmatch(
+            r"ACR122U-(?:[0-9A-F]{2}){4,10}", credential
+        ):
+            return jsonify(error="Choose a card or keyfob and scan it."), 400
+        try:
+            owner = owner_auth.resolve_owner(token)
+            if owner is None:
+                return jsonify(error="Owner sign-in required."), 401
+            result = repository.enroll_nfc_badge(owner[0], employee_id, kind, credential)
+        except NfcBadgeAlreadyAssigned:
+            return jsonify(error="This badge is already assigned or retired. Use a different badge."), 409
+        except UniqueViolation:
+            return jsonify(error="This badge was assigned by another request. Try a different badge."), 409
+        except (OwnerAuthUnavailable, DatabaseError):
+            return jsonify(error="Could not confirm badge enrollment. Check status before trying again."), 503
+        if result is None:
+            return jsonify(error="Active employee not found."), 404
+        return jsonify(status=result)
+
+    @api.post("/owner/technician/nfc/<uuid:employee_id>/disable")
+    def technician_disable_nfc(employee_id):
+        token = owner_bearer()
+        if token is None:
+            return jsonify(error="Owner sign-in required."), 401
+        data = request.get_json(silent=True)
+        kind = data.get("kind") if isinstance(data, dict) else None
+        if kind not in ("NFC_CARD", "NFC_KEYFOB"):
+            return jsonify(error="Choose a card or keyfob."), 400
+        try:
+            owner = owner_auth.resolve_owner(token)
+            if owner is None:
+                return jsonify(error="Owner sign-in required."), 401
+            changed = repository.disable_nfc_badge(owner[0], employee_id, kind)
+        except (OwnerAuthUnavailable, DatabaseError):
+            return jsonify(error="Could not confirm badge disablement. Check status before trying again."), 503
+        if changed is None:
+            return jsonify(error="Employee not found."), 404
+        return jsonify(status="disabled" if changed else "already_disabled")
 
     if enable_simulation:
         @api.post("/team/demo-sign-in")

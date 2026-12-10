@@ -490,7 +490,8 @@ create table if not exists trunks_staff.employee_sessions (
     employee_id uuid not null references trunks_staff.employees(id),
     clock_in_receipt uuid references trunks_staff.timecards(id),
     sign_in_source text not null check (sign_in_source in (
-        'PIN','SIMULATED_NFC_CARD','SIMULATED_NFC_KEYFOB','SIMULATED_QR_BADGE'
+        'PIN','SIMULATED_NFC_CARD','SIMULATED_NFC_KEYFOB','SIMULATED_QR_BADGE',
+        'NFC_CARD','NFC_KEYFOB','QR_BADGE'
     )),
     created_at timestamptz not null default now(),
     expires_at timestamptz not null,

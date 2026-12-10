@@ -25,6 +25,18 @@ class DemoBadgeDisabled(RuntimeError):
     """The matched simulated badge cannot issue a Team Clock session."""
 
 
+class NfcBadgeDisabled(RuntimeError):
+    """The matched physical badge has been disabled."""
+
+
+class NfcBadgeAlreadyAssigned(RuntimeError):
+    """The physical badge belongs to another employee or was retired."""
+
+
+class NfcBadgeRateLimited(RuntimeError):
+    """Too many unrecognized scans from this kiosk."""
+
+
 class ClockInSessionStale(RuntimeError):
     """A shift closed since this employee session began."""
 
@@ -451,6 +463,137 @@ class StaffRepository:
         if status == "disabled":
             raise DemoBadgeDisabled
         return token if status == "accepted" else None
+
+    def _nfc_lookup(self, credential: str) -> str:
+        return hmac.digest(
+            self._pin_lookup_key, b"trunks-physical-nfc:" + credential.encode("ascii"), "sha256"
+        ).hex()
+
+    def enroll_nfc_badge(self, owner_id: UUID, employee_id: UUID, kind: str, credential: str) -> str | None:
+        """Replace one badge type atomically. A retired physical UID is never reassigned."""
+        if kind not in ("NFC_CARD", "NFC_KEYFOB"):
+            raise ValueError("Invalid NFC badge type")
+        digest = self._nfc_lookup(credential)
+        with psycopg.connect(self._database_url, **self._connection_options) as connection:
+            employee = connection.execute(
+                """select e.organization_id from trunks_staff.employees e
+                   join trunks_staff.owner_users o on o.organization_id = e.organization_id
+                   where o.id = %s and o.active and e.id = %s and e.active for update of e""",
+                (owner_id, employee_id),
+            ).fetchone()
+            if employee is None:
+                return None
+            existing = connection.execute(
+                """select employee_id, credential_type, disabled_at from trunks_staff.employee_credentials
+                   where credential_token_hash = %s for update""", (digest,),
+            ).fetchone()
+            if existing is not None:
+                if existing[0] != employee_id or existing[1] != kind or existing[2] is not None:
+                    raise NfcBadgeAlreadyAssigned
+                return "already_assigned"
+            connection.execute(
+                """update trunks_staff.employee_credentials set disabled_at = now()
+                   where employee_id = %s and credential_type = %s and disabled_at is null""",
+                (employee_id, kind),
+            )
+            connection.execute(
+                """insert into trunks_staff.employee_credentials
+                   (employee_id, credential_type, credential_token_hash) values (%s, %s, %s)""",
+                (employee_id, kind, digest),
+            )
+            connection.execute(
+                """insert into trunks_staff.audit_events
+                   (organization_id, actor_type, actor_owner_id, action, entity_type, entity_id, metadata)
+                   values (%s, 'owner', %s, 'nfc_badge_enrolled', 'employee', %s,
+                           jsonb_build_object('kind', %s::text))""",
+                (employee[0], owner_id, employee_id, kind),
+            )
+            return "enrolled"
+
+    def disable_nfc_badge(self, owner_id: UUID, employee_id: UUID, kind: str) -> bool | None:
+        if kind not in ("NFC_CARD", "NFC_KEYFOB"):
+            raise ValueError("Invalid NFC badge type")
+        with psycopg.connect(self._database_url, **self._connection_options) as connection:
+            employee = connection.execute(
+                """select e.organization_id from trunks_staff.employees e
+                   join trunks_staff.owner_users o on o.organization_id = e.organization_id
+                   where o.id = %s and o.active and e.id = %s for update of e""",
+                (owner_id, employee_id),
+            ).fetchone()
+            if employee is None:
+                return None
+            changed = connection.execute(
+                """update trunks_staff.employee_credentials set disabled_at = now()
+                   where employee_id = %s and credential_type = %s and disabled_at is null""",
+                (employee_id, kind),
+            ).rowcount
+            if changed:
+                connection.execute(
+                    """insert into trunks_staff.audit_events
+                       (organization_id, actor_type, actor_owner_id, action, entity_type, entity_id, metadata)
+                       values (%s, 'owner', %s, 'nfc_badge_disabled', 'employee', %s,
+                               jsonb_build_object('kind', %s::text))""",
+                    (employee[0], owner_id, employee_id, kind),
+                )
+            return bool(changed)
+
+    def sign_in_with_nfc_badge(self, credential: str, *, client_address: str) -> str | None:
+        digest = self._nfc_lookup(credential)
+        client_key = hmac.digest(
+            self._pin_lookup_key, b"trunks-nfc-client:" + client_address.encode("utf-8"), "sha256"
+        )
+        token = secrets.token_urlsafe(32)
+        with psycopg.connect(self._database_url, **self._connection_options) as connection:
+            connection.execute("select pg_advisory_xact_lock(%s::bigint)",
+                               (int.from_bytes(client_key[:8], "big", signed=True),))
+            attempts = connection.execute(
+                """select attempts from trunks_staff.pin_attempt_windows
+                   where client_key = %s and window_started > statement_timestamp() - interval '1 minute'""",
+                (client_key,),
+            ).fetchone()
+            if attempts and attempts[0] >= 8:
+                raise NfcBadgeRateLimited
+            matched = connection.execute(
+                """select e.id, e.organization_id, c.id, c.credential_type, c.disabled_at
+                   from trunks_staff.employee_credentials c
+                   join trunks_staff.employees e on e.id = c.employee_id
+                   where c.credential_token_hash = %s and c.credential_type in ('NFC_CARD','NFC_KEYFOB')
+                     and e.active for update of e, c""",
+                (digest,),
+            ).fetchone()
+            if matched is None or matched[4] is not None:
+                connection.execute(
+                    """insert into trunks_staff.pin_attempt_windows as quota
+                       (client_key, window_started, attempts) values (%s, statement_timestamp(), 1)
+                       on conflict (client_key) do update set
+                       window_started = case when quota.window_started <= excluded.window_started - interval '1 minute'
+                                             then excluded.window_started else quota.window_started end,
+                       attempts = case when quota.window_started <= excluded.window_started - interval '1 minute'
+                                       then 1 else least(quota.attempts + 1, 8) end""", (client_key,),
+                )
+                if matched is not None:
+                    # Raise after committing the failed-attempt counter.
+                    disabled = True
+                else:
+                    disabled = False
+            else:
+                disabled = False
+                connection.execute(
+                    """insert into trunks_staff.employee_sessions
+                       (token_hash, employee_id, credential_id, sign_in_source, expires_at)
+                       values (%s, %s, %s, %s, now() + interval '30 minutes')""",
+                    (hashlib.sha256(token.encode("ascii")).digest(), matched[0], matched[2], matched[3]),
+                )
+                connection.execute(
+                    """insert into trunks_staff.audit_events
+                       (organization_id, actor_type, actor_employee_id, action, entity_type, metadata)
+                       values (%s, 'employee', %s, 'employee_signed_in', 'employee_session',
+                               jsonb_build_object('method', %s::text))""",
+                    (matched[1], matched[0], matched[3]),
+                )
+        if disabled:
+            raise NfcBadgeDisabled
+        return token if matched is not None else None
 
     def revoke_employee_session(self, token: str) -> None:
         token_hash = hashlib.sha256(token.encode("ascii")).digest()

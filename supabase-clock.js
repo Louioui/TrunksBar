@@ -1,6 +1,9 @@
 (() => {
   const pinForm = document.querySelector('#pin-form');
   const demoForm = document.querySelector('#demo-badge-form');
+  const nfcSection = document.querySelector('#clock-nfc');
+  const nfcButton = document.querySelector('#clock-nfc-scan');
+  const nfcStatus = document.querySelector('#clock-nfc-status');
   const setupDetails = document.querySelector('#clock-pin-setup');
   const setupForm = document.querySelector('#clock-setup-form');
   const session = document.querySelector('#clock-session');
@@ -123,7 +126,8 @@
     }
     if (!response.ok) throw Object.assign(new Error(result.error), {status: response.status, code: result.code});
     let confirmed = !Object.hasOwn(result, 'error');
-    if (path === 'sign-in' || path === 'demo-sign-in') confirmed &&= typeof result.token === 'string' && /^[A-Za-z0-9_-]{43}$/.test(result.token);
+    if (path === 'sign-in' || path === 'demo-sign-in' || path === 'nfc-sign-in') confirmed &&=
+      typeof result.token === 'string' && /^[A-Za-z0-9_-]{43}$/.test(result.token);
     if (path === 'sign-out') confirmed &&= result.signed_out === true;
     if (path === 'setup') confirmed &&= result.updated === true;
     if (path === 'coverage') confirmed &&= result.request_id === body.request_id && result.status === 'Offered';
@@ -175,6 +179,8 @@
     recoveryMessage.textContent = '';
     punchForm.hidden = false;
     pinForm.hidden = false;
+    nfcSection.hidden = false;
+    nfcStatus.textContent = '';
     pinForm.reset();
     setupDetails.hidden = setupDetails.open = false;
     setupForm.reset();
@@ -386,11 +392,13 @@
     const pinButton = pinForm.querySelector('button');
     const demoButton = demoForm?.querySelector('button');
     pinButton.disabled = true;
+    nfcButton.disabled = true;
     if (demoButton) demoButton.disabled = true;
     try {
       token = (await call(path, body)).token;
       const status = await refreshStatus();
       pinForm.hidden = true;
+      nfcSection.hidden = true;
       setupDetails.hidden = true;
       setupDetails.open = false;
       setupForm.reset();
@@ -402,6 +410,7 @@
       throw error;
     } finally {
       pinButton.disabled = false;
+      nfcButton.disabled = false;
       if (demoButton) demoButton.disabled = false;
     }
   }
@@ -413,6 +422,41 @@
       pinForm.reset();
       await signIn('sign-in', {pin});
     });
+  });
+
+  nfcButton.addEventListener('click', async () => {
+    if (nfcButton.disabled || token) return;
+    nfcButton.disabled = true;
+    nfcStatus.textContent = 'Hold your card or keyfob on the reader…';
+    try {
+      const deadline = Date.now() + 15000;
+      let credential;
+      while (Date.now() < deadline && !token) {
+        let response;
+        try {
+          response = await fetch('http://127.0.0.1:8765/scan', {
+            cache: 'no-store', signal: AbortSignal.timeout(2500),
+          });
+        } catch {
+          throw new Error('NFC reader unavailable on this Mac. Use your PIN or ask Trunks support.');
+        }
+        if (!response.ok) throw new Error('NFC reader unavailable. Use your PIN or ask Trunks support.');
+        const scan = await response.json();
+        if (scan.status === 'card' && /^ACR122U-(?:[0-9A-F]{2}){4,10}$/.test(scan.credential)) {
+          credential = scan.credential;
+          break;
+        }
+        await new Promise(resolve => setTimeout(resolve, 350));
+      }
+      if (!credential) throw new Error('No card detected. Tap again or use your PIN.');
+      if (token) return;
+      await signIn('nfc-sign-in', {credential});
+      message.textContent = 'Badge recognized.';
+    } catch (error) {
+      nfcStatus.textContent = error.message || 'Scan failed. Use your PIN.';
+    } finally {
+      nfcButton.disabled = false;
+    }
   });
 
   setupForm.addEventListener('submit', event => {
