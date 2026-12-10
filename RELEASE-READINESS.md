@@ -49,10 +49,10 @@ used by the Supabase integration. Most profiles are local; the separately named 
 | Coverage state transitions | Ten groups / 46 API requests passed | `trunks-coverage-states-wg5f9_7_/result.json`: offer/accept/approve and idempotent replays; decline/deny/cancel terminal states; owner decision before acceptance; past-shift removal; overlapping replacement; self/wrong-role/unknown teammate; wrong recipient and disabled recipient. Employee schedules/coverage and owner overview reflect each permitted transition; rejected requests create no partial transfer or audit event. Real WSGI/PostgreSQL sessions; browser rendering of these states remains separate. |
 | Ten concurrent owner write workflows | 100 workflows / 1,100 requests passed | Ten stored owner sessions × ten rounds: employee creation, PIN setup with access revision, shift assignment, employee punches/earnings, audited correction, and report/CSV review. Exactly 100 completed timecards, 100 earnings reports totaling $1,400, 100 corrections attributed to the ten owners, no duplicate/open/negative records. WSGI p50/p95/p99/max 0.0089/0.4256/0.7733/0.8660 s, 10.85 s total. Evidence: `trunks-owner-workflow-load-f5we2y7o/result.json`. Excludes provider/network/proxy/production capacity. |
 | Public large text and keyboard access | 48 groups and 44 axe scans passed | `trunks-public-readability-3dpx80_z/result.json`: 320/390/768/1180px × 100/200% root text × home/menu/events/gallery/groups, accessible names, reduced-motion check, keyboard menu/gallery focus return and four failed-thumbnail states. Selected WCAG A/AA rules report no violations; image/gradient contrast entries remain marked incomplete and require contextual review. Separate 84-run white-photo contrast checks pass. No unexpected browser errors. This is bounded evidence, not full WCAG conformance. |
-| PDF edge cases | Passed normal and failed-font runs | `trunks-pdf-edges-x9ajku4a/result.json`: 120-character unbroken name, literal HTML/formula-like punctuation, accented text, maximum input amounts, zero versus missing earnings and overnight rows. Both two-page PDFs retain values, cell/row geometry and nonblank pages; an empty filter clears print pages and hides print actions. First page rendered and visually inspected. Provider login alone is stubbed; native viewers/printer remain due. |
+| PDF edge cases | Passed normal, failed-font and interrupted-generation recovery | Latest `trunks-pdf-edges-xbops9zh/result.json` (earlier normal/failed-font profile `trunks-pdf-edges-x9ajku4a`): 120-character unbroken name, literal HTML/formula-like punctuation, accented text, maximum input amounts, zero versus missing earnings and overnight rows. Both two-page PDFs retain values, cell/row geometry and nonblank pages; an empty filter clears print pages and hides print actions. First page rendered and visually inspected. Provider login alone is stubbed in the edge fixture; native Preview and the separate one-page HP print now pass, while Acrobat remains unverified. |
 | Hosted public site | Current customer content and boundaries passed | `trunks-public-deployed-8cehdsp4/result.json`: all 24 customer text files content-equivalent (21 byte matches, three calendars normalized); sixteen private probes404. Live phone/desktop and failed-photo recovery pass in `trunks-public-live-browser-wds31x72`. |
 | Live public interactions | Phone/desktop and failed-photo recovery passed | `trunks-public-live-browser-wds31x72/result.json`, 390/1180px, no unexpected browser errors. Client-only failed-image injection; no public content or customer records changed by tests. |
-| Hosted Supabase catalog and advisors | Read-only checks completed | Pilot `nggdfbegihlthuaoiasz` ACTIVE_HEALTHY; all sixteen staff tables have RLS, no anonymous schema access, no anonymous/authenticated SELECT on four credential/session tables, and backend role has no LOGIN/superuser/BYPASSRLS. Advisor security/performance/health checks completed, with no reported security issue and informational performance items. Coverage/correction lock changes are absent from the deployed functions/migration history. Evidence: `/tmp/trunks-hosted-audit.8dvt0q/configuration.json`. No employee rows, credentials or hosted data changes. Data API schema setting returned null, so exposure settings remain unverified. |
+| Hosted Supabase catalog and advisors | Read-only checks completed | Pilot `nggdfbegihlthuaoiasz` ACTIVE_HEALTHY; all sixteen staff tables have RLS, no anonymous schema access, no anonymous/authenticated SELECT on four credential/session tables, and backend role has no LOGIN/superuser/BYPASSRLS. Advisor security/performance/health checks completed, with no reported security issue and informational performance items. This initial read-only snapshot preceded the subsequently applied and hash-verified `trunks_staff_free_trial_lock_safety` migration. Evidence: `/tmp/trunks-hosted-audit.8dvt0q/configuration.json`. No employee rows, credentials or hosted data changes. The catalog setting returned null; later actual anonymous/authenticated zero-row Data API probes are recorded separately. |
 | Release dependency resolution and advisories | Passed bounded checks | Current test environment `pip check` has no broken requirements. A non-installing Python 3.13/Linux x86_64 wheel resolution succeeds for the declared Render target and twelve resolved packages. OSV returned no known advisory for those exact twelve package versions on December 9. Evidence: `/tmp/trunks-render-dependency-resolution.txt` and `/tmp/trunks-dependency-advisories.json`. This is neither a hosted build nor a native browser/OS/PostgreSQL binary vulnerability audit. [OSV batch API reference](https://google.github.io/osv.dev/post-v1-querybatch/). |
 
 ## Bug record TRUNKS-QA-02
@@ -97,12 +97,13 @@ block this local source scan; protected results may not be displayable in the
 service. Usage observations are partial while this goal's turn continues; final
 usage accounting belongs to the host.
 
-The later read-only Supabase check established that the hosted pilot still uses
-the previous coverage/correction functions. Both source fingerprints and missing
-lock-order markers were recorded without reading employee rows. Apply and verify
-the tested patches as part of the intended staff release; local race results do
-not validate the current hosted functions. All staff tables have RLS, but catalog
-flags do not substitute for authenticated Data API tests or exposed-schema settings.
+The initial read-only Supabase check found the previous coverage/correction
+functions. Both source fingerprints and missing lock-order markers were recorded
+without reading employee rows. The later approved trial migration resolved this
+finding, and the three modified function hashes were verified. Actual hosted
+branch Auth/Data API tests and the deployed trial checks are recorded below;
+local race results alone would not validate hosted functions. RLS catalog flags
+alone likewise do not establish authenticated Data API behavior.
 
 Supabase's completed advisor checks returned no security finding. Informational
 performance items include seventeen foreign keys without covering indexes,
@@ -165,9 +166,12 @@ still require an authenticated configuration review.
 - Release effect: Fixed locally; apply the SQL patch and verify staff deployment
   before release. Endurance was restarted with the corrected schema.
 
-## Outstanding acceptance evidence
+## Acceptance evidence and remaining gates
 
-These are unfinished requirements, not passing checks or confirmed defects.
+This table distinguishes completed acceptance evidence from remaining work.
+Completed rows are retained for traceability; an unverified condition is not a
+confirmed defect. Later hosted and physical evidence supersedes the historical
+preparation notes elsewhere in this report.
 
 | Required scope | Remaining work |
 | --- | --- |
@@ -176,7 +180,7 @@ These are unfinished requirements, not passing checks or confirmed defects.
 | Generated workflow cases | The 1,200 CSV cases and 1,000 real application workflow scenarios now pass. A further 1,000 mixed schedule/coverage/export cases now pass; see the evening follow-up below. |
 | Repeated races | Sixteen named families now pass 100 repetitions each, including CSV/PDF overlap and two competing employee/offer variants. This is 1,600 required-profile pairs, excluding earlier reruns and rehearsals. Separate controlled fixtures exercise owner-first closure and both punch/correction update orders. |
 | Required load volumes | Named local profiles now include 500 schedules, 200 corrections, 500 coverage race pairs, 100 concurrent HTTP report/CSV responses, 100 weekly CSV files, 100 filtered PDFs, ten concurrent owner write workflows across ten rounds, public concurrency fifty and the earlier 1,000-timecard punch load. These are declared local profiles, not proof of production capacity. |
-| Failure injection | Export, dump and restore termination retain their evidence. Eighteen browser groups now cover malformed/invalid receipts, 5/30-second replies, owner recovery, refresh after commit, tab closure after checkout and employee checkout expiry. Public export route/publication failures retain the previous snapshot. Broader storage/PDF process failures remain separate. |
+| Failure injection | Export, dump and restore termination retain their evidence. Eighteen browser groups cover malformed/invalid receipts, 5/30-second replies, owner recovery, refresh after commit, tab closure after checkout and employee checkout expiry. Public export route/publication failures retain the previous snapshot. Actual fixture-owned Chromium termination during PDF generation now passes source/archive preservation and fresh-browser recovery in `trunks-pdf-edges-xbops9zh`. These are named controlled failures, not every possible provider/storage outage. |
 | Four-hour soak | Current run uses a frozen private copy of templates, clients, assets and public snapshot; session `3549`, evidence `trunks-soak-evidence-1bq7_gtx`. The previous run ended at cycle 57 after 1,777.30 s with browser login timeout while source/template changes were being served; no failure screenshot was captured, so its exact browser cause is unproven. It cannot establish fixed-build endurance. A 65.91-second frozen-build rehearsal passed twelve cycles, two reauthentications and final restore (`trunks-soak-evidence-yi496d8o`). No four-hour pass is claimed. |
 | Public website | Local width/network/failed-photo and larger-text/keyboard smoke checks pass. Empty events/menu/happy-hour states now pass phone/desktop Chrome; malformed dates and missing event links have regression tests. Failed/stalled event posters recover in a freshly exported synthetic snapshot. Live phone/desktop normal interactions, snapshot comparison and sixteen private status probes have evidence. The live viewer now passes failed-photo recovery after customer release. Native Safari normal and controlled failed-image recovery now pass; mobile Safari, general native offline/latency and full accessibility review remain due. Snapshot comparison does not prove synchronization with a live owner database. |
 | Differential reports | The 500-record golden dataset matches the named surfaces, including employee-history timestamps/role/total. After report precision changed, `trunks-golden-reports-qhy0mnpm` reconfirmed all 500 rows, 200 corrections, full PDF, restored CSV and 100 filtered PDF overlaps. Empty, failed-font and long-name/max-amount PDF cases now pass; native Preview now passes; Acrobat remains unverified; the one-page HP OfficeJet8015e physical print passed with user confirmation. |
@@ -807,11 +811,19 @@ employee code as proof of any identity in another database.
 
 ## December 9 evening: live customer release, hosted rehearsal and paper
 
+**Historical progress snapshot.** The preparation and upload-blocked statements
+in this section describe intermediate states. The later **Live free Owner
+Console trial** section records successful provisioning, private credential
+import, actual deployment, workflow verification and restart persistence. The
+full release gates still apply.
+
 The user authorized publication for an owner trial and selected **free hosting**,
 synthetic records, current CSV/PDF downloads and saved weekly archives disabled.
 This does not waive the full release requirements or authorize real employee use.
-The overall release decision remains **NOT READY** while owner trial provisioning,
-unassisted usability, endurance completion and full archive hosting are unfinished.
+At this intermediate point, owner trial provisioning, unassisted usability,
+endurance completion and full archive hosting were unfinished. Provisioning is
+now complete; unassisted usability and endurance completion remain open. Full
+archive hosting is excluded from the user-selected free synthetic trial.
 
 ### Customer deployment
 
@@ -1057,3 +1069,15 @@ A fresh local bridge probe returned200 with state`waiting`: the reader bridge is
 online but no card was detected at this latest check. This does not undo the
 previous real-card enrollment and clock-in/out proof in the isolated local
 station; it also does not establish NFC support on the hosted PIN-only pilot.
+
+
+## Owner walkthrough handoff
+
+The user confirmed the owner is now available to try the live synthetic trial.
+The owner received the protected console link and a task list, without procedural
+coaching: create a synthetic employee/role, schedule and edit a future shift,
+find the existing Trial Bartender's POS/cash amounts, download CSV, open the
+Pride Ledger and sign out. The PIN is available only in the private local
+Application Support sign-in file. The user was asked to report task outcomes
+and points of confusion. Availability and handoff do not establish usability;
+the actual owner's results remain pending.
