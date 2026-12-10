@@ -26,7 +26,8 @@ class BridgeHttpTest(unittest.TestCase):
         class StaffServer(BaseHTTPRequestHandler):
             def do_GET(self):
                 seen.append(('GET', self.path, self.headers.get('Authorization')))
-                payload = b'<html><script src="/supabase-clock.js"></script></html>' if self.path.endswith('/clock') else b'{}'
+                payload = (b'<html><link rel="manifest" href="/staff-app/team.webmanifest">'
+                           b'<script src="/supabase-clock.js"></script></html>') if self.path.endswith('/clock') else b'{}'
                 self.send_response(200)
                 self.send_header('Content-Type', 'text/html' if self.path.endswith('/clock') else 'application/json')
                 self.send_header('Content-Length', str(len(payload)))
@@ -65,7 +66,10 @@ class BridgeHttpTest(unittest.TestCase):
         with urlopen(local + '/clock') as response:
             self.assertEqual(response.status, 200)
             self.assertIn("connect-src 'self'", response.headers['Content-Security-Policy'])
-            self.assertIn(b'/supabase-clock.js', response.read())
+            page = response.read()
+            self.assertIn(b'/supabase-clock.js', page)
+            self.assertIn(b'/staff-app/kiosk.webmanifest', page)
+            self.assertNotIn(b'/staff-app/team.webmanifest', page)
         with urlopen(Request(local + '/scan', headers={'Sec-Fetch-Site': 'same-origin'})) as response:
             self.assertEqual(json.load(response)['credential'], 'ACR122U-04A1B2C3')
         with urlopen(Request(local + '/api/staff/team/status', headers={
@@ -94,6 +98,12 @@ class BridgeHttpTest(unittest.TestCase):
             self.addCleanup(blocked.exception.close)
             self.assertIn(blocked.exception.code, (403, 404))
         self.assertEqual(len(seen), 3)
+        with urlopen(local + '/staff-app/sw.js') as response:
+            self.assertEqual(response.headers['Service-Worker-Allowed'], '/')
+        with self.assertRaises(HTTPError) as blocked:
+            urlopen(local + '/staff-app/owner.webmanifest')
+        self.addCleanup(blocked.exception.close)
+        self.assertEqual(blocked.exception.code, 404)
 
     def test_a_slow_hardware_read_does_not_queue_a_second_read(self):
         entered, release = threading.Event(), threading.Event()
