@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Bash otherwise resumes reading this file after a long-running fixture. An edit
+# elsewhere can shift that live file offset even though the fixture's application
+# copy is frozen. Execute an in-memory snapshot while keeping $0/arguments intact.
+if [[ "${TRUNKS_CHECK_FROZEN:-}" != 1 ]]; then
+    trunks_check_source="$(cat "$0")"
+    export TRUNKS_CHECK_FROZEN=1
+    exec bash -c "$trunks_check_source" "$0" "$@"
+fi
+
 repo_dir="$(cd "$(dirname "$0")/.." && pwd)"
 scratch="$(mktemp -d /tmp/trunks-pg-check.XXXXXX)"
 cleanup() {

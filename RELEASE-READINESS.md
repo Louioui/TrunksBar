@@ -4,7 +4,7 @@ December 9, 2026 · America/Los_Angeles
 
 **Release decision: NOT READY.** The full three-file acceptance specification
 still has unfinished gates, including the actual owner's unassisted walkthrough
-and completed four-hour endurance evidence. The synthetic free owner trial is
+and completed expanded current-code four-hour endurance evidence. The synthetic free owner trial is
 now live, verified on phone/desktop and after a service restart. Current CSV and
 Pride Ledger downloads work; archived weekly files are deliberately disabled
 for this free trial as selected by the user. This is not approval for real staff
@@ -181,7 +181,7 @@ preparation notes elsewhere in this report.
 | Repeated races | Sixteen named families now pass 100 repetitions each, including CSV/PDF overlap and two competing employee/offer variants. This is 1,600 required-profile pairs, excluding earlier reruns and rehearsals. Separate controlled fixtures exercise owner-first closure and both punch/correction update orders. |
 | Required load volumes | Named local profiles now include 500 schedules, 200 corrections, 500 coverage race pairs, 100 concurrent HTTP report/CSV responses, 100 weekly CSV files, 100 filtered PDFs, ten concurrent owner write workflows across ten rounds, public concurrency fifty and the earlier 1,000-timecard punch load. These are declared local profiles, not proof of production capacity. |
 | Failure injection | Export, dump and restore termination retain their evidence. Eighteen browser groups cover malformed/invalid receipts, 5/30-second replies, owner recovery, refresh after commit, tab closure after checkout and employee checkout expiry. Public export route/publication failures retain the previous snapshot. Actual fixture-owned Chromium termination during PDF generation now passes source/archive preservation and fresh-browser recovery in `trunks-pdf-edges-xbops9zh`. These are named controlled failures, not every possible provider/storage outage. |
-| Four-hour soak | Current run uses a frozen private copy of templates, clients, assets and public snapshot; session `3549`, evidence `trunks-soak-evidence-1bq7_gtx`. The previous run ended at cycle 57 after 1,777.30 s with browser login timeout while source/template changes were being served; no failure screenshot was captured, so its exact browser cause is unproven. It cannot establish fixed-build endurance. A 65.91-second frozen-build rehearsal passed twelve cycles, two reauthentications and final restore (`trunks-soak-evidence-yi496d8o`). No four-hour pass is claimed. |
+| Four-hour soak | The first frozen workload now passes 14,409.05 s, 420 cycles, 1,260 cards, 840 earnings reports and a sixteen-table/CSV restore in `trunks-soak-evidence-1bq7_gtx`. Its old shell wrapper subsequently reported a parse error after the fixture result; that is not a clean end-to-end runner result. This workload predates QA-18/QA-19 and did not repeat failed-export/browser-offline recovery. The QA-18 frozen run remains live. The fixture now covers those missing endurance operations, approved image loads and browser/log counts, with two short restore-checked rehearsals; an expanded current-code four-hour run remains required. |
 | Public website | Local width/network/failed-photo and larger-text/keyboard smoke checks pass. Empty events/menu/happy-hour states now pass phone/desktop Chrome; malformed dates and missing event links have regression tests. Failed/stalled event posters recover in a freshly exported synthetic snapshot. Live phone/desktop normal interactions, snapshot comparison and sixteen private status probes have evidence. The live viewer now passes failed-photo recovery after customer release. Native Safari normal and controlled failed-image recovery now pass; mobile Safari, general native offline/latency and full accessibility review remain due. Snapshot comparison does not prove synchronization with a live owner database. |
 | Differential reports | The 500-record golden dataset matches the named surfaces, including employee-history timestamps/role/total. After report precision changed, `trunks-golden-reports-qhy0mnpm` reconfirmed all 500 rows, 200 corrections, full PDF, restored CSV and 100 filtered PDF overlaps. Empty, failed-font and long-name/max-amount PDF cases now pass; native Preview now passes; Acrobat remains unverified; the one-page HP OfficeJet8015e physical print passed with user confirmation. |
 | Scheduled archive metadata | Private per-week journals now record idempotency key, attempts, pending/failed/completed state, timestamps, filename, row count and SHA-256. Owner status/retry/download works in the local browser and actual process-interruption recovery passed. Verify the deployment uses durable shared private storage for web and scheduler. Legacy files without journals retain their older validation path until recovered/upgraded; this is not hosted Supabase Storage. |
@@ -1132,3 +1132,52 @@ fixture now uses **Apply filters**. This was a harness assumption, not a product
 regression. The final run includes the strengthened exact summary assertions.
 Actual Supabase provider login and hosted capacity are outside this local
 PostgreSQL/HTTP/Chromium profile. No product runtime files changed.
+
+
+## First four-hour frozen workload completed
+
+`trunks-soak-evidence-1bq7_gtx/result.json` reports a passed fixture at
+14,409.05 seconds, with 420 cycles, 1,260 completed timecards, 840 earnings
+reports, no remaining open/negative-duration cards, no unexpected browser errors,
+and an unchanged completed archive SHA-256. The final dump restored all sixteen
+staff tables, reproduced the current CSV exactly and rejected backed-up sessions.
+The 13,548 measured HTTP calls include expected validation/auth/route denials and
+43 deliberately injected database-unavailable503s, each followed by recovery.
+Local HTTP p50/p95/p99/max were 0.00601/0.09139/0.11233/0.56903 seconds.
+Python peak RSS grew from 115.91 to 136.5MiB while rows and full-ledger pages
+increased; the final ledger has 116 pages. This bounded run does not prove the
+absence of every leak. The independent observer sampled 471 times, recorded
+861.39MiB peak browser RSS and 1,048.58MiB peak fixture-subtree RSS (including
+client/backup children, excluding the database daemon), then confirmed process
+exit. These are not Render server memory measurements.
+
+The shell log subsequently contains an unexpected-EOF parse error after the
+fixture's passing result. Editing the mutable runner while Bash was paused in
+the long Python invocation changed the source file it later resumed reading.
+The workload/restore evidence remains valid, but the original command is not
+represented as a clean end-to-end runner pass. The runner now executes an
+in-memory source snapshot, preserving its original argument/path behavior.
+The other already-running old runner is left untouched and may have the same
+post-fixture limitation. This harness defect is distinct from application bugs.
+
+### Expanded endurance workload
+
+The first frozen workload and QA-18 candidate did not repeatedly fail/retry
+scheduled exports or recover an offline browser during their four-hour window.
+Those requirements were previously covered only by separate short failure tests.
+`tests/staff_soak_fixture.py` now performs both at cycle1 and every tenth cycle,
+proves the failed export has no CSV before a new scheduled invocation recovers
+it, checks completed retry checksums, and preserves the original archive.
+A deliberate offline report cannot retain print/download actions or claim a
+success; reconnecting restores exactly the expected rows. Only the exact
+browser-generated offline resource error is expected; all JS page errors and
+other console errors still fail. Every cycle also loads an approved frozen
+photograph and verifies its bytes, and records page/context and log-byte counts.
+
+`trunks-soak-evidence-vflbplxa` passed a 46.17-second,23-cycle expanded rehearsal,
+with three scheduled-write recoveries, three offline recoveries and a final
+restore/CSV match. After the runner fix, `trunks-soak-evidence-lc9i5jyi` passed
+16.50 seconds/nine cycles with one of each recovery, two reauthentications and
+a final restore, and its command exited cleanly. These short runs are not
+four-hour evidence. The next run uses the expanded current-code workload and
+the frozen runner, without restarting or replacing either earlier profile.
