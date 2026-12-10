@@ -19,7 +19,7 @@ from pypdf import PdfReader
 import psycopg
 from werkzeug.serving import make_server
 
-from accessibility_support import audit_page
+from accessibility_support import audit_page, measure_obscured_solid_contrast
 from staff_api import staff_api
 from staff_auth import SupabaseOwnerAuth
 from staff_repository import StaffRepository
@@ -174,6 +174,7 @@ def check_keyboard(dsn):
                 for page, label in ((console, 'owner'), (clock, 'employee')):
                     scan = audit_page(page, f'{label}-{width}', evidence)
                     if scan:
+                        scan['separate_solid_contrast_measurements'] = measure_obscured_solid_contrast(page, f'{label}-{width}', evidence)
                         accessibility.append(scan)
                         assert not scan['violations'], scan
                     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')

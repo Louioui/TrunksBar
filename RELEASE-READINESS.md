@@ -21,7 +21,7 @@ used by the Supabase integration. Most profiles are local; the separately named 
 | --- | --- | --- |
 | Python baseline | 190 tests, 182 passed, 8 skipped, 0 failed | Latest full run after QA-21: 56.657 s, output `/tmp/trunks-summary-group-unit.txt`, ResourceWarnings treated as errors. All 190 cases completed without ResourceWarnings after fixing static-response cleanup in the new test. The eight skips are not counted as passes. Skips are legacy owner badge management and automatic allocations removed by product requirements, and are not passes. The earlier diagnostic warnings and their fixes are recorded in QA-10. |
 | JavaScript regression suite | 27 passed, no failures/skips | `node --test tests/*.test.cjs`. Includes malformed sign-in/setup confirmations, lost punch replies, stale kiosk recovery, simulated readers and PIN fallback. VM/DOM fixtures do not substitute for browser tests. |
-| Customer gallery and navigation | Complete local Chrome run passed | Four widths (320/390/768/1180) × normal/slow/failed photographs passed gallery recovery, menu search/categories, event detail/reload/back, phone/map link targets, home navigation and width checks. Browser plugin not available; Playwright fallback. The same run passed stalled image timeout/retry and offline reconnection with no unexpected console/page errors in the viewport matrix. Latest Chrome evidence after QA-20: `trunks-public-quality-9e9em8yg/results.json`; WebKit27.2 mobile/touch emulation passes in `trunks-public-quality-n_myhgr0/results.json` in the temporary evidence parent below. Native Safari normal smoke checks now pass; mobile hardware and Safari network-failure coverage remain outstanding. |
+| Customer gallery and navigation | Complete local Chrome run passed | Four widths (320/390/768/1180) × normal/slow/failed photographs passed gallery recovery, menu search/categories, event detail/reload/back, phone/map link targets, home navigation and width checks. Browser plugin not available; Playwright fallback. The same run passed stalled image timeout/retry and offline reconnection with no unexpected console/page errors in the viewport matrix. Latest Chrome evidence after QA-20: `trunks-public-quality-9e9em8yg/results.json`; WebKit27.2 mobile/touch emulation passes in `trunks-public-quality-n_myhgr0/results.json` in the temporary evidence parent below. Native Safari normal smoke checks now pass; mobile hardware and OS-wide native offline coverage remain outstanding; separate native Safari delayed-resource and dropped-connection evidence is recorded below. |
 | Public output boundaries and build guard | Passed locally | All 24 customer snapshot files matched built bytes; 55 internal link/image targets returned 200; 16 private route/file probes returned 404. A bounded local HTTP run returned 200 for 200 requests at concurrency 50. Recognizable database credentials, privileged JWTs and secret key patterns were absent in scanned text. Build tests reject private routes, CSVs, backup ZIPs, hidden environment files, secret patterns and symlinks while preserving the prior output. Pattern scanning is not proof that arbitrary secrets can never appear. |
 | Repeated employee shift load | 1,000 completed timecards, 680 earnings reports, 0 duplicates | `TRUNKS_CHECK_PYTHON=/tmp/trunks-pilot-check-env/bin/python bash scripts/check_staff_schema.sh --punch-load 20 20`. Fifty employees, twenty rounds, twenty parallel requests. 2,000 clock-in calls and 2,000 clock-out calls include replays. Each new round signs in afresh. |
 | Load database integrity | Passed | Exact employee-to-role and per-employee shift counts, exact reported amounts and audit counts, no remaining open timecards and no negative durations. |
@@ -1469,3 +1469,27 @@ under latency. No live site, Mac network setting, private record or credential
 changed. Run `node scripts/build_public.cjs` then
 `python3 tests/public_native_safari_fixture.py` to reproduce the fixture; use the
 printed URL in a fresh Safari tab and record actual observed states.
+
+
+## Contextual resolution of the two owner table contrast entries
+
+`trunks-staff-keyboard-u6ta15fz` repeats the actual390/1180px keyboard workflow,
+AX group, SQL/CSV/PDF and four selected axe scans successfully. The two desktop
+Clock in cells still retain their original axe contrast incomplete classification
+because of clipping; those entries are not rewritten as axe passes.
+
+A separate measurement reads the actual rendered foreground and ancestor
+background layers. It requires opaque text, a solid opaque background behind
+transparent layers, no background images, and no opacity/filter/blending/backdrop
+effects; unsupported cases fail instead of receiving an invented ratio.
+Both cells use **rgb(247,241,233)** text on **rgb(9,9,13)** with a computed
+relative-luminance contrast ratio of **17.7128:1**, exceeding4.5:1for small text.
+Evidence: `owner-1180-solid-contrast.json`. This resolves the named color
+measurement gap without a styling change or a claim that every clipped cell
+is always visible. Real keyboard horizontal scrolling has separate evidence.
+Full manual assistive-technology certification remains unclaimed.
+
+`tests/accessibility_support.py` preserves this bounded measurement, used only
+by the keyboard profile. Its engine scan remains intact. Python compilation,
+Bash/diff checks and the full affected keyboard profile pass; no product runtime
+or deployment configuration changed for this addition.
