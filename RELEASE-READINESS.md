@@ -1916,9 +1916,24 @@ Installer authorization; no desktop-control workaround was used.
   skips),27JavaScript cases passed, and the141-check authorization profile
   `trunks-authorization-matrix-3rwij9fb` passed. These counts retain their scopes
   rather than adding earlier reruns as new unique tests.
-- Publication: QA-24 and QA-25 remain local pending the free CodeRabbit review
-  window and separate application rollout. The first review attempt for this
+- Review preparation: QA-24 and QA-25 were held locally for the free CodeRabbit
+  window. The first review attempt for this
   continuation returned a free OSS rate limit with a29-minute wait, not a review
   result. Its retry is scheduled no earlier than December9,10:44PM Pacific and
   checks the intended commit before starting. Render CLI is not installed;
   native desktop work still waits for the user to return from Installer.
+
+### December9,10:47PM Pacific — coverage review completed
+
+The deferred review resumed at10:44PM after checking commit
+`a83d846140b49da18b424ebb8c4608691e7fb241`, using base
+`718159577fdc45ff072685cb21c285ce119c6d03`. It completed at10:47:29PM with
+exit0 and zero findings across all seven changed files. The local tests and
+bounded reviews now qualify the expiry/decision-context source for publication.
+This is a CodeRabbit patch review, not a replacement managed Codex Security
+scan or proof that the entire system is free of vulnerabilities.
+
+Render application rollout remains separate and pending the native desktop
+handoff. The four-hour workload remains live; its terminal restore result and
+actual runner exit are not inferred from these UI checks. The full release
+decision remains NOT READY.
