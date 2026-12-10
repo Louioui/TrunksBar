@@ -90,7 +90,8 @@ def check_coverage_browser(dsn):
                 for index,outcome in enumerate(('approved','declined','denied','ignored','cancelled',
                                                'withdrawn','withdrawn_after_accept',
                                                'withdrawal_unconfirmed_receipt','withdrawal_conflict',
-                                               'withdrawal_reoffer_after_unconfirmed_create')):
+                                               'withdrawal_reoffer_after_unconfirmed_create',
+                                               'expired_offered','expired_accepted')):
                     shift=uuid4()
                     start=datetime.now(timezone.utc)+timedelta(days=4,hours=index*4+width_index*64)
                     repo.assign_shift(owner,workers[0][0],shift,'Security',start,start+timedelta(hours=2))
@@ -147,6 +148,24 @@ def check_coverage_browser(dsn):
                         console.locator('#owner-cancel-shift').click()
                         expect(console.locator('#owner-message')).to_contain_text('cancelled')
                         refresh_clock(replacement)
+                    elif outcome.startswith('expired'):
+                        if outcome=='expired_accepted':
+                            offer.get_by_role('button',name='Accept',exact=True).click()
+                            expect(offer).to_contain_text('Waiting for owner approval')
+                        elapsed_start,elapsed_end=('-6 hours','-5 hours') if outcome=='expired_accepted' else ('-2 hours','1 hour')
+                        with psycopg.connect(dsn) as db:
+                            db.execute("update trunks_staff.schedules set starts_at=clock_timestamp()+%s::interval,ends_at=clock_timestamp()+%s::interval where id=%s",(elapsed_start,elapsed_end,shift))
+                        refresh_clock(original);refresh_clock(replacement)
+                        console.locator('#owner-refresh').click()
+                        expect(console.locator('#owner-refresh')).to_be_enabled()
+                        sent=original.locator(f'#clock-outgoing-coverage li[data-coverage-request-id="{request_id}"]')
+                        expect(sent).to_contain_text('Offer expired')
+                        expect(sent.get_by_role('button',name='Withdraw offer',exact=True)).to_have_count(0)
+                        expect(replacement.locator(f'#clock-coverage li[data-coverage-request-id="{request_id}"]')).to_have_count(0)
+                        expect(request).to_contain_text('Expired')
+                        expect(request.get_by_role('button',name='Approve',exact=True)).to_have_count(0)
+                        expect(request.get_by_role('button',name='Close expired offer',exact=True)).to_be_visible()
+                        request.screenshot(path=str(evidence/f'{outcome}-{width}.png'))
                     elif outcome.startswith('withdraw'):
                         if outcome=='withdrawn_after_accept':
                             offer.get_by_role('button',name='Accept',exact=True).click()
@@ -245,11 +264,13 @@ def check_coverage_browser(dsn):
                     expected_status={'approved':'Approved','declined':'Declined','denied':'Denied','ignored':'Offered','cancelled':'Cancelled',
                                      'withdrawn':'Cancelled','withdrawn_after_accept':'Cancelled',
                                      'withdrawal_unconfirmed_receipt':'Cancelled','withdrawal_conflict':'Approved',
-                                     'withdrawal_reoffer_after_unconfirmed_create':'Cancelled'}[outcome]
+                                     'withdrawal_reoffer_after_unconfirmed_create':'Cancelled',
+                                     'expired_offered':'Offered','expired_accepted':'Accepted'}[outcome]
                     status_text={'approved':'Owner approved','declined':'Teammate declined','denied':'Owner denied','ignored':'Waiting for teammate','cancelled':'Offer closed',
                                  'withdrawn':'Offer withdrawn','withdrawn_after_accept':'Offer withdrawn',
                                  'withdrawal_unconfirmed_receipt':'Offer withdrawn','withdrawal_conflict':'Owner approved',
-                                 'withdrawal_reoffer_after_unconfirmed_create':'Offer withdrawn'}[outcome]
+                                 'withdrawal_reoffer_after_unconfirmed_create':'Offer withdrawn',
+                                 'expired_offered':'Offer expired','expired_accepted':'Offer expired'}[outcome]
                     displayed=original.locator(f'#clock-outgoing-coverage li[data-coverage-request-id="{request_id}"]')
                     expect(displayed).to_contain_text(status_text)
                     expect(replacement.locator('#clock-outgoing-coverage')).to_contain_text('No shift offers sent.')
@@ -263,11 +284,16 @@ def check_coverage_browser(dsn):
                         console.locator('#owner-coverage section').last.get_by_role('button',name='Deny',exact=True).click()
                         expect(console.locator('#owner-message')).to_contain_text('Coverage denied.')
                     console.screenshot(path=str(evidence/f'owner-{width}-{outcome}.png'))
+                    if outcome.startswith('expired'):
+                        request.get_by_role('button',name='Close expired offer',exact=True).click()
+                        expect(console.locator('#owner-message')).to_contain_text('Expired coverage offer closed.')
+                        with psycopg.connect(dsn) as db:
+                            assert db.execute('select c.status,s.employee_id from trunks_staff.coverage_requests c join trunks_staff.schedules s on s.id=c.schedule_id where c.id=%s',(request_id,)).fetchone()==('Denied',workers[0][0])
                 # The first tab has not refreshed since losing an offer receipt.
                 # A second tab withdraws it; retrying the old ID must not claim
                 # a new offer was sent or silently revive the closed request.
                 shift=uuid4()
-                start=datetime.now(timezone.utc)+timedelta(days=4,hours=44+width_index*64)
+                start=datetime.now(timezone.utc)+timedelta(days=4,hours=56+width_index*64)
                 repo.assign_shift(owner,workers[0][0],shift,'Security',start,start+timedelta(hours=2))
                 refresh_clock(original)
                 original.locator('#coverage-offer [name=shift_id]').select_option(str(shift))

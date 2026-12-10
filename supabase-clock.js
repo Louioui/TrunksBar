@@ -289,9 +289,10 @@
       const row = document.createElement('li');
       row.dataset.coverageRequestId = offer.id;
       row.textContent = offer.offered_to + ' · ' + shiftLabel(offer) + ' · ' +
-        (offer.withdrawn === true ? 'Offer withdrawn · Check your current schedule.' :
+        (offer.expired === true ? 'Offer expired · The shift has started. Your assignment has not changed.' :
+          offer.withdrawn === true ? 'Offer withdrawn · Check your current schedule.' :
           outcome[offer.status] ?? 'Check your current schedule.');
-      if (offer.can_withdraw === true && uuid.test(offer.id)) {
+      if (offer.can_withdraw === true && offer.expired !== true && uuid.test(offer.id)) {
         const controls = document.createElement('div');
         controls.className = 'coverage-withdraw-actions';
         const start = document.createElement('button');

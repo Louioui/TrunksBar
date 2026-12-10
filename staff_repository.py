@@ -513,6 +513,8 @@ class StaffRepository:
                               select jsonb_build_object('id', c.id, 'status', c.status,
                                   'offered_to', recipient.full_name, 'role', shift.role,
                                   'starts_at', shift.starts_at, 'ends_at', shift.ends_at,
+                                  'expired', c.status in ('Offered','Accepted')
+                                      and shift.starts_at <= clock_timestamp(),
                                   'withdrawn', c.response_note = 'withdrawn_by_sender',
                                   'can_withdraw', c.status in ('Offered','Accepted')
                                       and shift.status = 'scheduled' and shift.employee_id = e.id
@@ -783,7 +785,8 @@ class StaffRepository:
                 (owner_id,),
             ).fetchall()
             coverage = connection.execute(
-                """select c.id, c.status, requester.full_name as offered_by,
+                """select c.id, c.status, s.starts_at <= clock_timestamp() as expired,
+                          requester.full_name as offered_by,
                           replacement.full_name as offered_to, s.starts_at, s.ends_at
                    from trunks_staff.coverage_requests c
                    join trunks_staff.owner_users o using (organization_id)

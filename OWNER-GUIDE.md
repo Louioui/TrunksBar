@@ -42,6 +42,13 @@ employee. If the owner already approved the transfer or changed the shift,
 refresh the schedule and review its current assignment. This update is verified
 locally and awaits deployment to the live trial.
 
+An offer expires when its shift starts if the owner has not approved the
+transfer. Refreshing shows **Offer expired** to the sender and **Expired** in
+the owner's coverage list. The original employee remains assigned. The owner
+can use **Close expired offer** to clear it; expired offers cannot be accepted
+or approved. Expiry is checked using the server's time. This presentation update
+also awaits deployment to the live trial.
+
 ## Timecards, tips and Pride Ledger
 
 Open **Timecards and reported tips**, choose the date range or filters, then apply them. Dates and displayed punches use Pacific time. Overnight shifts stay grouped by the Pacific date of clock-in. A zero tip is shown as zero; an absent earnings report remains distinct.

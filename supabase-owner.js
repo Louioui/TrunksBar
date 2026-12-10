@@ -222,6 +222,7 @@
         rows('schedules', value => id(value.id) && Number.isInteger(value.version) && value.version > 0 &&
           text(value.full_name) && role(value.role) && date(value.starts_at) && date(value.ends_at)) &&
         rows('coverage', value => id(value.id) && ['Offered', 'Accepted'].includes(value.status) &&
+          (!Object.hasOwn(value, 'expired') || typeof value.expired === 'boolean') &&
           text(value.offered_by) && text(value.offered_to) && date(value.starts_at) && date(value.ends_at)) &&
         rows('audit', value => text(value.actor_type) && text(value.action) && date(value.created_at));
     }
@@ -455,16 +456,23 @@
       const row = document.createElement('section');
       const title = document.createElement('p');
       title.textContent = request.offered_by + ' offered a shift to ' + request.offered_to +
-        ' · ' + request.status;
+        ' · ' + (request.expired === true ? 'Expired' : request.status);
       row.append(title);
+      if (request.expired === true) {
+        const explanation = document.createElement('p');
+        explanation.textContent = 'This shift has started. Coverage can no longer be approved; the original employee remains assigned.';
+        row.append(explanation);
+      }
       for (const approve of [true, false]) {
+        if (approve && request.expired === true) continue;
         const button = document.createElement('button');
+        button.type = 'button';
         button.className = 'btn';
-        button.textContent = approve ? 'Approve' : 'Deny';
+        button.textContent = request.expired === true ? 'Close expired offer' : approve ? 'Approve' : 'Deny';
         button.addEventListener('click', () => run(button, async () => {
           const result = await call('coverage/' + request.id + '/decision', {approve});
           await refresh();
-          message.textContent = 'Coverage ' + result.status.toLowerCase() + '.';
+          message.textContent = request.expired === true ? 'Expired coverage offer closed.' : 'Coverage ' + result.status.toLowerCase() + '.';
         }));
         row.append(button);
       }

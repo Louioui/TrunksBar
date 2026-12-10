@@ -122,6 +122,9 @@ def check_coverage_states(dsn):
     decide(request,expected=404)
     assert str(request) not in [row['id'] for row in call('GET','team/status',replacement[1])['coverage']]
     assert audits(request)=={'coverage_offered':1}
+    expired=next(row for row in call('GET','team/status',original[1])['outgoing_coverage'] if row['id']==str(request))
+    assert expired['expired'] is True and expired['can_withdraw'] is False
+    assert next(row for row in call('GET','owner/overview',owner_token)['coverage'] if row['id']==str(request))['expired'] is True
     decide(request,False)
     cases.append('past shift cannot be accepted/approved and owner can clear its stale offer by denying it')
     shift,start=shift_for(); request=offer(shift)

@@ -19,7 +19,7 @@ used by the Supabase integration. Most profiles are local; the separately named 
 
 | Check | Result | Evidence and limit |
 | --- | --- | --- |
-| Python baseline | 193 tests, 185 passed, 8 skipped, 0 failed | Latest full run after the QA-23 follow-up: 259.288 s, output `/tmp/trunks-coverage-qualified-unit.txt`, ResourceWarnings treated as errors. This run shared the Mac with concurrent stress/browser jobs; it is not a deployed latency measurement. All 193 cases completed without ResourceWarnings. The eight skips are legacy owner badge management and automatic allocations removed by product requirements and are not counted as passes. The earlier diagnostic warnings and their fixes are recorded in QA-10. |
+| Python baseline | 193 tests, 185 passed, 8 skipped, 0 failed | Latest full run after QA-24: 56.398 s, output `/tmp/trunks-expired-coverage-unit.txt`, ResourceWarnings treated as errors. All 193 cases completed without ResourceWarnings. The eight skips are legacy owner badge management and automatic allocations removed by product requirements and are not counted as passes. The earlier diagnostic warnings and their fixes are recorded in QA-10. |
 | JavaScript regression suite | 27 passed, no failures/skips | `node --test tests/*.test.cjs`. Includes malformed sign-in/setup confirmations, lost punch replies, stale kiosk recovery, simulated readers and PIN fallback. VM/DOM fixtures do not substitute for browser tests. |
 | Customer gallery and navigation | Complete local Chrome run passed | Four widths (320/390/768/1180) × normal/slow/failed photographs passed gallery recovery, menu search/categories, event detail/reload/back, phone/map link targets, home navigation and width checks. Browser plugin not available; Playwright fallback. The same run passed stalled image timeout/retry and offline reconnection with no unexpected console/page errors in the viewport matrix. Latest Chrome evidence after QA-20: `trunks-public-quality-9e9em8yg/results.json`; WebKit27.2 mobile/touch emulation passes in `trunks-public-quality-n_myhgr0/results.json` in the temporary evidence parent below. Native Safari normal smoke checks now pass; mobile hardware and OS-wide native offline coverage remain outstanding; separate native Safari delayed-resource and dropped-connection evidence is recorded below. |
 | Public output boundaries and build guard | Passed locally | All 24 customer snapshot files matched built bytes; 55 internal link/image targets returned 200; 16 private route/file probes returned 404. A bounded local HTTP run returned 200 for 200 requests at concurrency 50. Recognizable database credentials, privileged JWTs and secret key patterns were absent in scanned text. Build tests reject private routes, CSVs, backup ZIPs, hidden environment files, secret patterns and symlinks while preserving the prior output. Pattern scanning is not proof that arbitrary secrets can never appear. |
@@ -176,7 +176,7 @@ preparation notes elsewhere in this report.
 | Required scope | Remaining work |
 | --- | --- |
 | Owner workflows | The named offline/session-expiry recovery matrix passes phone390px plus tablet768px, laptop1024px and desktop1180px. Actual keyboard-only add/reset/report and employee punch/tip workflows pass at390/1180px, with separate native print evidence. Full manual assistive-technology review and the unassisted business-owner walkthrough remain open. The current Supabase trial has no editable employee-profile form; no profile-editor conflict guarantee is claimed. PIN/setup conflicts pass100API pairs each and desktop/mobile browser recovery; schedule edits pass100API pairs. |
-| Employee and coverage state machines | Ten named coverage state groups have API/database evidence, including past/cancelled/disabled/overlapping cases and role/recipient denials. Two competing employee/offer variants pass 100 pairs each. Ten phone/desktop browser groups now verify offer/accept/approve, decline, deny, ignored and cancelled states across three browser time zones. A further 1,000 generated schedule/coverage/export cases now pass; the broader presentation matrix remains separate. |
+| Employee and coverage state machines | Fourteen named state groups now cover96API requests, including past/cancelled/disabled/overlapping offers, sender withdrawal and role/recipient denials. The latest52browser groups cover four widths and three time zones, including Offered/Accepted expiry and closing expired offers without transfer. The additional1,000generated schedule/coverage/export cases retain their separate evidence. Targeted concurrency checks and presentation checks have distinct scopes; later reruns are not extra unique scenarios. |
 | Generated workflow cases | The 1,200 CSV cases and 1,000 real application workflow scenarios now pass. A further 1,000 mixed schedule/coverage/export cases now pass; see the evening follow-up below. |
 | Repeated races | Sixteen named families now pass 100 repetitions each, including CSV/PDF overlap and two competing employee/offer variants. This is 1,600 required-profile pairs, excluding earlier reruns and rehearsals. Separate controlled fixtures exercise owner-first closure and both punch/correction update orders. |
 | Required load volumes | Named local profiles now include 500 schedules, 200 corrections, 500 coverage race pairs, 100 concurrent HTTP report/CSV responses, 100 weekly CSV files, 100 filtered PDFs, ten concurrent owner write workflows across ten rounds, public concurrency fifty and the earlier 1,000-timecard punch load. These are declared local profiles, not proof of production capacity. |
@@ -186,7 +186,7 @@ preparation notes elsewhere in this report.
 | Differential reports | The 500-record golden dataset matches the named surfaces, including employee-history timestamps/role/total. After report precision changed, `trunks-golden-reports-qhy0mnpm` reconfirmed all 500 rows, 200 corrections, full PDF, restored CSV and 100 filtered PDF overlaps. Empty, failed-font and long-name/max-amount PDF cases now pass; native Preview now passes; Acrobat remains unverified; the one-page HP OfficeJet8015e physical print passed with user confirmation. |
 | Scheduled archive metadata | Private per-week journals now record idempotency key, attempts, pending/failed/completed state, timestamps, filename, row count and SHA-256. Owner status/retry/download works in the local browser and actual process-interruption recovery passed. Verify the deployment uses durable shared private storage for web and scheduler. Legacy files without journals retain their older validation path until recovered/upgraded; this is not hosted Supabase Storage. |
 | Recovery | Isolated restoration matches all persisted golden rows, audit history, schedules, earnings and regenerated CSV. Two archive/journal/checkpoint volume restores pass. A separate 100-repeat fixture proves interrupted/repeated database restore, backup/correction consistency, restored-login source isolation and a fresh restored Owner Console/Pride Ledger. Native Preview passes a normal ledger smoke check; Acrobat, hosted Auth restoration and managed Supabase restore remain unverified. The running soak will compare its final restored dataset at completion. |
-| Security | Six-surface sealed source review and 127-check local role matrix retain their scoped evidence. Actual branch Auth/Data API and parent anonymous probes passed; thirteen deployed staff denial probes also passed. Later managed diff launch failed before creating a scan. Full production deployment configuration and operations remain separate from the tested synthetic trial. |
+| Security | Six-surface sealed source review and the latest141-check local role matrix retain their scoped evidence. Actual branch Auth/Data API and parent anonymous probes passed; thirteen deployed staff denial probes also passed. Later managed diff launch failed before creating a scan; subsequent local patch/CodeRabbit reviews are separate evidence. Full production deployment configuration and operations remain separate from the tested synthetic trial. |
 | Mutation coverage | Seven serializer and ten workflow/browser/PDF mutants are detected. These demonstrate sensitivity to seventeen selected defects, not exhaustive mutation coverage. |
 | Deployment | The free synthetic staff trial is live; actual hosted PINs, punches, tips, reports, boundaries and restart persistence passed. Real-staff production isolation/operation, scheduled archive hosting and owner usability remain separate open gates. |
 | Hardware | The real ACR122U/card now passes the isolated legacy local workflow with a new test employee. The PIN-only Supabase pilot still needs its physical-reader integration. On-site iMac, physical fob and QR tests remain separate; the HP one-page paper test passed. |
@@ -794,18 +794,18 @@ offline/slow-network testing or console instrumentation.
 
 The latest baseline suites contain **220 automated tests: 212 passed, 8 skipped,
 0 failed** (193 Python plus 27 JavaScript). The Python total is confirmed by
-`/tmp/trunks-coverage-qualified-unit.txt`; the named JavaScript suite contains27cases.
+`/tmp/trunks-expired-coverage-unit.txt`; the named JavaScript suite contains27cases.
 Database/browser/load/property
 profiles below are separate exercises and are not added to this count; the
 1,200 generated serializer examples are inside one Python test. The
 1,000 application workflows, 1,600 required race pairs, seventeen selected
 mutants, 141 authorization checks, 48 public readability groups/44 axe scans,
-44 coverage browser groups/16axe scans and261Gunicorn HTTP load requests
+52 coverage browser groups, separately named accessibility scans and261Gunicorn HTTP load requests
 retain their own evidence and scope. Earlier reruns and failed diagnostic
 rehearsals are not counted as extra passes.
 
-There are **22 documented locally fixed findings (QA-02 through QA-23):
-5 High, 13 Medium, 4 Low; no Critical finding established**. QA-03 was reopened
+There are **23 documented locally fixed findings (QA-02 through QA-24):
+5 High, 14 Medium, 4 Low; no Critical finding established**. QA-03 was reopened
 for an additional owner-row/notification foreign-key deadlock and verified after
 the compatible-lock fix; it is not counted as a new finding. Local regression
 results do not close every deployed risk. The three lock-safety functions were
@@ -1843,3 +1843,43 @@ applied; the live Render application still runs `ee8e9fc` and does **not** have
 the new withdrawal control yet. Customer snapshot/artwork files are unchanged
 by this patch. Native desktop work remains paused for the user's pending macOS
 Installer authorization; no desktop-control workaround was used.
+
+## Bug record TRUNKS-QA-24 — expired coverage presentation
+
+- Severity: Medium; a recoverable coverage-state/presentation error affecting
+  the original employee and owner. The database already rejects acceptance or
+  approval once the shift starts, but an unanswered/accepted offer still showed
+  waiting text and an **Approve** button after refresh.
+- Before evidence: `trunks-coverage-states-o_4fvn1c` fails because no expiry flag
+  is projected. The actual browser profile `trunks-coverage-browser-evpmseck`
+  displays **Waiting for teammate response** for an in-progress shift when the
+  expected outcome is **Offer expired**. No late transfer or data corruption
+  was demonstrated; the existing API time guard rejects the operation.
+- Fix: The authenticated employee and owner projections derive expiry from
+  PostgreSQL's server clock. Team Clock explains that the offer expired and the
+  original assignment has not changed, and hides withdrawal for that expired
+  offer. The owner's row says **Expired**, explains the consequence and offers
+  **Close expired offer** instead of Approve. Closing uses the existing audited,
+  idempotent denial action. No new schema, scheduled job, stored status, public
+  route, grant, timecard write or tip calculation is introduced. The original
+  Offered/Accepted history remains intact until the owner closes the request.
+- API/database verification: `trunks-coverage-states-yr9qscz9` passes14groups and
+  96requests, verifying the expired projection, no withdrawal, rejected late
+  acceptance/approval, original assignment and unchanged audit before explicit
+  owner closure. `trunks-authorization-matrix-e1514tal` passes141checks.
+- Browser verification: `trunks-coverage-browser-j55r3t75` passes52groups across
+  320/390/768/1180px with Pacific/Tokyo/London contexts. Both an in-progress
+  unanswered offer and a completed-shift accepted offer display expiry; the
+  recipient no longer has an incoming offer, approval is absent, and owner
+  closure saves Denied while retaining the original employee. Sixteen selected
+  axe scans report zero violations and zero incomplete checks; unexpected
+  browser errors are zero. The baseline remains193Python cases (185passed,
+  eightintentional skips) plus27passed JavaScript cases. Python time56.398s.
+- Harness correction: `trunks-coverage-browser-mkcwkf9g` attempted to rewind
+  two synthetic shifts into overlapping ranges, and the existing exclusion
+  constraint correctly rejected that setup. The qualifying run uses separate
+  in-progress and completed ranges. This diagnostic is not a product finding.
+- Deployment: This expiry presentation fix is verified locally and awaits the
+  application rollout, together with QA-23. The running endurance workload keeps
+  its original frozen source; these targeted checks qualify the later display
+  change separately. The full release decision remains NOT READY.
