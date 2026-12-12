@@ -7,7 +7,6 @@
     <a href="#owner-website-events">Events &amp; artwork</a>
     <a href="#owner-website-happy">Happy Hour</a>
     <a href="#owner-website-menu">Drink menu</a>
-    <a href="#owner-website-photos">Photos</a>
     <a href="#owner-website-inquiries">Group inquiries</a>
   </nav>
   <div class="owner-website-grid">
@@ -65,20 +64,6 @@
       <button class="btn" type="button" data-discard-section="menu">Discard draft changes</button>
       <button class="btn" type="button" data-restore-section="menu">Restore previous publication</button>
       <p class="owner-website-revision" data-revision-section="menu"></p>
-    </section>
-    <section id="owner-website-photos" class="owner-website-card" aria-labelledby="owner-website-photos-heading">
-      <h3 id="owner-website-photos-heading">Photos</h3>
-      <p>Choose approved photographer images for the gallery.</p>
-      <form id="owner-website-photos-form">
-        <div class="owner-website-photo-options">
-          {% for id, caption, alt in website_photos %}<div class="owner-website-photo-row"><img src="/assets/photography/{{ id }}-small.webp" alt="{{ alt }}" loading="lazy"><label><input type="checkbox" name="photo" value="{{ id }}"> {{ caption }}</label><button type="button" class="btn" data-photo-up aria-label="Move {{ caption }} earlier">↑</button><button type="button" class="btn" data-photo-down aria-label="Move {{ caption }} later">↓</button></div>{% endfor %}
-        </div>
-        <button class="btn" type="submit">Save photo draft</button>
-      </form>
-      <button class="btn owner-website-publish" type="button" data-publish-section="photos">Publish photos</button>
-      <button class="btn" type="button" data-discard-section="photos">Discard draft changes</button>
-      <button class="btn" type="button" data-restore-section="photos">Restore previous publication</button>
-      <p class="owner-website-revision" data-revision-section="photos"></p>
     </section>
     <section id="owner-website-inquiries" class="owner-website-card" aria-labelledby="owner-website-inquiries-heading">
       <h3 id="owner-website-inquiries-heading">Group inquiries</h3>

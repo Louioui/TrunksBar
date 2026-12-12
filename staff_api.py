@@ -185,12 +185,10 @@ def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive
 
     @api.get("/owner/console")
     def owner_console_page():
-        from photography import PHOTOS
         return render_template("supabase_owner.html", weekly_archive_enabled=bool(weekly_archive_dir),
                                owner_pin_only=owner_pin_only,
                                website_artwork=current_app.config.get('WEBSITE_ARTWORK', {}),
-                               website_artwork_library=current_app.config.get('WEBSITE_ARTWORK_LIBRARY', {}),
-                               website_photos=PHOTOS)
+                               website_artwork_library=current_app.config.get('WEBSITE_ARTWORK_LIBRARY', {}))
 
     @api.post("/owner/sign-in")
     def owner_sign_in():

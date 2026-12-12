@@ -21,9 +21,7 @@ Every successful publish records the owner, time, content type, and revision.
    Show the public status and when an override expires.
 3. **Drink menu.** Add and edit names and categories, publish or hide an item.
    Customer responses and markup must omit drink prices.
-4. **Photos.** Select and order images from the approved photographer assets.
-   Use image fallbacks already present in the gallery. No arbitrary URL input.
-5. **Group inquiries.** Show received requests, read details, and mark handled.
+4. **Group inquiries.** Show received requests, read details, and mark handled.
    Inquiries remain private and never enter the public content feed.
 
 ## Publishing contract

@@ -1073,7 +1073,7 @@
       if (session === token) state.textContent = error.message;
     }
   }
-  const websiteSections = ['events', 'happy_hour', 'menu', 'photos'];
+  const websiteSections = ['events', 'happy_hour', 'menu'];
   const websiteState = Object.fromEntries(websiteSections.map(section => [section, {
     draft: {}, published: {}, draftVersion: 0, publishedVersion: 0,
   }]));
@@ -1098,17 +1098,6 @@
       happyForm.elements.ends.value = happy.ends || '';
       happyForm.elements.mode.value = happy.mode || 'schedule';
       happyForm.elements.override_until.value = happy.override_until?.slice(0, 16) || '';
-      const chosenPhotos = new Set(websiteState.photos.draft.ids || []);
-      const photoOptions = document.querySelector('#owner-website-photos-form .owner-website-photo-options');
-      const photoRows = [...photoOptions.querySelectorAll('.owner-website-photo-row')];
-      photoRows.sort((a, b) => {
-        const position = row => websiteState.photos.draft.ids?.indexOf(row.querySelector('[name=photo]').value) ?? -1;
-        const left = position(a), right = position(b);
-        return (left < 0 ? 999 : left) - (right < 0 ? 999 : right);
-      }).forEach(row => photoOptions.append(row));
-      document.querySelectorAll('#owner-website-photos-form [name=photo]').forEach(input => {
-        input.checked = chosenPhotos.has(input.value);
-      });
       editingWebsiteEventId = null;
       editingWebsiteDrinkIndex = null;
       eventForm.reset();
@@ -1296,20 +1285,6 @@
       form.reset();
       form.querySelector('button[type=submit]').textContent = 'Add drink to draft';
     }, websiteStatus);
-  });
-  document.querySelector('#owner-website-photos-form').addEventListener('submit', event => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    run(event.submitter, () => saveWebsiteDraft('photos', {
-      ids: [...form.querySelectorAll('[name=photo]:checked')].map(input => input.value),
-    }), websiteStatus);
-  });
-  document.querySelector('#owner-website-photos-form').addEventListener('click', event => {
-    const direction = event.target.closest('[data-photo-up], [data-photo-down]');
-    if (!direction) return;
-    const row = direction.closest('.owner-website-photo-row');
-    if (direction.hasAttribute('data-photo-up') && row.previousElementSibling) row.previousElementSibling.before(row);
-    if (direction.hasAttribute('data-photo-down') && row.nextElementSibling) row.nextElementSibling.after(row);
   });
   document.querySelectorAll('[data-publish-section]').forEach(button => {
     button.addEventListener('click', () => run(button,
