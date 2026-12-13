@@ -543,3 +543,8 @@ html.a11y-motion *,html.a11y-motion *::before,html.a11y-motion *::after{animatio
 .instagram-follow:hover{border-color:#ec73ff;background:#301b37}
 .instagram-follow:focus-visible{outline:3px solid #ffbd58;outline-offset:4px}
 @media(max-width:380px){.instagram-follow{padding:12px;gap:10px}.instagram-follow strong{font-size:21px}}
+
+.instagram-hero{border-color:#ec73ff;background:#29172b;color:#fff6ed}
+.instagram-hero-icon{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;background:linear-gradient(35deg,#ffd776,#ee584f 40%,#cc369c 70%,#7054c8);color:#fff;flex-shrink:0}
+.instagram-hero-icon svg{width:21px;height:21px}
+.instagram-hero:hover{background:#402040;border-color:#ffbd58}
