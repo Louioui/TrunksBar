@@ -1,16 +1,11 @@
 (() => {
   const pinForm = document.querySelector('#pin-form');
-  const demoForm = document.querySelector('#demo-badge-form');
-  const nfcSection = document.querySelector('#clock-nfc');
-  const nfcButton = document.querySelector('#clock-nfc-scan');
-  const nfcStatus = document.querySelector('#clock-nfc-status');
   const setupDetails = document.querySelector('#clock-pin-setup');
   const setupForm = document.querySelector('#clock-setup-form');
   const session = document.querySelector('#clock-session');
   const punchForm = document.querySelector('#punch-form');
   const action = document.querySelector('#punch-action');
   const tips = document.querySelector('#clock-tips');
-  const earnings = document.querySelector('#clock-earnings');
   const message = document.querySelector('#clock-message');
   const punchStatus = document.querySelector('#clock-punch-status');
   const refreshButton = document.querySelector('#clock-refresh');
@@ -22,12 +17,9 @@
   const backButton = document.querySelector('#clock-back-to-punch');
   const reportContext = document.querySelector('#clock-earnings-context');
   const earningsInputs = punchForm.querySelectorAll('input');
-  const offerForm = document.querySelector('#coverage-offer');
-  const shiftSelect = offerForm.elements.shift_id;
   const pacific = new Intl.DateTimeFormat('en-US', {
     dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Los_Angeles',
   });
-  let pendingOffer;
   let pendingPunch;
   let token;
   let employeeId;
@@ -126,18 +118,13 @@
     }
     if (!response.ok) throw Object.assign(new Error(result.error), {status: response.status, code: result.code});
     let confirmed = !Object.hasOwn(result, 'error');
-    if (path === 'sign-in' || path === 'demo-sign-in' || path === 'nfc-sign-in') confirmed &&=
+    if (path === 'sign-in') confirmed &&=
       typeof result.token === 'string' && /^[A-Za-z0-9_-]{43}$/.test(result.token);
     if (path === 'sign-out') confirmed &&= result.signed_out === true;
     if (path === 'setup') confirmed &&= result.updated === true;
-    if (path === 'coverage') confirmed &&= result.request_id === body.request_id && result.status === 'Offered';
-    if (/^coverage\/[^/]+\/response$/.test(path)) confirmed &&= result.request_id === path.split('/')[1] &&
-      result.status === (body.accept ? 'Accepted' : 'Declined');
-    if (/^coverage\/[^/]+\/withdraw$/.test(path)) confirmed &&= result.request_id === path.split('/')[1] &&
-      result.status === 'Cancelled';
     if (path === 'status') confirmed &&= uuid.test(result.employee_id) && typeof result.full_name === 'string' &&
-      typeof result.employee_code === 'string' && ['Bartender', 'Barback', 'Security', 'Manager'].includes(result.role) &&
-      ['schedules', 'coverage', 'notifications', 'recent_timecards'].every(key => Array.isArray(result[key]));
+      ['Bartender', 'Barback', 'Security', 'Manager'].includes(result.role) &&
+      ['schedules', 'notifications', 'recent_timecards'].every(key => Array.isArray(result[key]));
     if (!confirmed) throw new Error('Team Clock could not confirm the server response. Check your connection and try again.');
     return result;
   }
@@ -146,8 +133,7 @@
     const role = earningReport?.role ?? (openTimecard ? shiftRole : null);
     action.textContent = earningReport ? 'Save earnings report' : openTimecard ? 'Clock out' :
       clockedOutToday ? 'Clock in for another shift' : 'Clock in';
-    tips.disabled = tips.hidden = role !== 'Bartender';
-    earnings.disabled = earnings.hidden = role !== 'Barback';
+    tips.disabled = tips.hidden = role !== 'Bartender' && role !== 'Barback';
     reportButton.hidden = !pendingEarnings || Boolean(earningReport);
     if (pendingEarnings) {
       reportButton.textContent = 'Report earnings for ' + pacific.format(new Date(pendingEarnings.clock_in_at));
@@ -179,23 +165,13 @@
     recoveryMessage.textContent = '';
     punchForm.hidden = false;
     pinForm.hidden = false;
-    nfcSection.hidden = false;
-    nfcStatus.textContent = '';
     pinForm.reset();
     setupDetails.hidden = setupDetails.open = false;
     setupForm.reset();
-    if (demoForm) {
-      demoForm.hidden = false;
-      demoForm.reset();
-    }
     punchForm.reset();
-    offerForm.reset();
-    offerForm.hidden = true;
-    shiftSelect.replaceChildren();
-    for (const id of ['#clock-schedule', '#clock-coverage', '#clock-outgoing-coverage', '#clock-updates', '#clock-timecards']) {
+    for (const id of ['#clock-schedule', '#clock-updates', '#clock-timecards']) {
       document.querySelector(id).replaceChildren();
     }
-    pendingOffer = null;
     document.querySelector('#employee-name').textContent = '';
     punchStatus.textContent = '';
     pinForm.elements.pin.focus();
@@ -217,8 +193,7 @@
     const revision = ++statusRevision;
     const status = await call('status');
     if (!token || requestToken !== token || revision !== statusRevision || pendingPunch) return;
-    document.querySelector('#employee-name').textContent =
-      status.full_name + ' · ' + status.employee_code;
+    document.querySelector('#employee-name').textContent = status.full_name;
     const previousTarget = earningReport?.id ?? openTimecard;
     openTimecard = status.open_timecard_id;
     employeeId = status.employee_id;
@@ -272,106 +247,6 @@
       const reported = card.total_reported === null ? '' : ' · Reported $' + card.total_reported;
       return card.role + ' · ' + pacific.format(new Date(card.clock_in_at)) + ' to ' + ends + reported;
     }), 'No timecards yet.');
-    const selected = shiftSelect.value;
-    const upcoming = shifts.filter(shift => Date.parse(shift.starts_at) > Date.now());
-    shiftSelect.replaceChildren(...upcoming.map(shift => new Option(shiftLabel(shift), shift.id)));
-    if (upcoming.some(shift => shift.id === selected)) shiftSelect.value = selected;
-    offerForm.hidden = upcoming.length === 0;
-    const outgoing = status.outgoing_coverage ?? [];
-    if (!Array.isArray(outgoing)) throw new Error('We could not load your coverage updates. Refresh and try again.');
-    if (pendingOffer && outgoing.some(offer => offer.id === pendingOffer.id &&
-        !['Offered', 'Accepted'].includes(offer.status))) pendingOffer = null;
-    const outcome = {
-      Offered: 'Waiting for teammate response · You are still scheduled.',
-      Accepted: 'Teammate accepted · Waiting for owner approval. You are still scheduled.',
-      Declined: 'Teammate declined · You are still scheduled.',
-      Denied: 'Owner denied this change · You are still scheduled.',
-      Approved: 'Owner approved · Your teammate is now scheduled.',
-      Cancelled: 'Offer closed · Check your current schedule.',
-    };
-    const sent = fillList('#clock-outgoing-coverage', [], 'No shift offers sent.');
-    if (outgoing.length) sent.replaceChildren();
-    for (const offer of outgoing) {
-      const row = document.createElement('li');
-      row.dataset.coverageRequestId = offer.id;
-      row.textContent = offer.offered_to + ' · ' + shiftLabel(offer) + ' · ' +
-        (offer.expired === true ? 'Offer expired · The shift has started. Your assignment has not changed.' :
-          offer.withdrawn === true ? 'Offer withdrawn · Check your current schedule.' :
-          outcome[offer.status] ?? 'Check your current schedule.');
-      if (offer.can_withdraw === true && offer.expired !== true && uuid.test(offer.id)) {
-        const controls = document.createElement('div');
-        controls.className = 'coverage-withdraw-actions';
-        const start = document.createElement('button');
-        start.type = 'button'; start.className = 'btn'; start.textContent = 'Withdraw offer';
-        start.addEventListener('click', () => {
-          const explanation = document.createElement('p');
-          explanation.textContent = 'Withdraw this offer? Your shift stays assigned to you unless the owner changes it.';
-          const confirm = document.createElement('button');
-          confirm.type = 'button'; confirm.className = 'btn'; confirm.textContent = 'Confirm withdrawal';
-          const cancel = document.createElement('button');
-          cancel.type = 'button'; cancel.className = 'btn'; cancel.textContent = 'Keep offer';
-          cancel.addEventListener('click', () => { controls.replaceChildren(start); start.focus(); });
-          confirm.addEventListener('click', async () => {
-            const submittingToken = token;
-            confirm.disabled = cancel.disabled = true;
-            try {
-              await call('coverage/' + offer.id + '/withdraw', {withdraw: true});
-              if (token !== submittingToken) return;
-              if (pendingOffer?.id === offer.id) pendingOffer = null;
-              await refreshStatus();
-              if (token === submittingToken) message.textContent = 'Offer withdrawn. Check My schedule for your current assignment.';
-            } catch (error) {
-              if (error.status === 409 && token === submittingToken) {
-                try { await refreshStatus(); } catch {}
-              }
-              if (token === submittingToken) message.textContent = error.message;
-            } finally {
-              confirm.disabled = cancel.disabled = false;
-            }
-          });
-          controls.replaceChildren(explanation, confirm, cancel);
-          // Enter on the first action must not also confirm a withdrawal.
-          cancel.focus();
-        });
-        controls.append(start); row.append(controls);
-      }
-      sent.append(row);
-    }
-    const offers = status.coverage ?? [];
-    const list = fillList('#clock-coverage', [], 'No coverage offers.');
-    if (offers.length) list.replaceChildren();
-    for (const offer of offers) {
-      const row = document.createElement('li');
-      row.dataset.coverageRequestId = offer.id;
-      row.textContent = offer.offered_by + ' · ' + shiftLabel(offer);
-      if (offer.status === 'Accepted') row.append(' · Waiting for owner approval');
-      else {
-        const form = document.createElement('form');
-        for (const accept of [true, false]) {
-          const button = document.createElement('button');
-          button.type = 'button';
-          button.className = 'btn';
-          button.textContent = accept ? 'Accept' : 'Decline';
-          button.addEventListener('click', async () => {
-            const submittingToken = token;
-            for (const control of form.elements) control.disabled = true;
-            try {
-              const result = await call('coverage/' + offer.id + '/response', {accept});
-              if (token !== submittingToken) return;
-              await refreshStatus();
-              if (token === submittingToken) message.textContent = 'Coverage offer ' + result.status.toLowerCase() + '.';
-            } catch (error) {
-              if (token === submittingToken) message.textContent = error.message;
-            } finally {
-              for (const control of form.elements) control.disabled = false;
-            }
-          });
-          form.append(button);
-        }
-        row.append(form);
-      }
-      list.append(row);
-    }
   }
 
   async function submit(form, task) {
@@ -390,19 +265,14 @@
 
   async function signIn(path, body) {
     const pinButton = pinForm.querySelector('button');
-    const demoButton = demoForm?.querySelector('button');
     pinButton.disabled = true;
-    nfcButton.disabled = true;
-    if (demoButton) demoButton.disabled = true;
     try {
       token = (await call(path, body)).token;
       const status = await refreshStatus();
       pinForm.hidden = true;
-      nfcSection.hidden = true;
       setupDetails.hidden = true;
       setupDetails.open = false;
       setupForm.reset();
-      if (demoForm) demoForm.hidden = true;
       session.hidden = false;
       (showPunchRecovery(status) ? recoveryContinue : action).focus();
     } catch (error) {
@@ -410,8 +280,6 @@
       throw error;
     } finally {
       pinButton.disabled = false;
-      nfcButton.disabled = false;
-      if (demoButton) demoButton.disabled = false;
     }
   }
 
@@ -422,42 +290,6 @@
       pinForm.reset();
       await signIn('sign-in', {pin});
     });
-  });
-
-  nfcButton.addEventListener('click', async () => {
-    if (nfcButton.disabled || token) return;
-    nfcButton.disabled = true;
-    nfcStatus.textContent = 'Hold your card or keyfob on the reader…';
-    try {
-      const deadline = Date.now() + 15000;
-      let credential;
-      while (Date.now() < deadline && !token) {
-        let response;
-        try {
-          const localKiosk = location.hostname === '127.0.0.1' && location.pathname === '/clock';
-          response = await fetch(localKiosk ? '/scan' : 'http://127.0.0.1:8765/scan', {
-            cache: 'no-store', signal: AbortSignal.timeout(2500),
-          });
-        } catch {
-          throw new Error('NFC reader unavailable on this Mac. Use your PIN or ask Trunks support.');
-        }
-        if (!response.ok) throw new Error('NFC reader unavailable. Use your PIN or ask Trunks support.');
-        const scan = await response.json();
-        if (scan.status === 'card' && /^ACR122U-(?:[0-9A-F]{2}){4,10}$/.test(scan.credential)) {
-          credential = scan.credential;
-          break;
-        }
-        await new Promise(resolve => setTimeout(resolve, 350));
-      }
-      if (!credential) throw new Error('No card detected. Tap again or use your PIN.');
-      if (token) return;
-      await signIn('nfc-sign-in', {credential});
-      message.textContent = 'Badge recognized.';
-    } catch (error) {
-      nfcStatus.textContent = error.message || 'Scan failed. Use your PIN.';
-    } finally {
-      nfcButton.disabled = false;
-    }
   });
 
   setupForm.addEventListener('submit', event => {
@@ -489,42 +321,6 @@
     }
   });
 
-  demoForm?.addEventListener('submit', event => {
-    event.preventDefault();
-    submit(demoForm, async () => {
-      const body = Object.fromEntries(new FormData(demoForm));
-      demoForm.reset();
-      await signIn('demo-sign-in', body);
-      message.textContent = 'Badge recognized.';
-    });
-  });
-
-  offerForm.addEventListener('submit', event => {
-    event.preventDefault();
-    submit(offerForm, async () => {
-      const submittingToken = token;
-      const details = Object.fromEntries(new FormData(offerForm));
-      const key = JSON.stringify(details);
-      if (pendingOffer?.key !== key) pendingOffer = {key, id: crypto.randomUUID()};
-      const submittingId = pendingOffer.id;
-      try {
-        await call('coverage', {...details, request_id: submittingId});
-        if (token !== submittingToken) return;
-        pendingOffer = null;
-        offerForm.reset();
-        await refreshStatus();
-        if (token === submittingToken) message.textContent = 'Coverage offered.';
-      } catch (error) {
-        if (token !== submittingToken) return;
-        if (error.code === 'coverage_offer_closed' && pendingOffer?.id === submittingId) pendingOffer = null;
-        if (error.status === 409) {
-          try { await refreshStatus(); } catch {}
-        }
-        if (token === submittingToken) message.textContent = error.message;
-      }
-    });
-  });
-
   reportButton.addEventListener('click', () => {
     earningReport = pendingEarnings;
     punchForm.reset();
@@ -543,11 +339,17 @@
     event.preventDefault();
     submit(punchForm, async () => {
       const target = earningReport?.id ?? openTimecard;
+      const role = earningReport?.role ?? (openTimecard ? shiftRole : null);
+      const details = Object.fromEntries(new FormData(punchForm));
+      if (role === 'Barback' && Object.hasOwn(details, 'pos_tips')) {
+        details.barback_earnings = details.pos_tips;
+        delete details.pos_tips;
+      }
       const punch = pendingPunch ?? {
         kind: earningReport ? 'earnings report' : (openTimecard ? 'clock-out' : 'clock-in'),
         path: target ? 'clock-out/' + target : 'clock-in',
         target: target ?? null,
-        details: Object.fromEntries(new FormData(punchForm)),
+        details,
       };
       if (!pendingPunch) rememberPunch(punch);
       setPendingPunch(punch);

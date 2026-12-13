@@ -22,15 +22,9 @@
       <label>Personal PIN
         <input name="pin" type="password" inputmode="numeric" autocomplete="off" pattern="[0-9]{6,12}" minlength="6" maxlength="12" aria-describedby="pin-help" required>
       </label>
-      <p id="pin-help">Enter your 6–12 digit PIN. You can also tap an assigned NFC card or keyfob.</p>
+      <p id="pin-help">Enter your 6–12 digit PIN.</p>
       <button class="btn primary">Sign in with PIN</button>
     </form>
-    <section id="clock-nfc" aria-labelledby="clock-nfc-title">
-      <h2 id="clock-nfc-title">Tap card or keyfob</h2>
-      <p>Use the reader connected to this Mac. Your card or keyfob signs you in directly.</p>
-      <button type="button" class="btn" id="clock-nfc-scan">Start NFC scan</button>
-      <p id="clock-nfc-status" role="status" aria-live="polite"></p>
-    </section>
     <details id="clock-pin-setup">
       <summary>Set up your PIN</summary>
       <form id="clock-setup-form" method="post">
@@ -47,22 +41,6 @@
         <button class="btn primary">Save personal PIN</button>
       </form>
     </details>
-    {% if enable_simulation %}
-    <form id="demo-badge-form" method="post">
-      <h2>Simulated badge sign-in</h2>
-      <label>Credential type
-        <select name="kind">
-          <option value="NFC_CARD">Demo NFC card</option>
-          <option value="NFC_KEYFOB">Demo NFC keyfob</option>
-          <option value="QR_BADGE">Demo QR badge</option>
-        </select>
-      </label>
-      <label>Demo credential
-        <input name="credential" type="password" autocomplete="off" minlength="22" maxlength="128" required>
-      </label>
-      <button class="btn">Sign in with demo badge</button>
-    </form>
-    {% endif %}
     <section id="clock-session" hidden>
       <h2 id="employee-name"></h2>
       <p id="clock-punch-status"></p>
@@ -78,11 +56,6 @@
         <fieldset id="clock-tips" hidden disabled>
           <legend>Report tips</legend>
           <label>POS-reported tips <input name="pos_tips" inputmode="decimal" required></label>
-          <label>Cash tips <input name="cash_tips" inputmode="decimal" required></label>
-        </fieldset>
-        <fieldset id="clock-earnings" hidden disabled>
-          <legend>Report barback earnings</legend>
-          <label>Reported earnings <input name="barback_earnings" inputmode="decimal" required></label>
         </fieldset>
         <button class="btn primary" id="punch-action" aria-describedby="clock-punch-status">Clock in</button>
       </form>
@@ -90,16 +63,6 @@
       <button type="button" class="btn" id="clock-refresh">Refresh schedule and updates</button>
       <h2>My schedule</h2>
       <ul id="clock-schedule"></ul>
-      <form id="coverage-offer" method="post" hidden>
-        <label>Shift to offer <select name="shift_id" required></select></label>
-        <label>Teammate’s employee ID <input name="teammate_code" placeholder="TB-0001" required></label>
-        <button class="btn">Offer shift</button>
-      </form>
-      <h2>Offers sent to me</h2>
-      <ul id="clock-coverage"></ul>
-      <h2>Shifts I offered</h2>
-      <p>Your shift stays on your schedule until the owner approves a replacement.</p>
-      <ul id="clock-outgoing-coverage"></ul>
       <h2>My updates</h2>
       <ul id="clock-updates"></ul>
       <h2>My recent timecards</h2>

@@ -54,7 +54,6 @@
         <h2>Employees</h2>
         <form id="owner-add-employee" method="post">
           <label>Full name <input name="full_name" maxlength="120" required></label>
-          <label>Employee ID <input name="employee_code" placeholder="TB-0001" pattern="TB-[0-9]{4,12}" required></label>
           <label>Role
             <select name="role" required>
               <option value="">Choose a role</option>
@@ -118,7 +117,6 @@
           <button type="button" class="btn" id="owner-cancel-shift">Cancel this shift</button>
         </form>
       </section>
-      <section><h2>Shift coverage</h2><div id="owner-coverage"></div></section>
       {% if weekly_archive_enabled %}
       <section aria-labelledby="owner-archive-heading">
         <h2 id="owner-archive-heading">Weekly CSV archive</h2>
@@ -154,7 +152,10 @@
           <label>Role
             <select name="role">
               <option value="">All roles</option>
-              <option>Bartender</option><option>Barback</option><option>Security</option><option>Manager</option>
+              <option value="Bartender">All bartenders</option>
+              <option value="Barback">All barbacks</option>
+              <option value="Security">All security</option>
+              <option value="Manager">Managers</option>
             </select>
           </label>
           <button class="btn" type="submit">Apply filters</button>
@@ -173,16 +174,13 @@
           <div><span>Corrected records</span><strong id="owner-summary-corrected">0</strong></div>
           <div><span>Total hours</span><strong id="owner-summary-hours">0h 00m</strong></div>
           <div><span>POS tips</span><strong id="owner-summary-pos">$0.00</strong></div>
-          <div><span>Cash tips</span><strong id="owner-summary-cash">$0.00</strong></div>
-          <div><span>Barback earnings</span><strong id="owner-summary-barback">$0.00</strong></div>
         </div>
         <div id="owner-report-scroll" class="owner-report-scroll" role="region" aria-label="Timecard results" tabindex="0" hidden>
           <table id="owner-timecards-table" hidden>
             <thead><tr>
               <th scope="col">Employee</th><th scope="col">Role</th><th scope="col">Clock in</th>
               <th scope="col">Clock out</th><th scope="col">Elapsed</th>
-              <th scope="col">POS tips</th><th scope="col">Cash tips</th>
-              <th scope="col">Barback earnings</th><th scope="col">Total reported</th>
+              <th scope="col">POS tips</th><th scope="col">Total reported</th>
               <th scope="col">Record status</th><th scope="col" class="owner-edit">Action</th>
             </tr></thead>
             <tbody id="owner-timecards"></tbody>
@@ -198,9 +196,13 @@
         <div id="owner-print-pages"></div>
         <form id="owner-correction" method="post" hidden>
           <h3 id="owner-correction-title">Correct timecard</h3>
-          <p>Change the time that needs correcting. The original times and your reason stay in the audit history.</p>
+          <p>Change the punch times or reported tips/earnings that need correcting. The original record and your reason stay in the audit history.</p>
           <label>Correct clock-in (Pacific) <input type="datetime-local" name="corrected_in" required></label>
           <label>Correct clock-out (Pacific) <input type="datetime-local" name="corrected_out" required></label>
+          <fieldset id="owner-correction-tips" hidden disabled>
+            <legend>Reported tips</legend>
+            <label>POS-reported tips <input name="pos_tips" inputmode="decimal" pattern="[0-9]{1,8}(?:\.[0-9]{1,2})?"></label>
+          </fieldset>
           <label>Reason <textarea name="reason" maxlength="500" required></textarea></label>
           <button class="btn primary">Save correction</button>
           <button type="button" class="btn" id="owner-cancel-correction">Cancel</button>

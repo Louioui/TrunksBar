@@ -18,8 +18,8 @@ from zoneinfo import ZoneInfo
 PACIFIC = ZoneInfo("America/Los_Angeles")
 CSV_COLUMNS = (
     "Employee", "Employee ID", "Role", "Clock in (Pacific)", "Clock out (Pacific)",
-    "Duration", "Duration hours", "Duration minutes", "POS tips", "Cash tips",
-    "Barback earnings", "Total reported", "Tip entry type", "Record status", "Corrected", "Elapsed seconds",
+    "Duration", "Duration hours", "Duration minutes", "POS tips",
+    "Total reported", "Tip entry type", "Record status", "Corrected", "Elapsed seconds",
 )
 ARCHIVE_NAME = re.compile(r"trunks-bar-team-record-(\d{4}-\d\d-\d\d)-to-(\d{4}-\d\d-\d\d)\.csv")
 JOB_NAME = re.compile(r"\.weekly-(\d{4}-\d\d-\d\d)\.json")
@@ -223,12 +223,11 @@ def timecards_csv(rows):
         duration = "" if seconds is None else f"{hours}h {minutes:02d}m"
         if seconds is not None and seconds % 60:
             duration += f" {seconds % 60:02d}s"
-        amounts = [row[key] for key in ("pos_tips", "cash_tips", "barback_earnings", "total_reported")]
+        pos_amount = row["pos_tips"] if row["pos_tips"] is not None else row["barback_earnings"]
+        amounts = [pos_amount, row["total_reported"]]
         entry = ""
-        if role == "Bartender" and any(value is not None for value in amounts[:2]):
-            entry = "POS and cash tips"
-        if role == "Barback" and amounts[2] is not None:
-            entry = "Reported barback earnings"
+        if role in ("Bartender", "Barback") and pos_amount is not None:
+            entry = "POS tips"
         writer.writerow((
             _text_cell(row["full_name"]), _text_cell(row["employee_code"]), role,
             _pacific_time(row["clock_in_at"]), _pacific_time(clock_out), duration, hours, minutes,

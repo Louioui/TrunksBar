@@ -62,10 +62,10 @@
   const recoveredFields = document.querySelector('#owner-recovered-fields');
   const recoveredMessage = document.querySelector('#owner-recovered-message');
   const draftFields = {
-    employee: ['full_name', 'employee_code', 'role'],
+    employee: ['full_name', 'role'],
     schedule: ['employee_id', 'role', 'starts_at', 'ends_at'],
     filters: ['from', 'through', 'employee_id', 'role', 'status'],
-    correction: ['corrected_in', 'corrected_out', 'reason'],
+    correction: ['corrected_in', 'corrected_out', 'pos_tips', 'reason'],
     change: ['starts_at', 'ends_at'],
   };
 
@@ -139,9 +139,11 @@
       item.textContent = label + ': ' + entry.employee;
       recoveredFields.append(item);
     }
-    const labels = {full_name: 'Employee name', employee_code: 'Employee ID', employee_id: 'Employee selection',
+    const labels = {full_name: 'Employee name', employee_id: 'Employee selection',
       role: 'Role', starts_at: 'Shift starts (Pacific)', ends_at: 'Shift ends (Pacific)',
-      corrected_in: 'Correction start (Pacific)', corrected_out: 'Correction end (Pacific)', reason: 'Correction reason'};
+      corrected_in: 'Correction start (Pacific)', corrected_out: 'Correction end (Pacific)',
+      pos_tips: 'POS-reported tips',
+      reason: 'Correction reason'};
     const literalTime = new Intl.DateTimeFormat('en-US', {dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC'});
     for (const fields of [draft.employee, draft.schedule, draft.correction?.fields, draft.change?.fields]) {
       if (!fields) continue;
@@ -198,7 +200,6 @@
     if (path === 'schedules') return recordId(result.shift_id) && result.shift_id === body.shift_id;
     if (/^schedules\/[^/]+\/change$/.test(path)) return Number.isInteger(result.version) && result.version > body.version;
     if (/^timecards\/[^/]+\/correction$/.test(path)) return recordId(result.timecard_id) && result.timecard_id === path.split('/')[1];
-    if (/^coverage\/[^/]+\/decision$/.test(path)) return result.status === (body.approve ? 'Approved' : 'Denied');
     if (path === 'updates/clear') return Number.isInteger(result.dismissed) && result.dismissed >= 0;
     if (/^weekly-exports\/[^/]+\/retry$/.test(path)) return result.export?.from === path.split('/')[1] &&
       ['completed', 'pending', 'failed'].includes(result.export.status) && (result.export.status !== 'completed' ||
@@ -221,12 +222,6 @@
         rows('updates', value => text(value.title) && text(value.message)) &&
         rows('schedules', value => id(value.id) && Number.isInteger(value.version) && value.version > 0 &&
           text(value.full_name) && role(value.role) && date(value.starts_at) && date(value.ends_at)) &&
-        rows('coverage', value => id(value.id) && ['Offered', 'Accepted'].includes(value.status) &&
-          (!Object.hasOwn(value, 'expired') || typeof value.expired === 'boolean') &&
-          (!Object.hasOwn(value, 'role') || role(value.role)) &&
-          ['offered_by_code', 'offered_to_code'].every(key => !Object.hasOwn(value, key) ||
-            typeof value[key] === 'string' && /^TB-[0-9]{4,12}$/.test(value[key])) &&
-          text(value.offered_by) && text(value.offered_to) && date(value.starts_at) && date(value.ends_at)) &&
         rows('audit', value => text(value.actor_type) && text(value.action) && date(value.created_at));
     }
     if (path.startsWith('timecards?')) return Array.isArray(result.timecards) &&
@@ -351,7 +346,7 @@
       archiveStatus.textContent = '';
     }
     timecardFilter.elements.employee_id.replaceChildren(new Option('All employees', ''));
-    for (const id of ['#owner-employees', '#owner-updates', '#owner-audit', '#owner-coverage', '#owner-assigned-shifts']) {
+    for (const id of ['#owner-employees', '#owner-updates', '#owner-audit', '#owner-assigned-shifts']) {
       document.querySelector(id).replaceChildren();
     }
   }
@@ -399,13 +394,13 @@
       ? status.owner.id + ':' + status.owner.organization_id : null;
     currentSchedules = status.schedules ?? [];
     fillList('#owner-employees', status.employees.map(
-      worker => worker.full_name + ' · ' + worker.role + ' · ' + worker.employee_code
+      worker => worker.full_name + ' · ' + worker.role
     ), 'No active employees.');
     const previousAccessEmployee = resetPin.elements.employee_id.value;
     resetPin.elements.employee_id.replaceChildren(
       new Option('Choose an employee', ''),
       ...status.employees.map(worker => {
-        const option = new Option(worker.full_name + ' · ' + worker.employee_code, worker.id);
+        const option = new Option(worker.full_name, worker.id);
         option.dataset.accessVersion = worker.access_version ?? '';
         return option;
       }),
@@ -418,8 +413,7 @@
     const selectedEmployee = employeeFilter.value;
     const reportEmployees = status.report_employees ?? status.employees;
     employeeFilter.replaceChildren(new Option('All employees', ''), ...reportEmployees.map(
-      worker => new Option(worker.full_name + ' · ' + worker.employee_code +
-        (worker.active === false ? ' · Inactive' : ''), worker.id)
+      worker => new Option(worker.full_name + (worker.active === false ? ' · Inactive' : ''), worker.id)
     ));
     if (reportEmployees.some(worker => worker.id === selectedEmployee)) employeeFilter.value = selectedEmployee;
     const previous = schedule.elements.employee_id.value;
@@ -452,40 +446,6 @@
       pacific.format(new Date(event.created_at)) + ' · ' +
       event.actor_type + ' · ' + event.action.replaceAll('_', ' ')
     ), 'No audit events.');
-    const requests = document.querySelector('#owner-coverage');
-    requests.replaceChildren();
-    if (!status.coverage?.length) requests.textContent = 'No pending coverage requests.';
-    for (const request of status.coverage ?? []) {
-      const row = document.createElement('section');
-      const title = document.createElement('p');
-      title.textContent = request.offered_by + (request.offered_by_code ? ' · ' + request.offered_by_code : '') +
-        ' offered a shift to ' + request.offered_to + (request.offered_to_code ? ' · ' + request.offered_to_code : '') +
-        ' · ' + (request.expired === true ? 'Expired' : request.status);
-      row.append(title);
-      const timing = document.createElement('p');
-      timing.textContent = 'Shift: ' + (request.role ? request.role + ' · ' : '') +
-        pacific.format(new Date(request.starts_at)) + ' to ' + pacific.format(new Date(request.ends_at));
-      row.append(timing);
-      if (request.expired === true) {
-        const explanation = document.createElement('p');
-        explanation.textContent = 'This shift has started. Coverage can no longer be approved; the original employee remains assigned.';
-        row.append(explanation);
-      }
-      for (const approve of [true, false]) {
-        if (approve && request.expired === true) continue;
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'btn';
-        button.textContent = request.expired === true ? 'Close expired offer' : approve ? 'Approve' : 'Deny';
-        button.addEventListener('click', () => run(button, async () => {
-          const result = await call('coverage/' + request.id + '/decision', {approve});
-          await refresh();
-          message.textContent = request.expired === true ? 'Expired coverage offer closed.' : 'Coverage ' + result.status.toLowerCase() + '.';
-        }));
-        row.append(button);
-      }
-      requests.append(row);
-    }
   }
 
   function clearReport() {
@@ -546,23 +506,20 @@
     document.querySelector('#owner-summary-open').textContent = timecards.length - completed;
     document.querySelector('#owner-summary-corrected').textContent = timecards.filter(card => card.corrected).length;
     document.querySelector('#owner-summary-hours').textContent = duration(sum('elapsed_seconds'));
-    document.querySelector('#owner-summary-pos').textContent = moneySum('pos_tips');
-    document.querySelector('#owner-summary-cash').textContent = moneySum('cash_tips');
-    document.querySelector('#owner-summary-barback').textContent = moneySum('barback_earnings');
+    document.querySelector('#owner-summary-pos').textContent = money(timecards.reduce(
+      (cents, card) => cents + Math.round((Number(card.pos_tips ?? card.barback_earnings) || 0) * 100), 0,
+    ) / 100);
     for (const card of timecards) {
       const row = document.createElement('tr');
       const name = document.createElement('td');
       name.textContent = card.full_name;
-      const code = document.createElement('small');
-      code.textContent = card.employee_code;
-      name.append(code);
       row.append(name);
       const values = [
         card.shift_role,
         pacific.format(new Date(card.clock_in_at)),
         card.clock_out_at ? pacific.format(new Date(card.clock_out_at)) : 'Working',
-        duration(card.elapsed_seconds), money(card.pos_tips), money(card.cash_tips),
-        money(card.barback_earnings), money(card.total_reported),
+        duration(card.elapsed_seconds), money(card.pos_tips ?? card.barback_earnings),
+        money(card.total_reported),
         card.corrected ? 'Corrected' : card.clock_out_at ? 'Complete' : 'Open',
       ];
       for (const value of values) {
@@ -601,6 +558,13 @@
     correction.reset();
     correction.elements.corrected_in.value = pacificFormTime(card.clock_in_at);
     if (card.clock_out_at) correction.elements.corrected_out.value = pacificFormTime(card.clock_out_at);
+    const tipsGroup = document.querySelector('#owner-correction-tips');
+    const canEditTips = card.shift_role === 'Bartender' || card.shift_role === 'Barback';
+    tipsGroup.hidden = tipsGroup.disabled = !canEditTips;
+    if (canEditTips) {
+      const amount = card.pos_tips ?? card.barback_earnings;
+      correction.elements.pos_tips.value = amount != null ? Number(amount).toFixed(2) : '';
+    }
     document.querySelector('#owner-correction-title').textContent = 'Correct timecard for ' + card.full_name;
     correction.hidden = false;
     correction.elements.corrected_in.focus();
@@ -609,6 +573,7 @@
   function closeCorrection() {
     editingCard = null;
     correction.hidden = true;
+    document.querySelector('#owner-correction-tips').hidden = document.querySelector('#owner-correction-tips').disabled = true;
     correction.reset();
   }
 

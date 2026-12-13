@@ -13,14 +13,11 @@ from zoneinfo import ZoneInfo
 
 from flask import Blueprint, Response, current_app, g, jsonify, render_template, request
 from psycopg import Error as DatabaseError
-from psycopg.errors import UniqueViolation
 
 from staff_auth import OWNER_PIN, OWNER_SESSION, OwnerAuthRateLimited, OwnerAuthUnavailable
 from staff_repository import (
-    ClockInSessionStale, CoverageOfferChanged, CoverageOfferUnavailable, DemoBadgeDisabled,
-    EarningsReportUnconfirmed, EmployeeAccessChanged, GroupInquiryConflict,
-    GroupInquiryRateLimited, NfcBadgeAlreadyAssigned,
-    NfcBadgeDisabled, NfcBadgeRateLimited, SETUP_ALPHABET,
+    ClockInSessionStale, EarningsReportUnconfirmed, EmployeeAccessChanged,
+    GroupInquiryConflict, GroupInquiryRateLimited, SETUP_ALPHABET,
 )
 from staff_reports import (
     PACIFIC, list_weekly_archives, list_weekly_export_jobs, previous_week, read_weekly_archive,
@@ -485,13 +482,15 @@ def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive
                 return jsonify(error="Owner sign-in required."), 401
             data = request.get_json(silent=True)
             if not isinstance(data, dict):
-                return jsonify(error="Enter the employee code, name, and role."), 400
+                return jsonify(error="Enter the employee name and role."), 400
             code, name, role = (data.get(key) for key in ("employee_code", "full_name", "role"))
+            if code is None or (isinstance(code, str) and not code.strip()):
+                code = f"TB-{secrets.randbelow(10**8):08d}"
             if (not isinstance(code, str) or not re.fullmatch(r"TB-[0-9]{4,12}", code)
                     or not isinstance(name, str) or not 1 <= len(name.strip()) <= 120
                     or not all(char.isprintable() for char in name)
                     or role not in ("Bartender", "Barback", "Security", "Manager")):
-                return jsonify(error="Enter a valid employee code, name, and role."), 400
+                return jsonify(error="Enter a valid employee name and role."), 400
             employee = repository.create_employee(owner[0], code, name.strip(), role)
             if employee is None:
                 return jsonify(error="Owner sign-in required."), 401
@@ -603,93 +602,6 @@ def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive
             return jsonify(error="Unable to sign in. Check your PIN or try again shortly."), 401
         return jsonify(token=token)
 
-    @api.post("/team/nfc-sign-in")
-    def team_nfc_sign_in():
-        data = request.get_json(silent=True)
-        credential = data.get("credential") if isinstance(data, dict) else None
-        if not isinstance(credential, str) or not re.fullmatch(r"ACR122U-(?:[0-9A-F]{2}){4,10}", credential):
-            return jsonify(error="Tap a card or keyfob on the reader."), 400
-        try:
-            token = repository.sign_in_with_nfc_badge(
-                credential, client_address=request.remote_addr or "unknown"
-            )
-        except NfcBadgeRateLimited:
-            return jsonify(error="Too many unrecognized scans. Wait a minute or use your PIN."), 429
-        except NfcBadgeDisabled:
-            return jsonify(error="This badge is disabled. Use your PIN or contact Trunks support."), 403
-        except DatabaseError:
-            return jsonify(error="Card sign-in is temporarily unavailable. Use your PIN."), 503
-        if token is None:
-            return jsonify(error="Badge not recognized. Try again or use your PIN."), 401
-        return jsonify(token=token)
-
-    @api.post("/owner/technician/nfc/<uuid:employee_id>")
-    def technician_enroll_nfc(employee_id):
-        token = owner_bearer()
-        if token is None:
-            return jsonify(error="Owner sign-in required."), 401
-        data = request.get_json(silent=True)
-        kind = data.get("kind") if isinstance(data, dict) else None
-        credential = data.get("credential") if isinstance(data, dict) else None
-        if kind not in ("NFC_CARD", "NFC_KEYFOB") or not isinstance(credential, str) or not re.fullmatch(
-            r"ACR122U-(?:[0-9A-F]{2}){4,10}", credential
-        ):
-            return jsonify(error="Choose a card or keyfob and scan it."), 400
-        try:
-            owner = owner_auth.resolve_owner(token)
-            if owner is None:
-                return jsonify(error="Owner sign-in required."), 401
-            result = repository.enroll_nfc_badge(owner[0], employee_id, kind, credential)
-        except NfcBadgeAlreadyAssigned:
-            return jsonify(error="This badge is already assigned or retired. Use a different badge."), 409
-        except UniqueViolation:
-            return jsonify(error="This badge was assigned by another request. Try a different badge."), 409
-        except (OwnerAuthUnavailable, DatabaseError):
-            return jsonify(error="Could not confirm badge enrollment. Check status before trying again."), 503
-        if result is None:
-            return jsonify(error="Active employee not found."), 404
-        return jsonify(status=result)
-
-    @api.post("/owner/technician/nfc/<uuid:employee_id>/disable")
-    def technician_disable_nfc(employee_id):
-        token = owner_bearer()
-        if token is None:
-            return jsonify(error="Owner sign-in required."), 401
-        data = request.get_json(silent=True)
-        kind = data.get("kind") if isinstance(data, dict) else None
-        if kind not in ("NFC_CARD", "NFC_KEYFOB"):
-            return jsonify(error="Choose a card or keyfob."), 400
-        try:
-            owner = owner_auth.resolve_owner(token)
-            if owner is None:
-                return jsonify(error="Owner sign-in required."), 401
-            changed = repository.disable_nfc_badge(owner[0], employee_id, kind)
-        except (OwnerAuthUnavailable, DatabaseError):
-            return jsonify(error="Could not confirm badge disablement. Check status before trying again."), 503
-        if changed is None:
-            return jsonify(error="Employee not found."), 404
-        return jsonify(status="disabled" if changed else "already_disabled")
-
-    if enable_simulation:
-        @api.post("/team/demo-sign-in")
-        def demo_sign_in():
-            data = request.get_json(silent=True)
-            if not isinstance(data, dict):
-                return jsonify(error="Supply a simulated badge."), 400
-            kind, value = data.get("kind"), data.get("credential")
-            if (kind not in ("NFC_CARD", "NFC_KEYFOB", "QR_BADGE")
-                    or not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{22,128}", value)):
-                return jsonify(error="Supply a valid simulated badge."), 400
-            try:
-                token = repository.sign_in_with_demo_badge(kind, value)
-            except DemoBadgeDisabled:
-                return jsonify(error="This badge is disabled. Use your PIN or contact Trunks support."), 403
-            except DatabaseError:
-                return jsonify(error="Sign-in is temporarily unavailable."), 503
-            if token is None:
-                return jsonify(error="Badge not recognized. Try again or use your PIN."), 401
-            return jsonify(token=token)
-
     @api.post("/team/sign-out")
     def team_sign_out():
         match = re.fullmatch(r"Bearer ([A-Za-z0-9_-]{43})", request.headers.get("Authorization", ""))
@@ -731,6 +643,8 @@ def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive
                     if not isinstance(value, str) or not re.fullmatch(r"[0-9]{1,8}(?:\.[0-9]{1,2})?", value):
                         return jsonify(error="Enter valid tip amounts."), 400
                     tips[name] = Decimal(value)
+            if "pos_tips" in tips and "cash_tips" not in tips:
+                tips["cash_tips"] = Decimal("0")
         try:
             saved = repository.punch_with_session(match[1], timecard_id=timecard_id, **tips)
         except ClockInSessionStale:
@@ -747,89 +661,6 @@ def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive
         if saved is None:
             return jsonify(error="Team Clock sign-in required."), 401
         return jsonify(timecard_id=str(saved))
-
-    @api.post("/owner/coverage/<uuid:coverage_id>/decision")
-    def coverage_decision(coverage_id):
-        token = owner_bearer()
-        if token is None:
-            return jsonify(error="Owner sign-in required."), 401
-        try:
-            owner = owner_auth.resolve_owner(token)
-            if owner is None:
-                return jsonify(error="Owner sign-in required."), 401
-            data = request.get_json(silent=True)
-            approve = data.get("approve") if isinstance(data, dict) else None
-            if type(approve) is not bool:
-                return jsonify(error="Choose approve or deny."), 400
-            status = repository.decide_coverage(owner[0], coverage_id, approve)
-        except DatabaseError as error:
-            if error.sqlstate == "P0002":
-                return jsonify(error="Coverage request unavailable."), 404
-            if error.sqlstate in ("23P01", "P0001"):
-                return jsonify(error="This coverage request changed or conflicts with the schedule."), 409
-            return jsonify(error="We could not save the decision yet. Try again."), 503
-        except OwnerAuthUnavailable:
-            return jsonify(error="Owner sign-in is temporarily unavailable."), 503
-        return jsonify(status=status)
-
-    @api.post("/team/coverage/<uuid:request_id>/withdraw")
-    def withdraw_coverage(request_id):
-        match=re.fullmatch(r"Bearer ([A-Za-z0-9_-]{43})",request.headers.get("Authorization",""))
-        if match is None:
-            return jsonify(error="Team Clock sign-in required."),401
-        data=request.get_json(silent=True)
-        if not isinstance(data,dict) or data.get("withdraw") is not True:
-            return jsonify(error="Confirm that you want to withdraw this offer."),400
-        try:
-            result=repository.withdraw_coverage(match[1],request_id)
-        except CoverageOfferUnavailable:
-            return jsonify(error="Coverage offer unavailable."),404
-        except CoverageOfferChanged:
-            return jsonify(error="This offer is already closed or the shift changed. Refresh your schedule."),409
-        except DatabaseError:
-            return jsonify(error="We could not confirm the withdrawal. Refresh your coverage updates before trying again."),503
-        if result is None:
-            return jsonify(error="Team Clock sign-in required."),401
-        if result!="Cancelled":
-            return jsonify(error="We could not confirm the withdrawal. Refresh your coverage updates before trying again."),503
-        return jsonify(request_id=str(request_id),status="Cancelled")
-
-    @api.post("/team/coverage")
-    @api.post("/team/coverage/<uuid:request_id>/response")
-    def employee_coverage(request_id=None):
-        match = re.fullmatch(r"Bearer ([A-Za-z0-9_-]{43})", request.headers.get("Authorization", ""))
-        if match is None:
-            return jsonify(error="Team Clock sign-in required."), 401
-        data = request.get_json(silent=True)
-        if not isinstance(data, dict):
-            return jsonify(error="Enter the coverage details."), 400
-        if request_id is None:
-            try:
-                request_id, shift_id = UUID(data["request_id"]), UUID(data["shift_id"])
-            except (AttributeError, KeyError, TypeError, ValueError):
-                return jsonify(error="Choose an available shift."), 400
-            code = data.get("teammate_code")
-            if not isinstance(code, str) or not re.fullmatch(r"TB-[0-9]{4,12}", code):
-                return jsonify(error="Enter the teammate’s employee ID."), 400
-            details = {"shift_id": shift_id, "teammate_code": code}
-        else:
-            accept = data.get("accept")
-            if type(accept) is not bool:
-                return jsonify(error="Choose accept or decline."), 400
-            details = {"accept": accept}
-        try:
-            result = repository.employee_coverage(match[1], request_id, **details)
-        except CoverageOfferChanged:
-            return jsonify(code="coverage_offer_closed", error="This offer is already closed. Review your schedule before sending a new offer."), 409
-        except DatabaseError as error:
-            if error.sqlstate == "P0002":
-                return jsonify(error="The shift, teammate, or offer is unavailable."), 404
-            if error.sqlstate in ("23505", "22023", "P0001"):
-                return jsonify(error="This coverage request changed or conflicts with the schedule."), 409
-            return jsonify(error="We could not save the coverage update yet. Try again."), 503
-        if result is None:
-            return jsonify(error="Team Clock sign-in required."), 401
-        return jsonify(request_id=str(request_id), status=result if "accept" in details else "Offered")
 
     @api.get("/owner/timecards")
     def owner_timecards():
@@ -943,8 +774,18 @@ def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive
                     raise ValueError
             except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
                 return jsonify(error="Enter valid punch times and a reason for the correction."), 400
+            tips = {}
+            for name in ("pos_tips", "cash_tips", "barback_earnings"):
+                if name in data and data[name] is not None and data[name] != "":
+                    value = str(data[name]).strip()
+                    if not re.fullmatch(r"[0-9]{1,8}(?:\.[0-9]{1,2})?", value):
+                        return jsonify(error="Enter valid tip amounts."), 400
+                    tips[name] = Decimal(value)
+            if "pos_tips" in tips and "cash_tips" not in tips:
+                tips["cash_tips"] = Decimal("0")
             corrected = repository.correct_timecard(
-                owner[0], timecard_id, original_in, original_out, corrected_in, corrected_out, reason
+                owner[0], timecard_id, original_in, original_out, corrected_in, corrected_out, reason,
+                **tips,
             )
         except DatabaseError as error:
             if error.sqlstate == "P0002":

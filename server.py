@@ -1183,7 +1183,8 @@ def groups():
         return redirect(url_for('groups', receipt=signer.dumps(secrets.token_urlsafe(12))), 303)
     received = read_page_result('receipt', 'group-receipt', session['csrf']) is not None
     if not received: record('Group page views')
-    return render_group_form(received=received)
+    initial_fields = {'note': 'Birthday celebration'} if not received and request.args.get('occasion') == 'birthday' else None
+    return render_group_form(fields=initial_fields, received=received)
 @app.route('/staff',methods=['GET','POST'])
 def staff():
     if request.method=='POST':

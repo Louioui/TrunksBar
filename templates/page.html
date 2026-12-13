@@ -4,7 +4,7 @@
 {% set image_alt = e.title ~ ' event artwork' if e and e.has_image else 'Rainbow Trunks Bar neon sign' %}
 {{share_metadata(title ~ ' | Trunks Bar', description or (title ~ ' at Trunks Bar in West Hollywood.'), canonical, share_image, image_alt)}}
 {% endif %}<script defer src="/neon.js"></script>{% if page == "event" %}<script defer src="/venue-clock.js"></script>{% elif page == "happy" %}<script defer src="/menu-refresh.js"></script>{% endif %}<script defer src="/site.js"></script></head><body>
-<a class="skip" href="#main">Skip to content</a><header><nav class="wrap subnav" aria-label="Main navigation"><a class="brand" href="/" aria-label="Trunks Bar West Hollywood home"><span id="logo"></span></a><a href="/menu">Drink menu</a><a href="/events">Events</a><a href="/groups">Groups</a></nav></header><main id="main" class="wrap section desk" tabindex="-1"><h1{% if e %} class="event-art art-amber {{ e.art_scene }}"{% if e.art_loop %} data-artwork-loop{% endif %}{% endif %}>{{title}}<strong>.</strong></h1>
+<a class="skip" href="#main">Skip to content</a><header><nav class="wrap subnav" aria-label="Main navigation"><a class="brand" href="/" aria-label="Trunks Bar West Hollywood home"><span id="logo"></span></a><a href="/events">Events</a><a href="/groups">Groups</a></nav></header><main id="main" class="wrap section desk" tabindex="-1"><h1{% if e %} class="event-art art-amber {{ e.art_scene }}"{% if e.art_loop %} data-artwork-loop{% endif %}{% endif %}>{{title}}<strong>.</strong></h1>
 {% if page == 'event' and e.art_loop %}<label class="artwork-loop-toggle"><input type="checkbox"> Use still artwork</label>{% endif %}
 {% macro token() %}<input type="hidden" name="csrf" value="{{session.csrf}}">{% endmacro %}
 {% if owner_demo and page in ('groups', 'staff') %}
@@ -21,7 +21,7 @@
   <div class="items" data-happy-specials="{{specials|tojson|forceescape}}">{% for name, _price in specials %}<div class="item"><span>{{name}}</span></div>{% endfor %}</div>
   <p id="happy-hour-empty"{% if specials %} hidden{% endif %}>Check back for happy-hour specials.</p>
 </div>
-<div class="actions"><a class="btn primary" href="/menu">See all drinks</a><a class="btn" href="/#visit">Plan your visit</a></div>
+<div class="actions"><a class="btn primary" href="/#visit">Plan your visit</a></div>
 <h2>Frequently asked questions</h2>
 <details><summary>Is there food?</summary><p>There’s no kitchen, but guests are welcome to bring their own food.</p></details>
 

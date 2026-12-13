@@ -1163,11 +1163,78 @@ class StaffRepository:
             "audit": audit,
         }
 
-    def correct_timecard(self, owner_id, timecard_id, original_in, original_out, corrected_in, corrected_out, reason):
-        return self._scalar(
-            "select trunks_staff.correct_timecard(%s,%s,%s,%s,%s,%s,%s)",
-            (owner_id, timecard_id, original_in, original_out, corrected_in, corrected_out, reason),
-        )
+    def correct_timecard(self, owner_id, timecard_id, original_in, original_out, corrected_in, corrected_out, reason,
+                         *, pos_tips=None, cash_tips=None, barback_earnings=None):
+        if pos_tips is None and cash_tips is None and barback_earnings is None:
+            return self._scalar(
+                "select trunks_staff.correct_timecard(%s,%s,%s,%s,%s,%s,%s)",
+                (owner_id, timecard_id, original_in, original_out, corrected_in, corrected_out, reason),
+            )
+        with psycopg.connect(self._database_url, **self._connection_options) as connection:
+            corrected = connection.execute(
+                "select trunks_staff.correct_timecard(%s,%s,%s,%s,%s,%s,%s)",
+                (owner_id, timecard_id, original_in, original_out, corrected_in, corrected_out, reason),
+            ).fetchone()[0]
+            card = connection.execute(
+                """select t.organization_id, t.employee_id, t.shift_role, t.clock_in_at,
+                          p.pos_tips, p.cash_tips, p.barback_earnings
+                   from trunks_staff.timecards t
+                   left join trunks_staff.tip_reports p on p.timecard_id = t.id
+                   where t.id = %s""",
+                (timecard_id,),
+            ).fetchone()
+            if card is None:
+                return corrected
+            org_id, employee_id, shift_role, clock_in_at, prev_pos, prev_cash, prev_barback = card
+            if shift_role == "Bartender":
+                new_pos = pos_tips if pos_tips is not None else (prev_pos or 0)
+                new_cash = cash_tips if cash_tips is not None else (prev_cash or 0)
+                new_barback = None
+            elif shift_role == "Barback":
+                new_pos = 0
+                new_cash = 0
+                updated_barback = barback_earnings if barback_earnings is not None else pos_tips
+                new_barback = updated_barback if updated_barback is not None else prev_barback
+            else:
+                return corrected
+            if (new_pos, new_cash, new_barback) == (prev_pos, prev_cash, prev_barback):
+                return corrected
+            report_date = clock_in_at.astimezone(PACIFIC).date()
+            connection.execute(
+                """insert into trunks_staff.tip_reports
+                       (organization_id, employee_id, timecard_id, report_date, pos_tips, cash_tips, barback_earnings)
+                   values (%s, %s, %s, %s, %s, %s, %s)
+                   on conflict (timecard_id) do update
+                   set pos_tips = excluded.pos_tips,
+                       cash_tips = excluded.cash_tips,
+                       barback_earnings = excluded.barback_earnings""",
+                (org_id, employee_id, timecard_id, report_date, new_pos, new_cash, new_barback),
+            )
+            if (original_in, original_out) == (corrected_in, corrected_out):
+                connection.execute(
+                    """insert into trunks_staff.notifications (organization_id, employee_id, type, title, message)
+                       values (%s, %s, 'timecard_corrected', 'Timecard corrected',
+                               'The owner updated the reported tips or earnings on your timecard.')""",
+                    (org_id, employee_id),
+                )
+                connection.execute(
+                    """insert into trunks_staff.audit_events
+                           (organization_id, actor_type, actor_owner_id, action, entity_type, entity_id, metadata)
+                       values (%s, 'owner', %s, 'timecard_corrected', 'timecard', %s, %s::jsonb)""",
+                    (
+                        org_id, owner_id, timecard_id,
+                        json.dumps({
+                            "previous_pos_tips": str(prev_pos) if prev_pos is not None else None,
+                            "previous_cash_tips": str(prev_cash) if prev_cash is not None else None,
+                            "previous_barback_earnings": str(prev_barback) if prev_barback is not None else None,
+                            "corrected_pos_tips": str(new_pos),
+                            "corrected_cash_tips": str(new_cash),
+                            "corrected_barback_earnings": str(new_barback) if new_barback is not None else None,
+                            "reason": reason.strip(),
+                        }),
+                    ),
+                )
+        return corrected
 
     def owner_timecards(self, owner_id, starts_at, ends_at, employee_id=None, role=None, status=None,
                         *, expected_organization=None):
