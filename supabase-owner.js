@@ -16,10 +16,6 @@
   const setupCode = document.querySelector('#owner-setup-code');
   const setupInstructions = document.querySelector('#owner-setup-instructions');
   const copySetup = document.querySelector('#owner-copy-setup');
-  const schedule = document.querySelector('#owner-schedule');
-  const changeShift = document.querySelector('#owner-change-shift');
-  const cancelShift = document.querySelector('#owner-cancel-shift');
-  let modifyingShift;
   const timecardFilter = document.querySelector('#owner-timecard-filter');
   const report = document.querySelector('#owner-report');
   const reportStatus = document.querySelector('#owner-report-status');
@@ -49,7 +45,6 @@
   const reportDate = new Intl.DateTimeFormat('en-US', {dateStyle: 'medium', timeZone: 'UTC'});
   const dollars = new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD'});
   let token;
-  let pendingShift;
   let reportSnapshot;
   let reportRevision = 0;
   let archiveRevision = 0;
@@ -57,16 +52,13 @@
   let ownerIdentity;
   let expiredDraft;
   let draftExpiryTimer;
-  let currentSchedules = [];
   const recoveredWork = document.querySelector('#owner-recovered-work');
   const recoveredFields = document.querySelector('#owner-recovered-fields');
   const recoveredMessage = document.querySelector('#owner-recovered-message');
   const draftFields = {
     employee: ['full_name', 'role'],
-    schedule: ['employee_id', 'role', 'starts_at', 'ends_at'],
     filters: ['from', 'through', 'employee_id', 'role', 'status'],
     correction: ['corrected_in', 'corrected_out', 'pos_tips', 'reason'],
-    change: ['starts_at', 'ends_at'],
   };
 
   function clearExpiredDraft() {
@@ -93,21 +85,17 @@
   function rememberExpiredWork() {
     if (!ownerIdentity) return;
     const employee = readDraftFields(addEmployee, draftFields.employee);
-    const assignment = readDraftFields(schedule, draftFields.schedule);
     const hasEmployee = Object.values(employee).some(Boolean);
-    const hasSchedule = ['role', 'starts_at', 'ends_at'].some(key => assignment[key]);
-    if (!hasEmployee && !hasSchedule && !editingCard && !modifyingShift) return;
+    if (!hasEmployee && !editingCard) return;
     clearExpiredDraft();
     // Deliberately excludes PINs, tokens, setup codes and earnings. Memory only:
     // reload/closing the window discards it; a different owner cannot restore it.
     expiredDraft = {
       owner: ownerIdentity, expires: Date.now() + 15 * 60_000,
-      employee: hasEmployee ? employee : null, schedule: hasSchedule ? assignment : null,
+      employee: hasEmployee ? employee : null,
       filters: readDraftFields(timecardFilter, draftFields.filters),
       correction: editingCard ? {id: editingCard.id, employee: editingCard.full_name, beforeIn: editingCard.clock_in_at,
         beforeOut: editingCard.clock_out_at, fields: readDraftFields(correction, draftFields.correction)} : null,
-      change: modifyingShift ? {id: modifyingShift.id, employee: modifyingShift.full_name, version: modifyingShift.version,
-        fields: readDraftFields(changeShift, draftFields.change)} : null,
     };
     draftExpiryTimer = setTimeout(clearExpiredDraft, 15 * 60_000);
   }
@@ -117,7 +105,6 @@
     if (!draft) return;
     const notes = [];
     if (draft.employee) putDraftFields(addEmployee, draft.employee);
-    if (draft.schedule) putDraftFields(schedule, draft.schedule);
     if (draft.correction) {
       const card = reportSnapshot?.timecards.find(row => row.id === draft.correction.id);
       if (card && card.clock_in_at === draft.correction.beforeIn && card.clock_out_at === draft.correction.beforeOut) {
@@ -125,32 +112,24 @@
         putDraftFields(correction, draft.correction.fields);
       } else notes.push('The timecard changed or is outside this report. Its correction draft is in the recovery copy below; review the current record before entering it again.');
     }
-    if (draft.change) {
-      const shift = currentSchedules.find(row => row.id === draft.change.id);
-      if (shift?.version === draft.change.version) {
-        openShiftEditor(shift);
-        putDraftFields(changeShift, draft.change.fields);
-      } else notes.push('The assigned shift changed. Its edit draft is in the recovery copy below; review the current schedule before entering it again.');
-    }
     recoveredFields.replaceChildren();
-    for (const [label, entry] of [['Timecard employee', draft.correction], ['Assigned shift employee', draft.change]]) {
-      if (!entry) continue;
+    if (draft.correction) {
       const item = document.createElement('li');
-      item.textContent = label + ': ' + entry.employee;
+      item.textContent = 'Timecard employee: ' + draft.correction.employee;
       recoveredFields.append(item);
     }
     const labels = {full_name: 'Employee name', employee_id: 'Employee selection',
-      role: 'Role', starts_at: 'Shift starts (Pacific)', ends_at: 'Shift ends (Pacific)',
+      role: 'Role',
       corrected_in: 'Correction start (Pacific)', corrected_out: 'Correction end (Pacific)',
       pos_tips: 'POS-reported tips',
       reason: 'Correction reason'};
     const literalTime = new Intl.DateTimeFormat('en-US', {dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC'});
-    for (const fields of [draft.employee, draft.schedule, draft.correction?.fields, draft.change?.fields]) {
+    for (const fields of [draft.employee, draft.correction?.fields]) {
       if (!fields) continue;
       for (const [name, value] of Object.entries(fields)) {
         if (!value || name === 'employee_id') continue;
         const item = document.createElement('li');
-        const wallTime = name.endsWith('_at') || name.startsWith('corrected_');
+        const wallTime = name.startsWith('corrected_');
         const display = wallTime && Number.isFinite(Date.parse(value + 'Z')) ? literalTime.format(new Date(value + 'Z')) : value;
         item.textContent = labels[name] + ': ' + display;
         recoveredFields.append(item);
@@ -186,7 +165,7 @@
       (remainder ? ' ' + String(remainder).padStart(2, '0') + 's' : '');
   }
 
-  function confirmsAction(path, body, result) {
+  function confirmsAction(path, result) {
     const recordId = value => typeof value === 'string' && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(value);
     if (Object.hasOwn(result, 'error')) return false;
     if (path === 'sign-in') return typeof result.token === 'string' && /^own_[A-Za-z0-9_-]{43}$/.test(result.token);
@@ -197,8 +176,6 @@
     if (/^employees\/[^/]+\/setup-code$/.test(path)) {
       return typeof result.setup_code === 'string' && /^(?:[A-HJ-NP-Z2-9]{4}-){3}[A-HJ-NP-Z2-9]{4}$/.test(result.setup_code);
     }
-    if (path === 'schedules') return recordId(result.shift_id) && result.shift_id === body.shift_id;
-    if (/^schedules\/[^/]+\/change$/.test(path)) return Number.isInteger(result.version) && result.version > body.version;
     if (/^timecards\/[^/]+\/correction$/.test(path)) return recordId(result.timecard_id) && result.timecard_id === path.split('/')[1];
     if (path === 'updates/clear') return Number.isInteger(result.dismissed) && result.dismissed >= 0;
     if (/^weekly-exports\/[^/]+\/retry$/.test(path)) return result.export?.from === path.split('/')[1] &&
@@ -220,8 +197,6 @@
       const rows = (key, check) => Array.isArray(result[key]) && result[key].every(value => record(value) && check(value));
       return rows('employees', worker) && rows('report_employees', worker) &&
         rows('updates', value => text(value.title) && text(value.message)) &&
-        rows('schedules', value => id(value.id) && Number.isInteger(value.version) && value.version > 0 &&
-          text(value.full_name) && role(value.role) && date(value.starts_at) && date(value.ends_at)) &&
         rows('audit', value => text(value.actor_type) && text(value.action) && date(value.created_at));
     }
     if (path.startsWith('timecards?')) return Array.isArray(result.timecards) &&
@@ -270,7 +245,7 @@
       const suffix = response.status >= 500 && reference ? ' Support reference ' + reference : '';
       throw Object.assign(new Error((result.error || 'Try again shortly.') + suffix), {status: response.status});
     }
-    if (body ? !confirmsAction(path, body, result) : !confirmsRead(path, result)) {
+    if (body ? !confirmsAction(path, result) : !confirmsRead(path, result)) {
       throw new Error('The server response could not confirm the result. Refresh overview to check saved records before trying again.');
     }
     return result;
@@ -312,7 +287,6 @@
   function signOut({preserveDraft = false} = {}) {
     if (!preserveDraft) clearExpiredDraft();
     ownerIdentity = null;
-    currentSchedules = [];
     recoveredWork.hidden = true;
     recoveredFields.replaceChildren();
     recoveredMessage.textContent = '';
@@ -328,14 +302,8 @@
     accessRefresh.hidden = true;
     clearSetupCode();
     resetPin.elements.employee_id.replaceChildren();
-    schedule.reset();
-    changeShift.reset();
-    changeShift.hidden = true;
-    modifyingShift = null;
     timecardFilter.reset();
     closeCorrection();
-    schedule.elements.employee_id.replaceChildren();
-    pendingShift = null;
     reportRevision++;
     clearReport();
     reportStatus.textContent = '';
@@ -347,7 +315,7 @@
     }
     timecardFilter.elements.employee_id.replaceChildren(new Option('All employees', ''));
     updateReportRoleFilter();
-    for (const id of ['#owner-employees', '#owner-updates', '#owner-audit', '#owner-assigned-shifts']) {
+    for (const id of ['#owner-employees', '#owner-updates', '#owner-audit']) {
       document.querySelector(id).replaceChildren();
     }
   }
@@ -393,7 +361,6 @@
     if (!token || requestToken !== token) return;
     ownerIdentity = status.owner?.id && status.owner?.organization_id
       ? status.owner.id + ':' + status.owner.organization_id : null;
-    currentSchedules = status.schedules ?? [];
     fillList('#owner-employees', status.employees.map(
       worker => worker.full_name + ' · ' + worker.role
     ), 'No active employees.');
@@ -418,28 +385,6 @@
     ));
     if (selectedEmployee.startsWith('role:') || reportEmployees.some(worker => worker.id === selectedEmployee)) employeeFilter.value = selectedEmployee;
     updateReportRoleFilter();
-    const previous = schedule.elements.employee_id.value;
-    schedule.elements.employee_id.replaceChildren(
-      ...Array.from(resetPin.elements.employee_id.options, option => option.cloneNode(true)),
-    );
-    if (status.employees.some(worker => worker.id === previous)) schedule.elements.employee_id.value = previous;
-    schedule.hidden = status.employees.length === 0;
-    const shifts = document.querySelector('#owner-assigned-shifts');
-    shifts.replaceChildren();
-    if (!status.schedules?.length) shifts.textContent = 'No upcoming assigned shifts.';
-    for (const shift of status.schedules ?? []) {
-      const row = document.createElement('p');
-      row.textContent = shift.full_name + ' · ' + shift.role + ' · ' +
-        pacific.format(new Date(shift.starts_at)) + ' to ' + pacific.format(new Date(shift.ends_at)) + ' ';
-      const button = document.createElement('button');
-      button.className = 'btn';
-      button.textContent = 'Edit or cancel';
-      button.addEventListener('click', () => {
-        openShiftEditor(shift);
-      });
-      row.append(button);
-      shifts.append(row);
-    }
     fillList('#owner-updates', status.updates.map(
       update => update.title + ' · ' + update.message
     ), 'No recent updates.');
@@ -554,16 +499,6 @@
       row.append(controls);
       reportBody.append(row);
     }
-  }
-
-  function openShiftEditor(shift) {
-    modifyingShift = shift;
-    changeShift.reset();
-    changeShift.elements.starts_at.value = pacificFormTime(shift.starts_at);
-    changeShift.elements.ends_at.value = pacificFormTime(shift.ends_at);
-    document.querySelector('#owner-change-title').textContent = 'Edit assigned shift for ' + shift.full_name;
-    changeShift.hidden = false;
-    changeShift.elements.starts_at.focus();
   }
 
   function openCorrection(card) {
@@ -736,47 +671,6 @@
       await refresh();
       message.textContent = 'Employee deactivated. Timecards remain on file.';
     });
-  });
-
-  schedule.addEventListener('submit', event => {
-    event.preventDefault();
-    run(schedule.querySelector('button'), async () => {
-      const details = Object.fromEntries(new FormData(schedule));
-      const key = JSON.stringify(details);
-      if (pendingShift?.key !== key) pendingShift = {key, id: crypto.randomUUID()};
-      await call('schedules', {...details, shift_id: pendingShift.id, timezone: 'America/Los_Angeles'});
-      pendingShift = null;
-      schedule.reset();
-      await refresh();
-      message.textContent = 'Shift assigned. The employee can see it in Team Clock.';
-    });
-  });
-
-  async function saveShiftChange(cancel) {
-    if (!modifyingShift) return;
-    const shift = modifyingShift;
-    const details = cancel ? {} : Object.fromEntries(new FormData(changeShift));
-    if (!cancel) {
-      // Keep the saved instant for an unchanged field, including the repeated hour in fall.
-      for (const field of ['starts_at', 'ends_at']) {
-        if (details[field] === pacificFormTime(shift[field])) details[field] = new Date(shift[field]).toISOString();
-      }
-    }
-    await call('schedules/' + shift.id + '/change', {...details, version: shift.version, cancel});
-    modifyingShift = null;
-    changeShift.hidden = true;
-    await refresh();
-    message.textContent = cancel ? 'Shift cancelled. Employee notified.' : 'Shift updated. Employee notified.';
-  }
-
-  changeShift.addEventListener('submit', event => {
-    event.preventDefault();
-    run(changeShift.querySelector('button'), () => saveShiftChange(false));
-  });
-  cancelShift.addEventListener('click', () => {
-    if (modifyingShift && window.confirm('Cancel this assigned shift and notify the employee?')) {
-      run(cancelShift, () => saveShiftChange(true));
-    }
   });
 
   timecardFilter.addEventListener('submit', event => {

@@ -94,29 +94,6 @@
           <ul id="owner-audit"></ul>
         </details>
       </section>
-      <section>
-        <h2>Shift schedule</h2>
-        <form id="owner-schedule" method="post" hidden>
-          <label>Employee <select name="employee_id" required></select></label>
-          <label>Shift role
-            <select name="role" required>
-              <option value="">Choose a role</option>
-              <option>Bartender</option><option>Barback</option><option>Security</option><option>DJ</option><option>Manager</option>
-            </select>
-          </label>
-          <label>Starts (Pacific) <input type="datetime-local" name="starts_at" required></label>
-          <label>Ends (Pacific) <input type="datetime-local" name="ends_at" required></label>
-          <button class="btn primary">Assign shift and notify employee</button>
-        </form>
-        <div id="owner-assigned-shifts"></div>
-        <form id="owner-change-shift" method="post" hidden>
-          <h3 id="owner-change-title">Edit assigned shift</h3>
-          <label>New start (Pacific) <input type="datetime-local" name="starts_at" required></label>
-          <label>New end (Pacific) <input type="datetime-local" name="ends_at" required></label>
-          <button class="btn primary">Save shift changes</button>
-          <button type="button" class="btn" id="owner-cancel-shift">Cancel this shift</button>
-        </form>
-      </section>
       {% if weekly_archive_enabled %}
       <section aria-labelledby="owner-archive-heading">
         <h2 id="owner-archive-heading">Weekly CSV archive</h2>
