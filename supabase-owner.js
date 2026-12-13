@@ -17,6 +17,9 @@
   const setupInstructions = document.querySelector('#owner-setup-instructions');
   const copySetup = document.querySelector('#owner-copy-setup');
   const timecardFilter = document.querySelector('#owner-timecard-filter');
+  const missedTimecard = document.querySelector('#owner-add-timecard');
+  const missedTimecardStatus = document.querySelector('#owner-add-timecard-status');
+  let missedTimecardAttempt;
   const report = document.querySelector('#owner-report');
   const reportStatus = document.querySelector('#owner-report-status');
   const weeklyArchive = document.querySelector('#owner-archive');
@@ -57,8 +60,8 @@
   const recoveredMessage = document.querySelector('#owner-recovered-message');
   const draftFields = {
     employee: ['full_name', 'role'],
-    filters: ['from', 'through', 'employee_id', 'role', 'status'],
-    correction: ['corrected_in', 'corrected_out', 'pos_tips', 'reason'],
+    filters: ['from', 'through', 'employee_id', 'status'],
+    correction: ['corrected_in', 'corrected_out', 'break_start', 'break_end', 'pos_tips', 'reason'],
   };
 
   function clearExpiredDraft() {
@@ -95,7 +98,8 @@
       employee: hasEmployee ? employee : null,
       filters: readDraftFields(timecardFilter, draftFields.filters),
       correction: editingCard ? {id: editingCard.id, employee: editingCard.full_name, beforeIn: editingCard.clock_in_at,
-        beforeOut: editingCard.clock_out_at, fields: readDraftFields(correction, draftFields.correction)} : null,
+        beforeOut: editingCard.clock_out_at, beforeBreakStart: editingCard.break_started_at,
+        beforeBreakEnd: editingCard.break_ended_at, fields: readDraftFields(correction, draftFields.correction)} : null,
     };
     draftExpiryTimer = setTimeout(clearExpiredDraft, 15 * 60_000);
   }
@@ -107,7 +111,8 @@
     if (draft.employee) putDraftFields(addEmployee, draft.employee);
     if (draft.correction) {
       const card = reportSnapshot?.timecards.find(row => row.id === draft.correction.id);
-      if (card && card.clock_in_at === draft.correction.beforeIn && card.clock_out_at === draft.correction.beforeOut) {
+      if (card && card.clock_in_at === draft.correction.beforeIn && card.clock_out_at === draft.correction.beforeOut &&
+          card.break_started_at === draft.correction.beforeBreakStart && card.break_ended_at === draft.correction.beforeBreakEnd) {
         openCorrection(card);
         putDraftFields(correction, draft.correction.fields);
       } else notes.push('The timecard changed or is outside this report. Its correction draft is in the recovery copy below; review the current record before entering it again.');
@@ -121,6 +126,7 @@
     const labels = {full_name: 'Employee name', employee_id: 'Employee selection',
       role: 'Role',
       corrected_in: 'Correction start (Pacific)', corrected_out: 'Correction end (Pacific)',
+      break_start: 'Break start (Pacific)', break_end: 'Break end (Pacific)',
       pos_tips: 'POS-reported tips',
       reason: 'Correction reason'};
     const literalTime = new Intl.DateTimeFormat('en-US', {dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC'});
@@ -129,7 +135,7 @@
       for (const [name, value] of Object.entries(fields)) {
         if (!value || name === 'employee_id') continue;
         const item = document.createElement('li');
-        const wallTime = name.startsWith('corrected_');
+        const wallTime = name.startsWith('corrected_') || name.startsWith('break_');
         const display = wallTime && Number.isFinite(Date.parse(value + 'Z')) ? literalTime.format(new Date(value + 'Z')) : value;
         item.textContent = labels[name] + ': ' + display;
         recoveredFields.append(item);
@@ -171,6 +177,7 @@
     if (path === 'sign-in') return typeof result.token === 'string' && /^own_[A-Za-z0-9_-]{43}$/.test(result.token);
     if (path === 'sign-out') return result.signed_out === true;
     if (path === 'employees') return recordId(result.employee_id);
+    if (path === 'timecards/missed') return recordId(result.timecard_id);
     if (/^employees\/[^/]+\/pin$/.test(path)) return result.updated === true;
     if (/^employees\/[^/]+\/deactivate$/.test(path)) return result.deactivated === true;
     if (/^employees\/[^/]+\/setup-code$/.test(path)) {
@@ -303,6 +310,10 @@
     clearSetupCode();
     resetPin.elements.employee_id.replaceChildren();
     timecardFilter.reset();
+    missedTimecard.reset();
+    missedTimecard.elements.employee_id.replaceChildren();
+    missedTimecardStatus.textContent = '';
+    missedTimecardAttempt = null;
     closeCorrection();
     reportRevision++;
     clearReport();
@@ -314,7 +325,6 @@
       archiveStatus.textContent = '';
     }
     timecardFilter.elements.employee_id.replaceChildren(new Option('All employees', ''));
-    updateReportRoleFilter();
     for (const id of ['#owner-employees', '#owner-updates', '#owner-audit']) {
       document.querySelector(id).replaceChildren();
     }
@@ -380,11 +390,20 @@
     const employeeFilter = timecardFilter.elements.employee_id;
     const selectedEmployee = employeeFilter.value;
     const reportEmployees = status.report_employees ?? status.employees;
-    employeeFilter.replaceChildren(new Option('All employees', ''), ...['Bartender', 'Barback', 'DJ', 'Security'].map(role => new Option('All ' + ({Bartender:'bartenders', Barback:'barbacks', DJ:'DJs', Security:'security'}[role]), 'role:' + role)), ...reportEmployees.map(
+    const roleLabels = {Bartender: 'All bartenders', Barback: 'All barbacks', DJ: 'All DJs',
+      Security: 'All security', Manager: 'All managers'};
+    employeeFilter.replaceChildren(new Option('All employees', ''), ...Object.entries(roleLabels).map(
+      ([role, label]) => new Option(label, 'role:' + role)
+    ), ...reportEmployees.map(
       worker => new Option(worker.full_name + (worker.active === false ? ' · Inactive' : ''), worker.id)
     ));
     if (selectedEmployee.startsWith('role:') || reportEmployees.some(worker => worker.id === selectedEmployee)) employeeFilter.value = selectedEmployee;
-    updateReportRoleFilter();
+    const missedEmployee = missedTimecard.elements.employee_id;
+    const selectedMissedEmployee = missedEmployee.value;
+    missedEmployee.replaceChildren(new Option('Choose an employee', ''), ...reportEmployees.map(
+      worker => new Option(worker.full_name + (worker.active === false ? ' · Inactive' : ''), worker.id)
+    ));
+    if (reportEmployees.some(worker => worker.id === selectedMissedEmployee)) missedEmployee.value = selectedMissedEmployee;
     fillList('#owner-updates', status.updates.map(
       update => update.title + ' · ' + update.message
     ), 'No recent updates.');
@@ -405,12 +424,6 @@
     for (const total of reportSummary.querySelectorAll('strong')) total.textContent = '—';
   }
 
-  function updateReportRoleFilter() {
-    const {employee_id: employee, role} = timecardFilter.elements;
-    role.disabled = employee.value.startsWith('role:');
-    if (role.disabled) role.value = employee.value.slice(5);
-  }
-
   async function loadTimecards(period) {
     const revision = ++reportRevision;
     const requestToken = token;
@@ -426,7 +439,7 @@
       filters.delete('employee_id');
       filters.set('role', group.slice(5));
     }
-    const filterLabels = ['employee_id', 'role', 'status'].flatMap(name => {
+    const filterLabels = ['employee_id', 'status'].flatMap(name => {
       const select = timecardFilter.elements[name];
       return !select.disabled && select.value ? [select.selectedOptions[0]?.textContent] : [];
     }).filter(Boolean);
@@ -476,6 +489,7 @@
         card.shift_role,
         pacific.format(new Date(card.clock_in_at)),
         card.clock_out_at ? pacific.format(new Date(card.clock_out_at)) : 'Working',
+        card.break_started_at ? (card.break_ended_at ? duration(card.break_seconds) : 'In progress') : '—',
         duration(card.elapsed_seconds), money(card.pos_tips ?? card.barback_earnings),
         money(card.total_reported),
         card.corrected ? 'Corrected' : card.clock_out_at ? 'Complete' : 'Open',
@@ -506,6 +520,9 @@
     correction.reset();
     correction.elements.corrected_in.value = pacificFormTime(card.clock_in_at);
     if (card.clock_out_at) correction.elements.corrected_out.value = pacificFormTime(card.clock_out_at);
+    correction.elements.corrected_out.required = Boolean(card.clock_out_at);
+    if (card.break_started_at) correction.elements.break_start.value = pacificFormTime(card.break_started_at);
+    if (card.break_ended_at) correction.elements.break_end.value = pacificFormTime(card.break_ended_at);
     const tipsGroup = document.querySelector('#owner-correction-tips');
     const canEditTips = card.shift_role === 'Bartender' || card.shift_role === 'Barback';
     tipsGroup.hidden = tipsGroup.disabled = !canEditTips;
@@ -535,16 +552,37 @@
       // Preserve the saved offset and sub-minute precision of unchanged punches.
       for (const [field, original] of [
         ['corrected_in', card.clock_in_at], ['corrected_out', card.clock_out_at],
+        ['break_start', card.break_started_at], ['break_end', card.break_ended_at],
       ]) {
         if (original && fields[field] === pacificFormTime(original)) fields[field] = original;
       }
       await call('timecards/' + card.id + '/correction', {
         ...fields, original_in: card.clock_in_at, original_out: card.clock_out_at,
+        original_break_start: card.break_started_at ?? null, original_break_end: card.break_ended_at ?? null,
         original_pos_tips: card.pos_tips ?? card.barback_earnings ?? null,
       });
       await loadTimecards();
       message.textContent = 'Timecard corrected. The original record remains in the audit history.';
     });
+  });
+
+  missedTimecard.addEventListener('submit', event => {
+    event.preventDefault();
+    run(missedTimecard.querySelector('button'), async () => {
+      const fields = Object.fromEntries(new FormData(missedTimecard));
+      const key = JSON.stringify(fields);
+      if (missedTimecardAttempt?.key !== key) missedTimecardAttempt = {key, id: crypto.randomUUID()};
+      const receipt = await call('timecards/missed', {...fields, timecard_id: missedTimecardAttempt.id});
+      if (receipt.timecard_id !== missedTimecardAttempt.id) throw new Error('Could not confirm the timecard.');
+      missedTimecardAttempt = null;
+      missedTimecard.reset();
+      const startDate = fields.clock_in.slice(0, 10);
+      timecardFilter.elements.from.value = timecardFilter.elements.through.value = startDate;
+      timecardFilter.elements.employee_id.value = fields.employee_id;
+      timecardFilter.elements.status.value = '';
+      missedTimecardStatus.textContent = 'Missed timecard saved.';
+      await loadTimecards();
+    }, missedTimecardStatus);
   });
 
   login.addEventListener('submit', event => {
@@ -679,12 +717,7 @@
   });
 
   lastWeek.addEventListener('click', () => run(lastWeek, () => loadTimecards('last-week')));
-  timecardFilter.addEventListener('input', event => {
-    if (event.target === timecardFilter.elements.employee_id) {
-      const role = timecardFilter.elements.role;
-      if (role.disabled && !event.target.value.startsWith('role:')) role.value = '';
-      updateReportRoleFilter();
-    }
+  timecardFilter.addEventListener('input', () => {
     reportRevision++;
     clearReport();
     reportStatus.textContent = 'Apply the updated filters to see the report.';

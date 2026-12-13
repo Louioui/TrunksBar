@@ -214,6 +214,60 @@ def check_correction_race(dsn):
             ).fetchone()[0] == 1
     print("Bartender and barback POS corrections, replay, stale edits, historical cash, audits and notifications passed.")
 
+    _, break_worker, break_card, open_times = open_shift(5, "Security")
+    start_break = f"{team}/timecards/{break_card}/break/start"
+    end_break = f"{team}/timecards/{break_card}/break/end"
+    assert app.test_client().post(start_break).status_code == 401
+    assert app.test_client().post(start_break, headers=bartender).status_code == 404
+    assert app.test_client().post(end_break, headers=break_worker).status_code == 409
+    for _ in range(2):
+        assert app.test_client().post(start_break, headers=break_worker).status_code == 200
+    during = app.test_client().get(team + "/status", headers=break_worker).json
+    assert during["break_started_at"] and during["break_ended_at"] is None
+    blocked = clock_out(break_card, {}, break_worker)
+    assert blocked.status_code == 409 and blocked.json["code"] == "break_in_progress"
+    for _ in range(2):
+        assert app.test_client().post(end_break, headers=break_worker).status_code == 200
+    ended = app.test_client().get(team + "/status", headers=break_worker).json
+    assert during["break_started_at"] == ended["break_started_at"] and ended["break_ended_at"]
+    assert clock_out(break_card, {}, break_worker).status_code == 200
+    status = app.test_client().get(team + "/status", headers=break_worker).json
+    closed = next(record for record in status["recent_timecards"] if record["id"] == break_card)
+    revised_start = (datetime.fromisoformat(closed["clock_in_at"]) - timedelta(minutes=20)).isoformat()
+    revised_break = (datetime.fromisoformat(closed["clock_in_at"]) - timedelta(minutes=10)).isoformat()
+    correction_with_break = {
+        "original_in": closed["clock_in_at"], "original_out": closed["clock_out_at"],
+        "corrected_in": revised_start, "corrected_out": closed["clock_out_at"],
+        "original_break_start": closed["break_started_at"], "original_break_end": closed["break_ended_at"],
+        "break_start": revised_break, "break_end": closed["break_ended_at"], "reason": "Correct missed break start",
+    }
+    assert correct(break_card, {**correction_with_break, "break_end": ""}).status_code == 400
+    for _ in range(2):
+        assert correct(break_card, correction_with_break).status_code == 200
+    assert correct(break_card, {**correction_with_break, "break_start": revised_start}).status_code == 409
+    missed_route = "/api/staff/owner/timecards/missed"
+    missed_id = str(uuid4())
+    missed = {"employee_id": status["employee_id"], "timecard_id": missed_id,
+              "clock_in": (now - timedelta(days=1,hours=4)).isoformat(),
+              "clock_out": (now - timedelta(days=1)).isoformat(),
+              "break_start": (now - timedelta(days=1,hours=2)).isoformat(),
+              "break_end": (now - timedelta(days=1,hours=1,minutes=30)).isoformat(),
+              "reason": "Clock-in and clock-out were missed"}
+    assert app.test_client().post(missed_route, json=missed, headers=break_worker).status_code == 401
+    for _ in range(2):
+        added = app.test_client().post(missed_route, json=missed, headers=first_headers)
+        assert added.status_code == 201 and added.json["timecard_id"] == missed_id
+    overlap = app.test_client().post(missed_route, json={**missed, "timecard_id": str(uuid4())}, headers=first_headers)
+    assert overlap.status_code == 409
+    with psycopg.connect(dsn) as connection:
+        for target, action, count in ((break_card, "break_started", 1), (break_card, "break_ended", 1),
+                                      (break_card, "timecard_corrected", 1), (missed_id, "timecard_corrected", 1)):
+            assert connection.execute(
+                "select count(*) from trunks_staff.audit_events where entity_id = %s and action = %s",
+                (target, action),
+            ).fetchone()[0] == count
+    print("Break permissions, start and end, retries, checkout guard, owner corrections, and missed shifts passed.")
+
     _, legacy_worker, legacy_card, legacy_correction = open_shift(4, "Bartender")
     assert correct(legacy_card, legacy_correction).status_code == 200
     # Model a database still running the previous checkout behavior for owner-closed shifts.

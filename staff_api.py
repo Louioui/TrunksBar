@@ -17,7 +17,7 @@ from psycopg.errors import UniqueViolation
 
 from staff_auth import OWNER_PIN, OWNER_SESSION, OwnerAuthRateLimited, OwnerAuthUnavailable
 from staff_repository import (
-    ClockInSessionStale, EarningsReportUnconfirmed, EmployeeAccessChanged,
+    BreakInProgress, ClockInSessionStale, EarningsReportUnconfirmed, EmployeeAccessChanged,
     GroupInquiryConflict, GroupInquiryRateLimited, ReportedTipsChanged, SETUP_ALPHABET,
 )
 from staff_reports import (
@@ -60,6 +60,19 @@ def parse_shift_time(value):
     if len(candidates) != 1:
         raise ValueError("Pacific time is ambiguous or does not exist.")
     return candidates.pop()
+
+
+def optional_shift_time(value):
+    return None if value is None or value == "" else parse_shift_time(value)
+
+
+def original_timestamp(value):
+    if value is None:
+        return None
+    result = datetime.fromisoformat(value)
+    if result.utcoffset() is None:
+        raise ValueError("Missing time offset.")
+    return result
 
 
 def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive_dir=None,
@@ -625,9 +638,29 @@ def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive
             return jsonify(error="We could not load Team Clock yet. Try again."), 503
         if status is None:
             return jsonify(error="Team Clock sign-in required."), 401
-        if status["clock_in_at"] is not None:
-            status["clock_in_at"] = status["clock_in_at"].isoformat()
+        for field in ("clock_in_at", "break_started_at", "break_ended_at"):
+            if status.get(field) is not None:
+                status[field] = status[field].isoformat()
         return jsonify(status)
+
+    @api.post("/team/timecards/<uuid:timecard_id>/break/<action>")
+    def team_break(timecard_id, action):
+        if action not in ("start", "end"):
+            return jsonify(error="Break action unavailable."), 404
+        match = re.fullmatch(r"Bearer ([A-Za-z0-9_-]{43})", request.headers.get("Authorization", ""))
+        if match is None:
+            return jsonify(error="Team Clock sign-in required."), 401
+        try:
+            saved = repository.punch_with_session(match[1], timecard_id=timecard_id, break_action=action)
+        except DatabaseError as error:
+            if error.sqlstate == "P0002":
+                return jsonify(error="Timecard unavailable."), 404
+            if error.sqlstate == "P0001":
+                return jsonify(error="This shift or break changed. Refresh Team Clock to see the current punches."), 409
+            return jsonify(error="Could not confirm the break punch. Refresh Team Clock to check the saved times."), 503
+        if saved is None:
+            return jsonify(error="Team Clock sign-in required."), 401
+        return jsonify(timecard_id=str(saved))
 
     @api.post("/team/clock-in")
     @api.post("/team/clock-out/<uuid:timecard_id>")
@@ -648,6 +681,8 @@ def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive
                 tips["cash_tips"] = Decimal("0")
         try:
             saved = repository.punch_with_session(match[1], timecard_id=timecard_id, **tips)
+        except BreakInProgress:
+            return jsonify(error="End your break before clocking out.", code="break_in_progress"), 409
         except ClockInSessionStale:
             return jsonify(error="A shift ended after you signed in. Sign in again to check your timecard before starting another shift.",
                            code="stale_clock_in"), 409
@@ -703,8 +738,9 @@ def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive
                 "generated_at": datetime.now(timezone.utc).isoformat(),
             }
         for row in rows:
-            for field in ("clock_in_at", "clock_out_at", "scheduled_start_at", "scheduled_end_at"):
-                if row[field] is not None:
+            for field in ("clock_in_at", "clock_out_at", "scheduled_start_at", "scheduled_end_at",
+                          "break_started_at", "break_ended_at"):
+                if row.get(field) is not None:
                     row[field] = row[field].isoformat()
         return jsonify(timecards=rows, **report)
 
@@ -753,6 +789,38 @@ def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive
         except (OwnerAuthUnavailable, DatabaseError, OSError, ValueError, OverflowError):
             return jsonify(error='The weekly CSV could not be saved or verified. Refresh saved reports, then retry or contact support.'), 503
 
+    @api.post("/owner/timecards/missed")
+    def add_missed_timecard():
+        token = owner_bearer()
+        if token is None:
+            return jsonify(error="Owner sign-in required."), 401
+        try:
+            owner = owner_auth.resolve_owner(token)
+            if owner is None:
+                return jsonify(error="Owner sign-in required."), 401
+            data = request.get_json(silent=True)
+            try:
+                employee, card = UUID(data["employee_id"]), UUID(data["timecard_id"])
+                reason = data["reason"].strip()
+                if not 1 <= len(reason) <= 500:
+                    raise ValueError
+                times = (parse_shift_time(data["clock_in"]), optional_shift_time(data.get("clock_out")),
+                         optional_shift_time(data.get("break_start")), optional_shift_time(data.get("break_end")))
+            except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
+                return jsonify(error="Choose an employee, valid Pacific times, and a reason."), 400
+            saved = repository.add_missed_timecard(owner[0], employee, card, times, reason)
+        except DatabaseError as error:
+            if error.sqlstate == "P0002":
+                return jsonify(error="Employee unavailable."), 404
+            if error.sqlstate in ("P0001", "23505"):
+                return jsonify(error="This shift overlaps a saved timecard or the selected record changed."), 409
+            if error.sqlstate == "22023":
+                return jsonify(error="Check that punch and break times are in order, within the shift, and in the past."), 400
+            return jsonify(error="Could not confirm the missed timecard. Try again with the same details."), 503
+        except OwnerAuthUnavailable:
+            return jsonify(error="Owner sign-in is temporarily unavailable."), 503
+        return jsonify(timecard_id=str(saved)), 201
+
     @api.post("/owner/timecards/<uuid:timecard_id>/correction")
     def correct_timecard(timecard_id):
         token = owner_bearer()
@@ -764,14 +832,22 @@ def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive
                 return jsonify(error="Owner sign-in required."), 401
             data = request.get_json(silent=True)
             try:
-                original_in = datetime.fromisoformat(data["original_in"])
-                original_out = datetime.fromisoformat(data["original_out"]) if data["original_out"] is not None else None
+                original_in = original_timestamp(data["original_in"])
+                original_out = original_timestamp(data["original_out"])
                 corrected_in = parse_shift_time(data["corrected_in"])
-                corrected_out = parse_shift_time(data["corrected_out"])
+                corrected_out = optional_shift_time(data["corrected_out"])
                 reason = data["reason"].strip()
-                if (not 1 <= len(reason) <= 500 or original_in.utcoffset() is None
-                        or (original_out is not None and original_out.utcoffset() is None)
-                        or corrected_out <= corrected_in):
+                break_times = {}
+                if "break_start" in data or "break_end" in data:
+                    break_times = {
+                        "original_break": (original_timestamp(data["original_break_start"]),
+                                           original_timestamp(data["original_break_end"])),
+                        "corrected_break": (optional_shift_time(data["break_start"]),
+                                            optional_shift_time(data["break_end"])),
+                    }
+                if (not 1 <= len(reason) <= 500 or original_in is None
+                        or (corrected_out is None and not break_times)
+                        or (corrected_out is not None and corrected_out <= corrected_in)):
                     raise ValueError
             except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
                 return jsonify(error="Enter valid punch times and a reason for the correction."), 400
@@ -784,7 +860,7 @@ def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive
                     tips[name] = Decimal(value)
             corrected = repository.correct_timecard(
                 owner[0], timecard_id, original_in, original_out, corrected_in, corrected_out, reason,
-                **tips,
+                **tips, **break_times,
             )
         except ReportedTipsChanged:
             return jsonify(error="Reported tips changed. Reload the timecard before correcting it."), 409
@@ -792,9 +868,11 @@ def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive
             if error.sqlstate == "P0002":
                 return jsonify(error="Timecard unavailable."), 404
             if error.sqlstate == "P0001":
+                if str(error) == "overlapping_timecard":
+                    return jsonify(error="These times overlap another timecard for this employee."), 409
                 return jsonify(error="This timecard changed. Reload the record before correcting it."), 409
-            if error.sqlstate == "22023":
-                return jsonify(error="Enter valid punch times and a reason for the correction."), 400
+            if error.sqlstate in ("22023", "23514"):
+                return jsonify(error="Check the clock-in, clock-out and break times. A closed shift needs both break times or neither."), 400
             return jsonify(error="We could not save the correction yet. Try again."), 503
         except OwnerAuthUnavailable:
             return jsonify(error="Owner sign-in is temporarily unavailable."), 503

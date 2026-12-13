@@ -49,6 +49,7 @@ class GeneratedReportTests(unittest.TestCase):
             "Employee", "Employee ID", "Role", "Clock in (Pacific)", "Clock out (Pacific)",
             "Duration", "Duration hours", "Duration minutes", "POS tips",
             "Total reported", "Tip entry type", "Record status", "Corrected", "Elapsed seconds",
+            "Break start (Pacific)", "Break end (Pacific)", "Break seconds",
         ))
         exported = list(reader)
         self.assertEqual(len(exported), len(rows))

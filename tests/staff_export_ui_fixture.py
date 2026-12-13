@@ -37,6 +37,7 @@ def check_export_ui(dsn):
         connection.execute("insert into trunks_staff.organizations(id,name) values (%s,'Synthetic export UI')", (organization,))
         connection.execute("insert into trunks_staff.owner_users(id,organization_id,display_name) values (%s,%s,'Synthetic owner')", (owner,organization))
     employee = repository.create_employee(owner, 'TB-8601','Synthetic archive worker','Bartender')
+    assert repository.reset_employee_pin(owner, employee, '786021')
     with psycopg.connect(dsn) as connection:
         connection.execute("""insert into trunks_staff.timecards(id,organization_id,employee_id,shift_role,clock_in_at,clock_out_at,source)
             values (%s,%s,%s,'Bartender','2026-11-01T03:00:00Z','2026-11-01T08:00:00Z','PIN')""", (card,organization,employee))
@@ -71,7 +72,7 @@ def check_export_ui(dsn):
             return jsonify(error='The weekly export is temporarily unavailable. Try again.'),503
     @app.get('/<path:path>')
     def asset(path):
-        if path in ('style.css','supabase-owner.css','supabase-owner.js'):
+        if path in ('style.css','supabase-owner.css','supabase-owner.js','team-clock.css','supabase-clock.js'):
             return send_from_directory(ROOT,path)
         if path.startswith('staff-app/'):
             response = send_from_directory(ROOT/'staff-app',path.removeprefix('staff-app/'))
@@ -153,10 +154,9 @@ def check_export_ui(dsn):
             report = desktop.locator('#owner-timecard-filter')
             for field in ('from', 'through'):
                 report.locator(f'[name={field}]').fill('2026-11-15')
-            report.locator('[name=role]').select_option('Manager')
+            assert report.locator('[name=role]').count() == 0
             for role in roles:
                 report.locator('[name=employee_id]').select_option(f'role:{role}')
-                assert report.locator('[name=role]').is_disabled()
                 with desktop.expect_response(lambda response: '/owner/timecards?' in response.url) as response:
                     report.get_by_role('button',name='Apply filters').click()
                 payload = response.value.json()
@@ -166,8 +166,46 @@ def check_export_ui(dsn):
                 desktop.locator('#owner-report-status').get_by_text('1 timecard',exact=False).wait_for()
                 assert 'Managers' not in desktop.locator('#owner-report-status').inner_text()
             report.locator('[name=employee_id]').select_option('')
-            assert report.locator('[name=role]').is_enabled()
-            assert report.locator('[name=role]').input_value() == ''
+            desktop.locator('#owner-missed-timecard summary').click()
+            missed = desktop.locator('#owner-add-timecard')
+            missed.locator('[name=employee_id]').select_option(str(employee))
+            for field, value in (('clock_in', '2026-11-16T10:00'), ('clock_out', '2026-11-16T16:00'),
+                                 ('break_start', '2026-11-16T12:00'), ('break_end', '2026-11-16T12:30')):
+                missed.locator(f'[name={field}]').fill(value)
+            missed.locator('[name=reason]').fill('Both punches were missed')
+            missed.get_by_role('button',name='Save missed timecard').click()
+            missed.get_by_text('Missed timecard saved.').wait_for()
+            row = desktop.locator('#owner-timecards tr').filter(has_text='Synthetic archive worker')
+            row.get_by_text('0h 30m',exact=True).wait_for()
+            row.get_by_role('button',name='Correct timecard for Synthetic archive worker').click()
+            correction = desktop.locator('#owner-correction')
+            correction.locator('[name=break_end]').fill('2026-11-16T12:20')
+            correction.locator('[name=reason]').fill('Corrected break end')
+            correction.get_by_role('button',name='Save correction').click()
+            row.get_by_text('0h 20m',exact=True).wait_for()
+
+            team = browser.new_page(viewport={'width':390,'height':850})
+            team.on('pageerror',lambda error:errors.append(str(error)))
+            team.goto(f'http://127.0.0.1:{server.server_port}/api/staff/team/clock')
+            def employee_sign_in():
+                form = team.locator('#pin-form')
+                form.locator('[name=pin]').fill('786021')
+                form.get_by_role('button',name='Sign in with PIN',exact=True).click()
+                team.locator('#clock-session:not([hidden])').wait_for()
+            employee_sign_in()
+            team.get_by_role('button',name='Clock in',exact=True).click()
+            team.locator('#clock-message').get_by_text('Clock-in saved.').wait_for()
+            employee_sign_in()
+            team.get_by_role('button',name='Start break',exact=True).click()
+            team.locator('#clock-message').get_by_text('Break started.').wait_for()
+            employee_sign_in()
+            assert team.get_by_role('button',name='Clock out',exact=True).is_disabled()
+            team.get_by_role('button',name='End break',exact=True).click()
+            team.locator('#clock-message').get_by_text('Break ended.').wait_for()
+            employee_sign_in()
+            team.locator('#punch-form [name=pos_tips]').fill('21.50')
+            team.get_by_role('button',name='Clock out',exact=True).click()
+            team.locator('#clock-message').get_by_text('Clock-out saved.').wait_for()
             assert not errors,errors
             unexpected=[line for line in console if '503 (SERVICE UNAVAILABLE)' not in line]
             assert not unexpected,unexpected

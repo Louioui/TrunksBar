@@ -20,6 +20,7 @@ CSV_COLUMNS = (
     "Employee", "Employee ID", "Role", "Clock in (Pacific)", "Clock out (Pacific)",
     "Duration", "Duration hours", "Duration minutes", "POS tips",
     "Total reported", "Tip entry type", "Record status", "Corrected", "Elapsed seconds",
+    "Break start (Pacific)", "Break end (Pacific)", "Break seconds",
 )
 ARCHIVE_NAME = re.compile(r"trunks-bar-team-record-(\d{4}-\d\d-\d\d)-to-(\d{4}-\d\d-\d\d)\.csv")
 JOB_NAME = re.compile(r"\.weekly-(\d{4}-\d\d-\d\d)\.json")
@@ -235,6 +236,9 @@ def timecards_csv(rows):
             "Corrected" if corrected else "Complete" if clock_out else "Open",
             "Yes" if corrected else "No",
             "" if seconds is None else seconds,
+            _pacific_time(row.get("break_started_at")),
+            _pacific_time(row.get("break_ended_at")),
+            "" if row.get("break_seconds") is None else row["break_seconds"],
         ))
     return "\ufeff" + output.getvalue()
 

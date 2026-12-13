@@ -51,6 +51,10 @@
       </section>
       <button type="button" class="btn" id="clock-report-earnings" hidden>Report earnings for an earlier shift</button>
       <button type="button" class="btn" id="clock-back-to-punch" hidden>Back to Team Clock</button>
+      <form id="clock-break-form" method="post" hidden>
+        <p id="clock-break-status"></p>
+        <button type="submit" class="btn" id="clock-break-action" aria-describedby="clock-break-status">Start break</button>
+      </form>
       <form id="punch-form" method="post">
         <p id="clock-earnings-context" hidden></p>
         <fieldset id="clock-tips" hidden disabled>

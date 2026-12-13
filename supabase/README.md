@@ -11,6 +11,11 @@ Apply `staff-extension-schema.sql` to move the scheduling extension from
 `public` to the private extension schema.
 Apply `staff-owner-sessions.sql` before starting the Owner Console backend.
 Apply `staff-owner-pin.sql` before enabling PIN-only owner sign-in.
+Apply `staff-timecard-breaks.sql` before deploying the break controls and
+missed timecard editor. The migration adds two nullable break timestamps and
+preserves saved timecards. Run `scripts/check_staff_schema.sh --correction-race`
+and `scripts/check_staff_schema.sh --export-ui` against disposable PostgreSQL
+to verify punches, owner corrections, and reports.
 Apply `staff-coverage-lock-order.sql` to existing staff databases before deploying
 the coverage concurrency update. This replaces the three coverage functions so
 schedule changes and employee responses acquire schedule/offer locks in the same

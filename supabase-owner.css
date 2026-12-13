@@ -192,17 +192,18 @@
   text-align: left;
 }
 
-.owner-print-page th:nth-child(1) { width: 16%; }
+.owner-print-page th:nth-child(1) { width: 14%; }
 .owner-print-page th:nth-child(2) { width: 7%; }
 .owner-print-page th:nth-child(3),
 .owner-print-page th:nth-child(4) { width: 12%; }
-.owner-print-page th:nth-child(5) { width: 7%; }
-.owner-print-page th:nth-child(n+6):nth-child(-n+8) { width: 9%; }
-.owner-print-page th:nth-child(9) { width: 10%; }
-.owner-print-page th:nth-child(10) { width: 9%; }
+.owner-print-page th:nth-child(5),
+.owner-print-page th:nth-child(6) { width: 8%; }
+.owner-print-page th:nth-child(7),
+.owner-print-page th:nth-child(8) { width: 12%; }
+.owner-print-page th:nth-child(9) { width: 15%; }
 
 .owner-print-page td:first-child small { display: block; }
-.owner-print-page td:nth-child(n+5):nth-child(-n+9) {
+.owner-print-page td:nth-child(n+5):nth-child(-n+8) {
   text-align: right;
   white-space: nowrap;
   font-size: 8pt;

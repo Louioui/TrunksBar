@@ -109,7 +109,21 @@
       {% endif %}
       <section id="owner-report">
         <h2>Timecards and reported tips</h2>
-        <p class="owner-report-screen">Timecards are grouped by the Pacific date of clock-in. Choose a date range, then download or print the results.</p>
+        <p class="owner-report-screen">Timecards are grouped by the Pacific date of clock-in. Breaks are listed separately from elapsed time.</p>
+        <details id="owner-missed-timecard" class="owner-report-screen">
+          <summary>Add a missed timecard</summary>
+          <form id="owner-add-timecard" method="post">
+            <p>Use this when there is no timecard for the shift. If a timecard already exists, choose Correct on that record.</p>
+            <label>Employee <select name="employee_id" required></select></label>
+            <label>Clock-in (Pacific) <input type="datetime-local" name="clock_in" required></label>
+            <label>Clock-out (Pacific, leave blank if still working) <input type="datetime-local" name="clock_out"></label>
+            <label>Break start (Pacific, optional) <input type="datetime-local" name="break_start"></label>
+            <label>Break end (Pacific, optional) <input type="datetime-local" name="break_end"></label>
+            <label>Reason <textarea name="reason" maxlength="500" required></textarea></label>
+            <button class="btn primary">Save missed timecard</button>
+            <p id="owner-add-timecard-status" role="status"></p>
+          </form>
+        </details>
         <header class="owner-ledger-header">
           <p class="owner-ledger-brand">Trunks Bar</p>
           <h2>Team Shift Record</h2>
@@ -124,16 +138,6 @@
             <select name="status">
               <option value="">All statuses</option><option value="open">Open</option>
               <option value="complete">Complete</option><option value="corrected">Corrected</option>
-            </select>
-          </label>
-          <label>Role
-            <select name="role">
-              <option value="">All roles</option>
-              <option value="Bartender">All bartenders</option>
-              <option value="Barback">All barbacks</option>
-              <option value="Security">All security</option>
-              <option value="DJ">All DJs</option>
-              <option value="Manager">Managers</option>
             </select>
           </label>
           <button class="btn" type="submit">Apply filters</button>
@@ -157,7 +161,7 @@
           <table id="owner-timecards-table" hidden>
             <thead><tr>
               <th scope="col">Employee</th><th scope="col">Role</th><th scope="col">Clock in</th>
-              <th scope="col">Clock out</th><th scope="col">Elapsed</th>
+              <th scope="col">Clock out</th><th scope="col">Break</th><th scope="col">Elapsed</th>
               <th scope="col">POS tips</th><th scope="col">Total reported</th>
               <th scope="col">Record status</th><th scope="col" class="owner-edit">Action</th>
             </tr></thead>
@@ -174,9 +178,12 @@
         <div id="owner-print-pages"></div>
         <form id="owner-correction" method="post" hidden>
           <h3 id="owner-correction-title">Correct timecard</h3>
-          <p>Change the punch times or reported tips/earnings that need correcting. The original record and your reason stay in the audit history.</p>
+          <p>Correct missed or inaccurate punches, breaks, or tips. The audit history keeps the prior times and your reason.</p>
           <label>Correct clock-in (Pacific) <input type="datetime-local" name="corrected_in" required></label>
-          <label>Correct clock-out (Pacific) <input type="datetime-local" name="corrected_out" required></label>
+          <label>Correct clock-out (Pacific) <input type="datetime-local" name="corrected_out"></label>
+          <label>Correct break start (Pacific) <input type="datetime-local" name="break_start"></label>
+          <label>Correct break end (Pacific) <input type="datetime-local" name="break_end"></label>
+          <p>Clear both break fields to remove a break entered in error.</p>
           <fieldset id="owner-correction-tips" hidden disabled>
             <legend>Reported tips</legend>
             <label>POS-reported tips <input name="pos_tips" inputmode="decimal" pattern="[0-9]{1,8}(?:\.[0-9]{1,2})?"></label>

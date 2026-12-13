@@ -51,6 +51,8 @@ grant usage on schema auth to authenticated;
 \i supabase/staff-owner-sessions.sql
 \i supabase/staff-owner-pin.sql
 \i supabase/staff-owner-pin.sql
+\i supabase/staff-timecard-breaks.sql
+\i supabase/staff-timecard-breaks.sql
 create role trunks_staff_test_login login;
 grant trunks_staff_backend to trunks_staff_test_login;
 

@@ -1,7 +1,7 @@
 """Server-side calls to the private Trunks PostgreSQL schema."""
 
 from decimal import Decimal
-from datetime import timezone
+from datetime import datetime, timezone
 import hashlib
 import hmac
 import json
@@ -10,7 +10,7 @@ import secrets
 from uuid import UUID
 
 import psycopg
-from psycopg.errors import ForeignKeyViolation
+from psycopg.errors import ForeignKeyViolation, InvalidParameterValue, NoDataFound, RaiseException
 from psycopg.rows import dict_row
 from staff_reports import PACIFIC
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -44,6 +44,10 @@ class ClockInSessionStale(RuntimeError):
 
 class ReportedTipsChanged(RuntimeError):
     """The amount changed after the owner opened the correction form."""
+
+
+class BreakInProgress(RuntimeError):
+    """An employee must end their break before clocking out."""
 
 
 class EmployeeAccessChanged(RuntimeError):
@@ -813,6 +817,7 @@ class StaffRepository:
             return connection.execute(
                 """select e.id as employee_id, e.full_name, e.employee_code, e.role, t.id as open_timecard_id,
                           t.clock_in_at, t.shift_role,
+                          t.break_started_at, t.break_ended_at,
                           exists (
                               select 1 from trunks_staff.schedules shift
                               where shift.employee_id = e.id and shift.status = 'scheduled' and shift.role = e.role
@@ -876,6 +881,7 @@ class StaffRepository:
                           array(
                               select jsonb_build_object('id', record.id, 'clock_in_at', record.clock_in_at,
                                   'clock_out_at', record.clock_out_at, 'role', record.shift_role,
+                                  'break_started_at', record.break_started_at, 'break_ended_at', record.break_ended_at,
                                   'clocked_out_today', (record.clock_out_at at time zone 'America/Los_Angeles')::date =
                                                       (now() at time zone 'America/Los_Angeles')::date,
                                   'total_reported', report.total_reported::text)
@@ -892,7 +898,8 @@ class StaffRepository:
                 (token_hash,),
             ).fetchone()
 
-    def punch_with_session(self, token, *, timecard_id=None, pos_tips=None, cash_tips=None, barback_earnings=None):
+    def punch_with_session(self, token, *, timecard_id=None, pos_tips=None, cash_tips=None, barback_earnings=None,
+                           break_action=None):
         token_hash = hashlib.sha256(token.encode("ascii")).digest()
         with psycopg.connect(self._database_url, **self._connection_options) as connection:
             employee = connection.execute(
@@ -910,6 +917,8 @@ class StaffRepository:
             ).fetchone()
             if session is None:
                 return None
+            if break_action is not None:
+                return self._record_break_punch(connection, employee, timecard_id, break_action)
             if timecard_id is None:
                 if session[1] is not None:
                     return session[1]
@@ -944,6 +953,13 @@ class StaffRepository:
                     (receipt, token_hash),
                 )
                 return receipt
+            active_break = connection.execute(
+                """select 1 from trunks_staff.timecards where id = %s and employee_id = %s
+                   and clock_out_at is null and break_started_at is not null and break_ended_at is null""",
+                (timecard_id, employee[0]),
+            ).fetchone()
+            if active_break:
+                raise BreakInProgress
             receipt = connection.execute(
                 "select trunks_staff.clock_out(%s, %s, %s, %s, %s)",
                 (employee[0], timecard_id, pos_tips, cash_tips, barback_earnings),
@@ -955,6 +971,39 @@ class StaffRepository:
                 if not reported:
                     raise EarningsReportUnconfirmed()
             return receipt
+
+    @staticmethod
+    def _record_break_punch(connection, employee, timecard_id, action):
+        employee_id, organization = employee
+        card = connection.execute(
+            """select clock_out_at, break_started_at, break_ended_at from trunks_staff.timecards
+               where id = %s and employee_id = %s and organization_id = %s for update""",
+            (timecard_id, employee_id, organization),
+        ).fetchone()
+        if card is None:
+            raise NoDataFound("timecard_unavailable")
+        clock_out, started, ended = card
+        if (started if action == "start" else ended) is not None:
+            return timecard_id
+        if clock_out is not None or (action == "end" and started is None):
+            raise RaiseException("break_state_changed")
+        if action == "start":
+            connection.execute(
+                """update trunks_staff.timecards set break_started_at = greatest(clock_timestamp(), clock_in_at)
+                   where id = %s""", (timecard_id,),
+            )
+        else:
+            connection.execute(
+                """update trunks_staff.timecards set break_ended_at = greatest(clock_timestamp(),
+                   break_started_at + interval '1 microsecond') where id = %s""", (timecard_id,),
+            )
+        connection.execute(
+            """insert into trunks_staff.audit_events
+                   (organization_id, actor_type, actor_employee_id, action, entity_type, entity_id)
+               values (%s, 'employee', %s, %s, 'timecard', %s)""",
+            (organization, employee_id, "break_started" if action == "start" else "break_ended", timecard_id),
+        )
+        return timecard_id
 
     def decide_coverage(self, owner_id: UUID, request_id: UUID, approve: bool) -> str:
         return self._scalar(
@@ -1168,18 +1217,142 @@ class StaffRepository:
             "audit": audit,
         }
 
-    def correct_timecard(self, owner_id, timecard_id, original_in, original_out, corrected_in, corrected_out, reason,
-                         *, pos_tips=None, original_pos_tips=None):
-        if pos_tips is None:
-            return self._scalar(
-                "select trunks_staff.correct_timecard(%s,%s,%s,%s,%s,%s,%s)",
-                (owner_id, timecard_id, original_in, original_out, corrected_in, corrected_out, reason),
-            )
+    @staticmethod
+    def _validate_timecard(clock_in, clock_out, break_start, break_end):
+        now = datetime.now(timezone.utc)
+        if (clock_in > now or (clock_out is not None and not clock_in < clock_out <= now)
+                or (break_start is not None and not clock_in <= break_start <= now)
+                or (break_end is not None and (break_start is None or not break_start < break_end <= now))
+                or (clock_out is not None and break_start is not None
+                    and (break_end is None or break_end > clock_out))):
+            raise InvalidParameterValue("invalid_shift_or_break")
+
+    @staticmethod
+    def _lock_owner(connection, owner_id):
+        owner = connection.execute(
+            "select organization_id from trunks_staff.owner_users where id = %s and active for no key update",
+            (owner_id,),
+        ).fetchone()
+        if owner is None:
+            raise NoDataFound("owner_unavailable")
+        return owner[0]
+
+    @staticmethod
+    def _check_timecard_overlap(connection, employee, card_id, start, end):
+        overlap = connection.execute(
+            """select 1 from trunks_staff.timecards where employee_id = %s and id <> %s
+               and (clock_out_at is null or clock_out_at > %s)
+               and (%s::timestamptz is null or clock_in_at < %s) limit 1""",
+            (employee, card_id, start, end, end),
+        ).fetchone()
+        if overlap:
+            raise RaiseException("overlapping_timecard")
+
+    @staticmethod
+    def _audit_timecard_times(connection, organization, employee, owner, card, previous, revised, reason):
+        labels = ("in", "out", "break_started_at", "break_ended_at")
+        metadata = {"reason": reason}
+        if previous is not None:
+            metadata.update({f"previous_{key}": value.isoformat() if value is not None else None
+                             for key, value in zip(labels, previous)})
+        metadata.update({f"corrected_{key}": value.isoformat() if value is not None else None
+                         for key, value in zip(labels, revised)})
+        added = previous is None
+        connection.execute(
+            """insert into trunks_staff.notifications (organization_id, employee_id, type, title, message)
+               values (%s, %s, 'timecard_corrected', %s, %s)""",
+            (organization, employee, "Missed timecard added" if added else "Timecard corrected",
+             "The owner added a timecard for a missed punch." if added
+             else "The owner updated the punch or break times on your timecard."),
+        )
+        connection.execute(
+            """insert into trunks_staff.audit_events
+                   (organization_id, actor_type, actor_owner_id, action, entity_type, entity_id, metadata)
+               values (%s, 'owner', %s, 'timecard_corrected', 'timecard', %s, %s::jsonb)""",
+            (organization, owner, card, json.dumps(metadata)),
+        )
+
+    def add_missed_timecard(self, owner_id, employee_id, timecard_id, times, reason):
+        self._validate_timecard(*times)
         with psycopg.connect(self._database_url, **self._connection_options) as connection:
-            corrected = connection.execute(
-                "select trunks_staff.correct_timecard(%s,%s,%s,%s,%s,%s,%s)",
-                (owner_id, timecard_id, original_in, original_out, corrected_in, corrected_out, reason),
-            ).fetchone()[0]
+            organization = self._lock_owner(connection, owner_id)
+            employee = connection.execute(
+                """select role, active from trunks_staff.employees where id = %s and organization_id = %s
+                   for no key update""", (employee_id, organization),
+            ).fetchone()
+            if employee is None:
+                raise NoDataFound("employee_unavailable")
+            if times[1] is None and not employee[1]:
+                raise InvalidParameterValue("inactive_employee_needs_closed_timecard")
+            self._check_timecard_overlap(connection, employee_id, timecard_id, times[0], times[1])
+            inserted = connection.execute(
+                """insert into trunks_staff.timecards
+                       (id, organization_id, employee_id, shift_role, source, clock_in_at, clock_out_at,
+                        break_started_at, break_ended_at)
+                   values (%s, %s, %s, %s, 'OWNER_CORRECTION', %s, %s, %s, %s)
+                   on conflict (id) do nothing returning id""",
+                (timecard_id, organization, employee_id, employee[0], *times),
+            ).fetchone()
+            if inserted:
+                self._audit_timecard_times(connection, organization, employee_id, owner_id, timecard_id, None, times, reason)
+            else:
+                existing = connection.execute(
+                    """select clock_in_at, clock_out_at, break_started_at, break_ended_at
+                       from trunks_staff.timecards where id = %s and organization_id = %s and employee_id = %s
+                         and source = 'OWNER_CORRECTION'""", (timecard_id, organization, employee_id),
+                ).fetchone()
+                if existing != times:
+                    raise RaiseException("timecard_changed")
+            return timecard_id
+
+    def _correct_timecard_with_break(self, connection, owner_id, timecard_id, original, revised, reason):
+        self._validate_timecard(*revised)
+        organization = self._lock_owner(connection, owner_id)
+        employee = connection.execute(
+            """select e.id from trunks_staff.employees e join trunks_staff.timecards t
+                 on t.employee_id = e.id and t.organization_id = e.organization_id
+               where t.id = %s and t.organization_id = %s for no key update of e""",
+            (timecard_id, organization),
+        ).fetchone()
+        if employee is None:
+            raise NoDataFound("timecard_unavailable")
+        current = connection.execute(
+            """select clock_in_at, clock_out_at, break_started_at, break_ended_at
+               from trunks_staff.timecards where id = %s and organization_id = %s for update""",
+            (timecard_id, organization),
+        ).fetchone()
+        if current == revised:
+            return False
+        if current != original:
+            raise RaiseException("timecard_changed")
+        if current[1] is not None and revised[1] is None:
+            raise InvalidParameterValue("cannot_reopen_timecard")
+        if current[:2] != revised[:2]:
+            self._check_timecard_overlap(connection, employee[0], timecard_id, revised[0], revised[1])
+        connection.execute(
+            """update trunks_staff.timecards set clock_in_at = %s, clock_out_at = %s, break_started_at = %s,
+               break_ended_at = %s where id = %s and organization_id = %s""", (*revised, timecard_id, organization),
+        )
+        self._audit_timecard_times(connection, organization, employee[0], owner_id, timecard_id, current, revised, reason)
+        return True
+
+    def correct_timecard(self, owner_id, timecard_id, original_in, original_out, corrected_in, corrected_out, reason,
+                         *, pos_tips=None, original_pos_tips=None, original_break=None, corrected_break=None):
+        with psycopg.connect(self._database_url, **self._connection_options) as connection:
+            if corrected_break is None:
+                corrected = connection.execute(
+                    "select trunks_staff.correct_timecard(%s,%s,%s,%s,%s,%s,%s)",
+                    (owner_id, timecard_id, original_in, original_out, corrected_in, corrected_out, reason),
+                ).fetchone()[0]
+                times_changed = (original_in, original_out) != (corrected_in, corrected_out)
+            else:
+                corrected = timecard_id
+                times_changed = self._correct_timecard_with_break(
+                    connection, owner_id, timecard_id, (original_in, original_out, *original_break),
+                    (corrected_in, corrected_out, *corrected_break), reason,
+                )
+            if pos_tips is None:
+                return corrected
             card = connection.execute(
                 """select t.organization_id, t.employee_id, t.shift_role, t.clock_in_at,
                           p.pos_tips, p.cash_tips, p.barback_earnings
@@ -1212,7 +1385,7 @@ class StaffRepository:
                        barback_earnings = excluded.barback_earnings""",
                 (org_id, employee_id, timecard_id, report_date, new_pos, new_cash, new_barback),
             )
-            if (original_in, original_out) == (corrected_in, corrected_out):
+            if not times_changed:
                 connection.execute(
                     """insert into trunks_staff.notifications (organization_id, employee_id, type, title, message)
                        values (%s, %s, 'timecard_corrected', 'Timecard corrected',
@@ -1256,6 +1429,8 @@ class StaffRepository:
             return connection.execute(
                 """select t.id, e.full_name, e.employee_code, t.shift_role, t.clock_in_at,
                           t.clock_out_at, t.scheduled_start_at, t.scheduled_end_at,
+                          t.break_started_at, t.break_ended_at,
+                          extract(epoch from t.break_ended_at - t.break_started_at)::bigint as break_seconds,
                           extract(epoch from t.clock_out_at - t.clock_in_at)::bigint as elapsed_seconds,
                           case when t.shift_role = 'Bartender' then p.pos_tips end as pos_tips,
                           case when t.shift_role = 'Bartender' then p.cash_tips end as cash_tips,

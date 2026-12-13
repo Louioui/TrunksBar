@@ -5,6 +5,9 @@
   const session = document.querySelector('#clock-session');
   const punchForm = document.querySelector('#punch-form');
   const action = document.querySelector('#punch-action');
+  const breakForm = document.querySelector('#clock-break-form');
+  const breakAction = document.querySelector('#clock-break-action');
+  const breakStatus = document.querySelector('#clock-break-status');
   const tips = document.querySelector('#clock-tips');
   const message = document.querySelector('#clock-message');
   const punchStatus = document.querySelector('#clock-punch-status');
@@ -25,6 +28,8 @@
   let employeeId;
   let latestTimecardId;
   let openTimecard;
+  let breakStarted;
+  let breakEnded;
   let clockedOutToday;
   let shiftRole;
   let pendingEarnings;
@@ -65,7 +70,7 @@
         else if (key === recoveryKey()) prior = marker;
       }
     } catch {}
-    if (!prior || !['clock-in', 'clock-out', 'earnings report'].includes(prior.kind)) {
+    if (!prior || !['clock-in', 'clock-out', 'earnings report', 'break start', 'break end'].includes(prior.kind)) {
       clearPunchRecovery();
       return false;
     }
@@ -80,12 +85,16 @@
       if (['Bartender', 'Barback'].includes(record.role) && record.total_reported == null) {
         recoveryMessage.textContent += ' Your earnings report is still missing. Report your earnings or ask your manager.';
       }
+    } else if (prior.kind === 'break start' && record?.break_started_at) {
+      recoveryMessage.textContent = 'Your break start is on file.';
+    } else if (prior.kind === 'break end' && record?.break_ended_at) {
+      recoveryMessage.textContent = 'Your break end is on file.';
     } else {
       recoveryMessage.textContent = 'Your earlier ' + prior.kind + ' could not be confirmed. ' +
         'Check your recent timecards or ask your manager before trying again.';
     }
     recoveryPanel.hidden = false;
-    punchForm.hidden = reportButton.hidden = refreshButton.disabled = true;
+    punchForm.hidden = breakForm.hidden = reportButton.hidden = refreshButton.disabled = true;
     return true;
   }
 
@@ -134,6 +143,13 @@
     action.textContent = earningReport ? 'Save earnings report' : openTimecard ? 'Clock out' :
       clockedOutToday ? 'Clock in for another shift' : 'Clock in';
     tips.disabled = tips.hidden = role !== 'Bartender' && role !== 'Barback';
+    breakForm.hidden = !openTimecard || Boolean(earningReport || pendingPunch) || punchForm.hidden;
+    breakAction.hidden = Boolean(breakEnded);
+    breakAction.textContent = breakStarted ? 'End break' : 'Start break';
+    breakStatus.textContent = breakEnded
+      ? 'Break ended at ' + pacific.format(new Date(breakEnded)) + ' Pacific.'
+      : breakStarted ? 'On break since ' + pacific.format(new Date(breakStarted)) + ' Pacific. End your break before clocking out.' : '';
+    action.disabled = Boolean(breakStarted && !breakEnded && !earningReport);
     reportButton.hidden = !pendingEarnings || Boolean(earningReport);
     if (pendingEarnings) {
       reportButton.textContent = 'Report earnings for ' + pacific.format(new Date(pendingEarnings.clock_in_at));
@@ -149,7 +165,10 @@
     pendingPunch = punch;
     for (const input of earningsInputs) input.readOnly = Boolean(punch);
     refreshButton.disabled = reportButton.disabled = backButton.disabled = Boolean(punch);
-    if (punch) action.textContent = 'Retry ' + punch.kind;
+    if (punch) {
+      breakForm.hidden = true;
+      action.textContent = 'Retry ' + punch.kind;
+    }
     else renderPunchForm();
   }
 
@@ -157,6 +176,7 @@
     token = null;
     employeeId = latestTimecardId = null;
     openTimecard = null;
+    breakStarted = breakEnded = null;
     clockedOutToday = false;
     shiftRole = pendingEarnings = earningReport = null;
     setPendingPunch(null);
@@ -196,6 +216,8 @@
     document.querySelector('#employee-name').textContent = status.full_name;
     const previousTarget = earningReport?.id ?? openTimecard;
     openTimecard = status.open_timecard_id;
+    breakStarted = status.break_started_at;
+    breakEnded = status.break_ended_at;
     employeeId = status.employee_id;
     latestTimecardId = status.recent_timecards?.[0]?.id;
     const mostRecentCheckout = status.recent_timecards?.find(card => card.clocked_out_today);
@@ -245,7 +267,11 @@
     fillList('#clock-timecards', (status.recent_timecards ?? []).map(card => {
       const ends = card.clock_out_at ? pacific.format(new Date(card.clock_out_at)) : 'Working';
       const reported = card.total_reported === null ? '' : ' · Reported $' + card.total_reported;
-      return card.role + ' · ' + pacific.format(new Date(card.clock_in_at)) + ' to ' + ends + reported;
+      const breakLabel = card.break_started_at
+        ? ' · Break ' + pacific.format(new Date(card.break_started_at)) +
+          (card.break_ended_at ? ' to ' + pacific.format(new Date(card.break_ended_at)) : ' (in progress)')
+        : '';
+      return card.role + ' · ' + pacific.format(new Date(card.clock_in_at)) + ' to ' + ends + reported + breakLabel;
     }), 'No timecards yet.');
   }
 
@@ -274,7 +300,7 @@
       setupDetails.open = false;
       setupForm.reset();
       session.hidden = false;
-      (showPunchRecovery(status) ? recoveryContinue : action).focus();
+      (showPunchRecovery(status) ? recoveryContinue : action.disabled ? breakAction : action).focus();
     } catch (error) {
       if (token) await endSession();
       throw error;
@@ -313,7 +339,8 @@
       recoveryPanel.hidden = true;
       punchForm.hidden = false;
       refreshButton.disabled = false;
-      action.focus();
+      renderPunchForm();
+      (action.disabled ? breakAction : action).focus();
     } catch (error) {
       message.textContent = error.message;
     } finally {
@@ -332,7 +359,40 @@
     earningReport = null;
     punchForm.reset();
     renderPunchForm();
-    action.focus();
+    (action.disabled ? breakAction : action).focus();
+  });
+
+  breakForm.addEventListener('submit', event => {
+    event.preventDefault();
+    if (!openTimecard || pendingPunch || earningReport || breakEnded) return;
+    submit(breakForm, async () => {
+      const timecard = openTimecard;
+      const step = breakStarted ? 'end' : 'start';
+      rememberPunch({kind: 'break ' + step, target: timecard});
+      action.disabled = refreshButton.disabled = signOutButton.disabled = reportButton.disabled = true;
+      try {
+        const receipt = await call('timecards/' + timecard + '/break/' + step, {});
+        if (receipt.timecard_id !== timecard) throw new Error('The server did not confirm this break punch.');
+        clearPunchRecovery();
+        const ended = await endSession();
+        const saved = step === 'start' ? 'Break started.' : 'Break ended.';
+        message.textContent = ended ? saved : saved + ' Server sign-out could not be confirmed.';
+      } catch (error) {
+        const status = token ? await refreshStatus().catch(() => null) : null;
+        const savedBreak = step === 'start' ? status?.break_started_at : status?.break_ended_at;
+        if (status?.open_timecard_id === timecard && savedBreak) {
+          clearPunchRecovery();
+          const ended = await endSession();
+          const saved = step === 'start' ? 'Break started.' : 'Break ended.';
+          message.textContent = ended ? saved : saved + ' Server sign-out could not be confirmed.';
+          return;
+        }
+        throw error;
+      } finally {
+        refreshButton.disabled = signOutButton.disabled = reportButton.disabled = false;
+        renderPunchForm();
+      }
+    });
   });
 
   punchForm.addEventListener('submit', event => {
@@ -371,9 +431,10 @@
           await endSession();
           throw error;
         }
-        if (!token || error.status === 400 || error.status === 404) {
+        if (!token || error.status === 400 || error.status === 404 || error.code === 'break_in_progress') {
           if (token) clearPunchRecovery();
           setPendingPunch(null);
+          if (error.code === 'break_in_progress') await refreshStatus().catch(() => {});
           throw error;
         }
         setPendingPunch(punch);
@@ -383,6 +444,8 @@
         signOutButton.disabled = false;
       }
     }).then(() => {
+      renderPunchForm();
+      if (pendingPunch) setPendingPunch(pendingPunch);
       if (pendingPunch) action.focus();
     });
   });
