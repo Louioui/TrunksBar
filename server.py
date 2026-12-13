@@ -980,14 +980,14 @@ def venue_time():
 @app.get('/')
 @app.get('/menu')
 def home():
-    compact = request.path == '/menu'
-    events = [] if compact else upcoming()
+    # Keep old printed menu QR codes useful after the menu was retired.
+    events = upcoming()
     featured = next((event for event in events if event['featured']), None)
     schema = {
         '@context': 'https://schema.org', '@type': 'BarOrPub',
         '@id': public_link('/#trunks-bar'), 'name': 'Trunks Bar', 'url': public_link('/'),
         'telephone': '+13106521015', 'address': VENUE_ADDRESS,
-        'image': public_link(url_for('asset', name='bar.jpg')), 'hasMenu': public_link('/menu'),
+        'image': public_link(url_for('asset', name='bar.jpg')),
         'openingHoursSpecification': [
             {'@type': 'OpeningHoursSpecification', 'dayOfWeek': ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
              'opens': '13:00', 'closes': '02:00'},
@@ -996,7 +996,7 @@ def home():
     }
     state = public_menu_state()
     return render_template('home.html',events=events,featured=featured,
-                           compact=compact,canonical=public_link(request.path),
+                           compact=False,canonical=public_link("/"),
                            events_version=events_version(events),schema=schema,
                            public_menu=state['menu'], **state)
 @app.post('/activity/<action>')
@@ -1097,13 +1097,23 @@ def happy_hour():
                            hours=state['hours'], specials=state['menu']['Happy Hour'],
                            canonical=public_link('/happy-hour'))
 
+@app.get('/accessibility')
+def accessibility():
+    return render_template(
+        'page.html',
+        page='accessibility',
+        title='Accessibility',
+        description='Accessibility statement and assistance information for Trunks Bar in West Hollywood.',
+        canonical=public_link('/accessibility'),
+    )
+
 @app.get('/robots.txt')
 def robots():
     return Response(f'User-agent: *\nDisallow:\nSitemap: {public_link("/sitemap.xml")}\n',mimetype='text/plain')
 
 @app.get('/sitemap.xml')
 def sitemap():
-    paths = ['/', '/menu', '/groups', '/events', '/happy-hour', '/gallery']
+    paths = ['/', '/groups', '/events', '/happy-hour', '/gallery', '/accessibility']
     paths.extend(f'/events/{e["id"]}' for e in upcoming())
     urls = ''.join(f'<url><loc>{escape(public_link(path))}</loc></url>' for path in paths)
     return Response(f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>',mimetype='application/xml')

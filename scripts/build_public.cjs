@@ -5,7 +5,7 @@ const root = path.resolve(__dirname, '..');
 const output = path.join(root, 'public-dist');
 const stage = fs.mkdtempSync(path.join(root, '.public-build-'));
 let previous;
-const publicPath = /^(?:index\.html|(?:menu|events|happy-hour|groups|gallery)\/index\.html|events\/\d+\/(?:index\.html|calendar\.ics|poster\.jpg)|menu\/qr\.png|qr\.png|robots\.txt|sitemap\.xml|(?:style|photography)\.css|(?:app|neon|site|venue-clock|photography|public-menu|website-live|group-inquiries)\.js)$/;
+const publicPath = /^(?:index\.html|(?:menu|events|happy-hour|groups|gallery|accessibility)\/index\.html|events\/\d+\/(?:index\.html|calendar\.ics|poster\.jpg)|menu\/qr\.png|qr\.png|robots\.txt|sitemap\.xml|(?:style|photography)\.css|(?:app|neon|site|venue-clock|photography|public-menu|website-live|group-inquiries)\.js)$/;
 function validateTree(directory, customerPages, prefix = '') {
   for (const name of fs.readdirSync(directory)) {
     const file = path.join(directory, name);

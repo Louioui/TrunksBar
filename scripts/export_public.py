@@ -63,7 +63,7 @@ with tempfile.TemporaryDirectory(prefix='trunks-public-') as temporary, complete
     client = app.test_client()
     with app.test_request_context('/'):
         event_ids = [event['id'] for event in public_events()]
-    paths = ['/', '/menu', '/events', '/happy-hour', '/groups', '/gallery', '/qr.png',
+    paths = ['/', '/menu', '/events', '/happy-hour', '/groups', '/gallery', '/accessibility', '/qr.png',
              '/menu/qr.png', '/robots.txt', '/sitemap.xml']
     for event_id in event_ids:
         paths += [f'/events/{event_id}', f'/events/{event_id}/calendar.ics']

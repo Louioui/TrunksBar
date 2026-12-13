@@ -56,29 +56,31 @@ function renderMenu(menuUpdated = false) {
   if (menuUpdated || resultStatus.textContent !== announcement) resultStatus.textContent = announcement;
 }
 const tabs = $('.tabs');
-if (!tabs.children.length) {
-  // The static preview has no server-rendered category controls.
-  for (const name of ['All', ...Object.keys(drinks)]) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = name;
-    tabs.append(button);
+if (tabs && searchInput && results) {
+  if (!tabs.children.length) {
+    // The static preview has no server-rendered category controls.
+    for (const name of ['All', ...Object.keys(drinks)]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = name;
+      tabs.append(button);
+    }
   }
+  for (const button of tabs.querySelectorAll('button')) {
+    const name = button.textContent.trim();
+    button.setAttribute('aria-pressed', name === category);
+    button.onclick = () => {
+      category = name;
+      tabs.querySelector('[aria-pressed=true]').setAttribute('aria-pressed', false);
+      button.setAttribute('aria-pressed', true);
+      renderMenu();
+    };
+    button.disabled = false;
+  }
+  searchInput.oninput = () => renderMenu();
+  searchInput.disabled = false;
+  if (!window.barMenu) renderMenu();
 }
-for (const button of tabs.querySelectorAll('button')) {
-  const name = button.textContent.trim();
-  button.setAttribute('aria-pressed', name === category);
-  button.onclick = () => {
-    category = name;
-    tabs.querySelector('[aria-pressed=true]').setAttribute('aria-pressed', false);
-    button.setAttribute('aria-pressed', true);
-    renderMenu();
-  };
-  button.disabled = false;
-}
-searchInput.oninput = () => renderMenu();
-searchInput.disabled = false;
-if (!window.barMenu) renderMenu();
 
 const menuUpdateStatus = $('#menu-update-status');
 const nextEvents = $('#next-events');
@@ -123,7 +125,7 @@ function applyMenu(latest) {
     });
     liveSpecials.querySelector('ul').replaceChildren(...items);
   }
-  if (menuChanged || scheduleChanged) renderMenu(true);
+  if (results && searchInput && (menuChanged || scheduleChanged)) renderMenu(true);
   if (menuUpdateStatus) {
     const updated = Date.parse(hours.menu_updated);
     $('#menu-updated-date').textContent = Number.isFinite(updated)

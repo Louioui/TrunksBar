@@ -5,6 +5,7 @@
   "buildCommand": "node scripts/build_public.cjs",
   "outputDirectory": "public-dist",
   "cleanUrls": true,
+  "redirects": [{"source": "/menu", "destination": "/", "permanent": false}],
   "rewrites": [
     {"source": "/api/website/:section", "destination": "https://owner.trunksbar.dev/api/staff/public/website/:section"},
     {"source": "/api/group-inquiries", "destination": "https://owner.trunksbar.dev/api/staff/public/group-inquiries"},

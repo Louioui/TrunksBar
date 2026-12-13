@@ -67,18 +67,20 @@ function renderCategoryTabs() {
     tabs.append(button);
   }
 }
-renderCategoryTabs();
-tabs.addEventListener('click', event => {
-  const button = event.target.closest('button');
-  if (!button || !tabs.contains(button)) return;
-  category = button.textContent.trim();
-  tabs.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed', false);
-  button.setAttribute('aria-pressed', true);
-  renderMenu();
-});
-searchInput.oninput = () => renderMenu();
-searchInput.disabled = false;
-if (!window.barMenu) renderMenu();
+if (tabs && searchInput && results) {
+  renderCategoryTabs();
+  tabs.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button || !tabs.contains(button)) return;
+    category = button.textContent.trim();
+    tabs.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed', false);
+    button.setAttribute('aria-pressed', true);
+    renderMenu();
+  });
+  searchInput.oninput = () => renderMenu();
+  searchInput.disabled = false;
+  if (!window.barMenu) renderMenu();
+}
 
 const menuUpdateStatus = $('#menu-update-status');
 const nextEvents = $('#next-events');
@@ -111,7 +113,7 @@ function applyMenu(latest) {
   const menuChanged = JSON.stringify(drinks) !== JSON.stringify(updatedDrinks);
   const scheduleChanged = hours.opens !== latest.hours.opens || hours.ends !== latest.hours.ends;
   drinks = updatedDrinks;
-  if (menuChanged) renderCategoryTabs();
+  if (menuChanged && tabs) renderCategoryTabs();
   Object.assign(hours, latest.hours);
   if (scheduleChanged && happyHoursLabel) happyHoursLabel.textContent = 'Daily · ' + happyTimes();
   if (menuChanged && liveSpecials) {
@@ -124,7 +126,7 @@ function applyMenu(latest) {
     });
     liveSpecials.querySelector('ul').replaceChildren(...items);
   }
-  if (menuChanged || scheduleChanged) renderMenu(true);
+  if (results && searchInput && (menuChanged || scheduleChanged)) renderMenu(true);
   if (menuUpdateStatus) {
     const updated = Date.parse(hours.menu_updated);
     $('#menu-updated-date').textContent = Number.isFinite(updated)

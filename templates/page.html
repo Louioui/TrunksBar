@@ -58,6 +58,19 @@
     <button class="btn primary">Send inquiry</button>
   </form>
   {% endif %}
+{% elif page=='accessibility' %}
+  <p>Trunks Bar is committed to making our website and venue welcoming and accessible to all guests, including people with disabilities. We aim to follow the Web Content Accessibility Guidelines (WCAG) 2.1 Level AA.</p>
+  <h2>Accessibility features on this site</h2>
+  <ul>
+    <li>Skip-to-content navigation link and semantic page landmarks.</li>
+    <li>Keyboard-accessible navigation, dialogs, and forms with visible focus indicators.</li>
+    <li>Descriptive alternative text for event artwork and photography.</li>
+    <li>Support for browser text zoom and system reduced-motion preferences.</li>
+  </ul>
+  <h2>Need assistance?</h2>
+  <p>If you need any assistance please call us at <a href="tel:+13106521015">3106521015</a> during our regular business hours and we’d be happy to help you with anything on our site.</p>
+  <p><strong>Regular business hours:</strong> Mon–Sat · 1 PM – 2 AM · Sunday · 12 PM – 2 AM<br><strong>Address:</strong> 8809 Santa Monica Blvd, West Hollywood, CA 90069</p>
+  <div class="actions"><a class="btn primary" href="tel:+13106521015">Call (310) 652-1015</a><a class="btn" href="/groups">Group visit inquiries</a></div>
 {% elif not session.staff %}{% if error %}<p role="alert">{{error}}</p>{% endif %}<form method="post">{{token()}}<input type="hidden" name="action" value="login"><label>Owner PIN<input type="password" name="pin" inputmode="numeric" pattern="[0-9]{8,12}" minlength="8" maxlength="12" autocomplete="current-password" required></label><button class="btn primary">Sign in</button></form>
 {% else %}
 {% macro feedback(section) %}{% if staff_notice and staff_notice.section == section %}<p data-result-param="notice" role="{{'alert' if staff_notice.error else 'status'}}">{{staff_notice.message}}</p>{% endif %}{% endmacro %}

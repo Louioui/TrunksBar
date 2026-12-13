@@ -77,17 +77,11 @@ for path in ('/', '/events'):
     flags = page.headers.get('Set-Cookie')
     assert all(flag in flags for flag in ('Secure', 'HttpOnly', 'SameSite=Strict'))
 menu = guest.get('/menu', base_url=local_origin)
-assert menu.text.count('class="item"') == 42
-assert '<title>Drink Menu | Trunks Bar West Hollywood</title>' in menu.text
-assert '<h1 class="menu-heading">Drink Menu' in menu.text and 'class="hero"' not in menu.text
-assert '<h2 class="category-title">Happy Hour' in menu.text
-assert '<p id="menu-results-status" class="visually-hidden" role="status" aria-atomic="true">' in menu.text
-assert '<div id="results">' in menu.text
-assert '<span>Imported Beer</span><b class="price">$6</b>' not in menu.text
-assert '$6' not in menu.text
-assert '<input type="search" disabled' in menu.text
-assert len(re.findall(r'<button type="button" aria-pressed="(?:true|false)" disabled>', menu.text)) == 7
-assert 'as="image"' not in menu.text
+assert menu.status_code == 200 and 'class="hero"' in menu.text
+assert 'id="menu"' not in menu.text and 'href="/menu"' not in menu.text
+accessibility = guest.get('/accessibility', base_url=local_origin)
+assert accessibility.status_code == 200 and 'WCAG' in accessibility.text
+assert 'tel:+13106521015' in accessibility.text
 before = int(time.time() * 1000)
 home = guest.get('/', base_url=local_origin)
 event = guest.get('/events/1', base_url=local_origin)
@@ -99,12 +93,12 @@ def structured_data(response):
 
 venue = structured_data(home)
 assert venue['@type'] == 'BarOrPub' and venue['@id'] == site + '/#trunks-bar'
-assert venue['url'] == site + '/' and venue['hasMenu'] == site + '/menu'
+assert venue['url'] == site + '/' and 'hasMenu' not in venue
 assert venue['image'] == site + '/assets/bar.jpg'
 assert [item['opens'] for item in venue['openingHoursSpecification']] == ['13:00', '12:00']
 assert {item['closes'] for item in venue['openingHoursSpecification']} == {'02:00'}
 assert structured_data(menu) == venue
-assert f'<link rel="canonical" href="{site}/menu">' in menu.text
+assert f'<link rel="canonical" href="{site}/">' in menu.text
 listing = structured_data(event)
 assert listing['@type'] == 'Event' and listing['url'] == site + '/events/1'
 assert listing['location']['address'] == venue['address']
@@ -118,7 +112,8 @@ staff_page = guest.get('/staff', base_url=local_origin)
 assert 'noindex' in staff_page.headers['X-Robots-Tag']
 sitemap = guest.get('/sitemap.xml', base_url=local_origin)
 urls = {node.text for node in ElementTree.fromstring(sitemap.data).findall('.//{*}loc')}
-assert {site + '/', site + '/menu', site + '/events/1'} <= urls
+assert {site + '/', site + '/accessibility', site + '/events/1'} <= urls
+assert site + '/menu' not in urls
 assert all(url.startswith(site + '/') and not url.endswith('/staff') for url in urls)
 for filename in ('bar-hero.webp', 'bar-hero-mobile.webp', 'bar-hero-preview.webp'):
     assert f'/assets/{filename}' in home.text

@@ -59,7 +59,7 @@ class PublicContentFailureTests(unittest.TestCase):
             response=self.client.get('/gallery')
         self.assertEqual(response.status_code,200)
         self.assertIn(b'No photos are available right now.',response.data)
-        self.assertIn(b'Explore the drink menu',response.data)
+        self.assertNotIn(b'href="/menu"',response.data)
         self.assertIn(b'See upcoming events',response.data)
         self.assertNotIn(b'data-night-photo',response.data)
         self.assertNotIn(b'/api/staff',response.data)

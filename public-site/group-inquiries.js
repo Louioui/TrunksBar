@@ -1,5 +1,10 @@
 (() => {
   const form = document.querySelector('#group-inquiry-form');
+  if (new URLSearchParams(location.search).get('occasion') === 'birthday') {
+    const heading = document.querySelector('main h2');
+    if (heading) heading.textContent = 'Plan a birthday celebration';
+    if (form && !form.elements.note.value) form.elements.note.value = 'Birthday celebration';
+  }
   if (!form || !window.crypto?.randomUUID) return;
   const status = document.querySelector('#group-inquiry-status');
   let submissionId = crypto.randomUUID();

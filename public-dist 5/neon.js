@@ -148,3 +148,115 @@ if(curtain) {
   if(!root.classList.contains('intro-void') || location.hash || curtain.hidden) finish();
   else play();
 }
+(() => {
+  if (!document.body || document.querySelector('.a11y-widget')) return;
+  const storageKey = 'trunks-a11y';
+  const options = [
+    {key: 'text', cls: 'a11y-text-lg', label: 'Larger text'},
+    {key: 'contrast', cls: 'a11y-contrast', label: 'High contrast'},
+    {key: 'links', cls: 'a11y-links', label: 'Highlight links'},
+    {key: 'font', cls: 'a11y-font', label: 'Readable font'},
+    {key: 'motion', cls: 'a11y-motion', label: 'Pause animations'},
+  ];
+  let state = {};
+  try { state = JSON.parse(localStorage.getItem(storageKey) || '{}') || {}; } catch {}
+  const apply = () => {
+    for (const opt of options) root.classList.toggle(opt.cls, Boolean(state[opt.key]));
+    try { localStorage.setItem(storageKey, JSON.stringify(state)); } catch {}
+  };
+  apply();
+
+  const wrap = document.createElement('div');
+  wrap.className = 'a11y-widget';
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'a11y-toggle';
+  toggle.setAttribute('aria-expanded', 'false');
+  toggle.setAttribute('aria-controls', 'a11y-panel');
+  toggle.setAttribute('aria-label', 'Accessibility options');
+  const icon = svgEl('svg', {viewBox: '0 0 24 24', width: '18', height: '18', fill: 'currentColor', 'aria-hidden': 'true'}, toggle);
+  svgEl('path', {d: 'M12 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm9 7h-6v13h-2v-6h-2v6H9V9H3V7h18v2Z'}, icon);
+  const labelSpan = document.createElement('span');
+  labelSpan.textContent = 'Accessibility';
+  toggle.append(labelSpan);
+
+  const panel = document.createElement('section');
+  panel.id = 'a11y-panel';
+  panel.className = 'a11y-panel';
+  panel.hidden = true;
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-label', 'Accessibility options');
+
+  const head = document.createElement('div');
+  head.className = 'a11y-panel-head';
+  const heading = document.createElement('h2');
+  heading.textContent = 'Accessibility';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'a11y-close';
+  close.textContent = 'Close';
+  head.append(heading, close);
+
+  const list = document.createElement('div');
+  list.className = 'a11y-options';
+  const buttons = options.map(opt => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'a11y-opt';
+    const on = Boolean(state[opt.key]);
+    btn.setAttribute('aria-pressed', String(on));
+    const name = document.createElement('span');
+    name.textContent = opt.label;
+    const status = document.createElement('span');
+    status.textContent = on ? 'On' : 'Off';
+    btn.append(name, status);
+    btn.addEventListener('click', () => {
+      state[opt.key] = !state[opt.key];
+      const active = Boolean(state[opt.key]);
+      btn.setAttribute('aria-pressed', String(active));
+      status.textContent = active ? 'On' : 'Off';
+      apply();
+    });
+    list.append(btn);
+    return {opt, btn, status};
+  });
+
+  const reset = document.createElement('button');
+  reset.type = 'button';
+  reset.className = 'a11y-reset';
+  reset.textContent = 'Reset all settings';
+  reset.addEventListener('click', () => {
+    state = {};
+    for (const {btn, status} of buttons) {
+      btn.setAttribute('aria-pressed', 'false');
+      status.textContent = 'Off';
+    }
+    apply();
+  });
+
+  const foot = document.createElement('div');
+  foot.className = 'a11y-panel-foot';
+  const stmt = document.createElement('a');
+  stmt.href = '/accessibility';
+  stmt.textContent = 'Accessibility statement';
+  const help = document.createElement('a');
+  help.href = 'tel:+13106521015';
+  help.textContent = 'Need help? Call (310) 652-1015';
+  foot.append(reset, stmt, help);
+
+  panel.append(head, list, foot);
+  wrap.append(panel, toggle);
+  document.body.append(wrap);
+
+  const setOpen = open => {
+    panel.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+    if (open) close.focus();
+    else toggle.focus();
+  };
+  toggle.addEventListener('click', () => setOpen(panel.hidden));
+  close.addEventListener('click', () => setOpen(false));
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !panel.hidden) setOpen(false);
+  });
+})();
