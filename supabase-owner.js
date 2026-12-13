@@ -951,12 +951,11 @@
       if (session === token) state.textContent = error.message;
     }
   }
-  const websiteSections = ['events', 'happy_hour', 'menu'];
+  const websiteSections = ['events', 'happy_hour'];
   const websiteState = Object.fromEntries(websiteSections.map(section => [section, {
     draft: {}, published: {}, draftVersion: 0, publishedVersion: 0,
   }]));
   let editingWebsiteEventId = null;
-  let editingWebsiteDrinkIndex = null;
   async function refreshWebsite() {
     if (!token) return;
     const session = token;
@@ -977,11 +976,8 @@
       happyForm.elements.mode.value = happy.mode || 'schedule';
       happyForm.elements.override_until.value = happy.override_until?.slice(0, 16) || '';
       editingWebsiteEventId = null;
-      editingWebsiteDrinkIndex = null;
       eventForm.reset();
       eventForm.querySelector('button[type=submit]').textContent = 'Add event to draft';
-      document.querySelector('#owner-website-menu-form').reset();
-      document.querySelector('#owner-website-menu-form button[type=submit]').textContent = 'Add drink to draft';
       updateArtworkPreview();
       renderWebsiteDrafts();
       websiteStatus.textContent = 'Website drafts loaded. Changes here are not public until published.';
@@ -1034,67 +1030,56 @@
       if (discard) discard.disabled = !state.draftVersion;
       if (restore) restore.disabled = state.publishedVersion < 2;
     }
-    for (const [section, target] of [
-      ['events', '#owner-website-event-list'], ['menu', '#owner-website-menu-list'],
-    ]) {
-      const list = document.querySelector(target);
-      list.replaceChildren();
-      for (const [index, item] of (websiteState[section].draft.items || []).entries()) {
-        const row = document.createElement('li');
-        const heading = document.createElement('strong');
-        heading.textContent = section === 'events' ? item.title : item.name;
-        const detail = document.createElement('small');
-        detail.textContent = section === 'events'
-          ? item.starts_at.slice(0, 16).replace('T', ' ') + ' Pacific · ' +
-            (item.visible ? 'Shown' : 'Hidden') + ' · ' + item.art
-          : item.category + ' · ' + (item.visible ? 'Shown' : 'Hidden');
-        row.append(heading, detail);
-        if (section === 'events') {
-          const art = [...artworkSelect.options].find(option => option.value === item.art)?.dataset.image;
-          if (art) {
-            const preview = document.createElement('img');
-            preview.src = '/assets/' + art;
-            preview.alt = 'Draft artwork for ' + item.title;
-            row.append(preview);
-          }
-          const description = document.createElement('p');
-          description.textContent = item.description;
-          row.append(description);
-        }
-        const edit = document.createElement('button');
-        edit.type = 'button'; edit.className = 'btn'; edit.textContent = 'Edit';
-        edit.addEventListener('click', () => {
-          if (section === 'events') {
-            editingWebsiteEventId = item.id;
-            for (const field of ['title', 'description', 'starts_at', 'ends_at', 'art']) {
-              eventForm.elements[field].value = field.endsWith('_at') ? item[field].slice(0, 16) : item[field];
-            }
-            for (const field of ['visible', 'featured', 'annual']) eventForm.elements[field].checked = item[field];
-            eventForm.querySelector('button[type=submit]').textContent = 'Save event draft';
-            updateArtworkPreview();
-            eventForm.scrollIntoView({behavior: 'smooth', block: 'start'});
-          } else {
-            editingWebsiteDrinkIndex = index;
-            const form = document.querySelector('#owner-website-menu-form');
-            form.elements.name.value = item.name;
-            form.elements.category.value = item.category;
-            form.querySelector('button[type=submit]').textContent = 'Save drink draft';
-            form.scrollIntoView({behavior: 'smooth', block: 'start'});
-          }
-        });
-        const visibility = document.createElement('button');
-        visibility.type = 'button'; visibility.className = 'btn';
-        visibility.textContent = item.visible ? 'Hide' : 'Show';
-        visibility.addEventListener('click', () => run(visibility, () => {
-          const updated = [...websiteState[section].draft.items];
-          updated[index] = {...item, visible: !item.visible};
-          return saveWebsiteDraft(section, {items: updated});
-        }, websiteStatus));
-        row.append(' ', edit, ' ', visibility);
-        list.append(row);
+    const list = document.querySelector('#owner-website-event-list');
+    list.replaceChildren();
+    for (const [index, item] of (websiteState.events.draft.items || []).entries()) {
+      const row = document.createElement('li');
+      const heading = document.createElement('strong');
+      heading.textContent = item.title;
+      const detail = document.createElement('small');
+      detail.textContent = item.starts_at.slice(0, 16).replace('T', ' ') + ' Pacific · ' +
+        (item.visible ? 'Shown' : 'Hidden') + ' · ' + item.art;
+      row.append(heading, detail);
+      const art = [...artworkSelect.options].find(option => option.value === item.art)?.dataset.image;
+      if (art) {
+        const preview = document.createElement('img');
+        preview.src = '/assets/' + art;
+        preview.alt = 'Draft artwork for ' + item.title;
+        row.append(preview);
       }
-      if (!list.childElementCount) list.textContent = 'No items in the draft yet.';
+      const description = document.createElement('p');
+      description.textContent = item.description;
+      row.append(description);
+
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'btn';
+      edit.textContent = 'Edit';
+      edit.addEventListener('click', () => {
+        editingWebsiteEventId = item.id;
+        for (const field of ['title', 'description', 'starts_at', 'ends_at', 'art']) {
+          eventForm.elements[field].value = field.endsWith('_at') ? item[field].slice(0, 16) : item[field];
+        }
+        for (const field of ['visible', 'featured', 'annual']) eventForm.elements[field].checked = item[field];
+        eventForm.querySelector('button[type=submit]').textContent = 'Save event draft';
+        updateArtworkPreview();
+        eventForm.scrollIntoView({behavior: 'smooth', block: 'start'});
+      });
+
+      const visibility = document.createElement('button');
+      visibility.type = 'button';
+      visibility.className = 'btn';
+      visibility.textContent = item.visible ? 'Hide' : 'Show';
+      visibility.addEventListener('click', () => run(visibility, () => {
+        const updated = [...websiteState.events.draft.items];
+        updated[index] = {...item, visible: !item.visible};
+        return saveWebsiteDraft('events', {items: updated});
+      }, websiteStatus));
+      row.append(' ', edit, ' ', visibility);
+      list.append(row);
     }
+    if (!list.childElementCount) list.textContent = 'No items in the draft yet.';
+
     const happy = websiteState.happy_hour.draft;
     const happyPreview = document.querySelector('#owner-website-happy-preview');
     if (happyPreview && happy.opens && happy.ends) {
@@ -1147,22 +1132,6 @@
       mode: form.elements.mode.value,
       override_until: form.elements.mode.value === 'schedule' ? null : form.elements.override_until.value,
     }), websiteStatus);
-  });
-  document.querySelector('#owner-website-menu-form').addEventListener('submit', event => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    run(event.submitter, async () => {
-      const items = websiteState.menu.draft.items || [];
-      const drink = {
-        name: form.elements.name.value.trim(), category: form.elements.category.value.trim(), visible: true,
-      };
-      if (editingWebsiteDrinkIndex !== null) drink.visible = items[editingWebsiteDrinkIndex].visible;
-      await saveWebsiteDraft('menu', {items: editingWebsiteDrinkIndex === null
-        ? [...items, drink] : items.map((item, index) => index === editingWebsiteDrinkIndex ? drink : item)});
-      editingWebsiteDrinkIndex = null;
-      form.reset();
-      form.querySelector('button[type=submit]').textContent = 'Add drink to draft';
-    }, websiteStatus);
   });
   document.querySelectorAll('[data-publish-section]').forEach(button => {
     button.addEventListener('click', () => run(button,

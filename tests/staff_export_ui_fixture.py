@@ -102,6 +102,10 @@ def check_export_ui(dsn):
                 page.locator('#owner-login button').click()
                 page.wait_for_selector('#owner-dashboard:not([hidden])')
                 assert page.get_by_role('heading',name='Shift schedule',include_hidden=True).count() == 0
+                assert page.get_by_role('heading',name='Drink menu',exact=True,include_hidden=True).count() == 0
+                page.locator('#owner-website-status').get_by_text('Website drafts loaded.',exact=False).wait_for()
+                assert page.locator('#owner-website-event-form').is_visible()
+                assert page.locator('#owner-website-happy-form').is_visible()
                 page.locator('#owner-archive summary').click()
                 return page
             page=open_console(390)
