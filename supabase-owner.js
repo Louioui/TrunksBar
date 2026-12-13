@@ -213,7 +213,7 @@
     const text = value => typeof value === 'string' && value.trim().length > 0;
     const id = value => typeof value === 'string' && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(value);
     const date = value => typeof value === 'string' && Number.isFinite(Date.parse(value));
-    const role = value => ['Bartender', 'Barback', 'Security', 'Manager'].includes(value);
+    const role = value => ['Bartender', 'Barback', 'Security', 'DJ', 'Manager'].includes(value);
     if (path === 'overview') {
       const worker = value => record(value) && id(value.id) && text(value.full_name) && text(value.employee_code) &&
         role(value.role) && typeof value.active === 'boolean' && /^[\da-f]{64}$/.test(value.access_version ?? '');
@@ -412,10 +412,10 @@
     const employeeFilter = timecardFilter.elements.employee_id;
     const selectedEmployee = employeeFilter.value;
     const reportEmployees = status.report_employees ?? status.employees;
-    employeeFilter.replaceChildren(new Option('All employees', ''), ...reportEmployees.map(
+    employeeFilter.replaceChildren(new Option('All employees', ''), ...['Bartender', 'Barback', 'DJ', 'Security'].map(role => new Option('All ' + ({Bartender:'bartenders', Barback:'barbacks', DJ:'DJs', Security:'security'}[role]), 'role:' + role)), ...reportEmployees.map(
       worker => new Option(worker.full_name + (worker.active === false ? ' · Inactive' : ''), worker.id)
     ));
-    if (reportEmployees.some(worker => worker.id === selectedEmployee)) employeeFilter.value = selectedEmployee;
+    if (selectedEmployee.startsWith('role:') || reportEmployees.some(worker => worker.id === selectedEmployee)) employeeFilter.value = selectedEmployee;
     const previous = schedule.elements.employee_id.value;
     schedule.elements.employee_id.replaceChildren(
       ...Array.from(resetPin.elements.employee_id.options, option => option.cloneNode(true)),
@@ -467,6 +467,11 @@
     const filters = new URLSearchParams({include_csv: '1'});
     for (const [name, value] of new FormData(timecardFilter)) {
       if (value) filters.set(name, value);
+    }
+    const group = timecardFilter.elements.employee_id.value;
+    if (group.startsWith('role:')) {
+      filters.delete('employee_id');
+      filters.set('role', group.slice(5));
     }
     const filterLabels = ['employee_id', 'role', 'status'].flatMap(name => {
       const select = timecardFilter.elements[name];

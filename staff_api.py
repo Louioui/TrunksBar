@@ -457,7 +457,7 @@ def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive
                 parse_time = parse_shift_time if data.get("timezone") == "America/Los_Angeles" else datetime.fromisoformat
                 starts_at = parse_time(data["starts_at"])
                 ends_at = parse_time(data["ends_at"])
-                if (role not in ("Bartender", "Barback", "Security", "Manager")
+                if (role not in ("Bartender", "Barback", "Security", "DJ", "Manager")
                         or starts_at.utcoffset() is None or ends_at.utcoffset() is None
                         or ends_at.astimezone(timezone.utc) <= starts_at.astimezone(timezone.utc)):
                     raise ValueError
@@ -490,7 +490,7 @@ def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive
             if (not isinstance(code, str) or not re.fullmatch(r"TB-[0-9]{4,12}", code)
                     or not isinstance(name, str) or not 1 <= len(name.strip()) <= 120
                     or not all(char.isprintable() for char in name)
-                    or role not in ("Bartender", "Barback", "Security", "Manager")):
+                    or role not in ("Bartender", "Barback", "Security", "DJ", "Manager")):
                 return jsonify(error="Enter a valid employee name and role."), 400
             employee = repository.create_employee(owner[0], code, name.strip(), role)
             if employee is None:
@@ -683,7 +683,7 @@ def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive
                 role = request.args.get("role") or None
                 status = request.args.get("status") or None
                 if not 0 <= (last - first).days <= 92 or role not in (
-                    None, "Bartender", "Barback", "Security", "Manager"
+                    None, "Bartender", "Barback", "Security", "DJ", "Manager"
                 ) or status not in (None, "open", "complete", "corrected"):
                     raise ValueError
                 starts = datetime.combine(first, time.min, tzinfo=PACIFIC)

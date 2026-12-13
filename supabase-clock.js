@@ -123,7 +123,7 @@
     if (path === 'sign-out') confirmed &&= result.signed_out === true;
     if (path === 'setup') confirmed &&= result.updated === true;
     if (path === 'status') confirmed &&= uuid.test(result.employee_id) && typeof result.full_name === 'string' &&
-      ['Bartender', 'Barback', 'Security', 'Manager'].includes(result.role) &&
+      ['Bartender', 'Barback', 'Security', 'DJ', 'Manager'].includes(result.role) &&
       ['schedules', 'notifications', 'recent_timecards'].every(key => Array.isArray(result[key]));
     if (!confirmed) throw new Error('Team Clock could not confirm the server response. Check your connection and try again.');
     return result;
