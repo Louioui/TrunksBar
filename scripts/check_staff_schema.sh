@@ -379,6 +379,9 @@ PY
 fi
 
 if [[ "${1:-}" == "--export-ui" ]]; then
+    psql -Xq -h "$scratch" -d postgres -v ON_ERROR_STOP=1 \
+        -f supabase/migrations/20261210101346_owner_website_content.sql \
+        -f supabase/migrations/20261210103824_group_inquiry_rate_limits.sql
     TRUNKS_CHECK_SOCKET="$scratch" "${TRUNKS_CHECK_PYTHON:-python3}" - <<'PY'
 import os
 import sys

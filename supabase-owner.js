@@ -346,6 +346,7 @@
       archiveStatus.textContent = '';
     }
     timecardFilter.elements.employee_id.replaceChildren(new Option('All employees', ''));
+    updateReportRoleFilter();
     for (const id of ['#owner-employees', '#owner-updates', '#owner-audit', '#owner-assigned-shifts']) {
       document.querySelector(id).replaceChildren();
     }
@@ -416,6 +417,7 @@
       worker => new Option(worker.full_name + (worker.active === false ? ' · Inactive' : ''), worker.id)
     ));
     if (selectedEmployee.startsWith('role:') || reportEmployees.some(worker => worker.id === selectedEmployee)) employeeFilter.value = selectedEmployee;
+    updateReportRoleFilter();
     const previous = schedule.elements.employee_id.value;
     schedule.elements.employee_id.replaceChildren(
       ...Array.from(resetPin.elements.employee_id.options, option => option.cloneNode(true)),
@@ -458,6 +460,12 @@
     for (const total of reportSummary.querySelectorAll('strong')) total.textContent = '—';
   }
 
+  function updateReportRoleFilter() {
+    const {employee_id: employee, role} = timecardFilter.elements;
+    role.disabled = employee.value.startsWith('role:');
+    if (role.disabled) role.value = employee.value.slice(5);
+  }
+
   async function loadTimecards(period) {
     const revision = ++reportRevision;
     const requestToken = token;
@@ -475,7 +483,7 @@
     }
     const filterLabels = ['employee_id', 'role', 'status'].flatMap(name => {
       const select = timecardFilter.elements[name];
-      return select.value ? [select.selectedOptions[0]?.textContent] : [];
+      return !select.disabled && select.value ? [select.selectedOptions[0]?.textContent] : [];
     }).filter(Boolean);
     if (period) filters.set('period', period);
     let snapshot;
@@ -777,7 +785,12 @@
   });
 
   lastWeek.addEventListener('click', () => run(lastWeek, () => loadTimecards('last-week')));
-  timecardFilter.addEventListener('input', () => {
+  timecardFilter.addEventListener('input', event => {
+    if (event.target === timecardFilter.elements.employee_id) {
+      const role = timecardFilter.elements.role;
+      if (role.disabled && !event.target.value.startsWith('role:')) role.value = '';
+      updateReportRoleFilter();
+    }
     reportRevision++;
     clearReport();
     reportStatus.textContent = 'Apply the updated filters to see the report.';

@@ -42,6 +42,14 @@ def check_export_ui(dsn):
             values (%s,%s,%s,'Bartender','2026-11-01T03:00:00Z','2026-11-01T08:00:00Z','PIN')""", (card,organization,employee))
         connection.execute("""insert into trunks_staff.tip_reports(organization_id,employee_id,timecard_id,report_date,pos_tips,cash_tips)
             values (%s,%s,%s,'2026-10-31',12.25,3.50)""", (organization,employee,card))
+    roles = ('Bartender', 'Barback', 'DJ', 'Security')
+    for index, role in enumerate(roles):
+        worker = repository.create_employee(owner, f'TB-861{index}', f'Synthetic {role}', role)
+        with psycopg.connect(dsn) as connection:
+            connection.execute("""insert into trunks_staff.timecards
+                (organization_id,employee_id,shift_role,clock_in_at,clock_out_at,source)
+                values (%s,%s,%s,'2026-11-15T19:00:00Z','2026-11-15T20:00:00Z','PIN')""",
+                (organization,worker,role))
     owner_token = 'own_'+secrets.token_urlsafe(32)
     assert repository.create_owner_session(owner, auth_session, owner_token,datetime.now(timezone.utc)+timedelta(minutes=30))
     with patch.object(repository,'owner_timecards',side_effect=psycopg.OperationalError('Synthetic query outage')):
@@ -65,6 +73,11 @@ def check_export_ui(dsn):
     def asset(path):
         if path in ('style.css','supabase-owner.css','supabase-owner.js'):
             return send_from_directory(ROOT,path)
+        if path.startswith('staff-app/'):
+            response = send_from_directory(ROOT/'staff-app',path.removeprefix('staff-app/'))
+            if path == 'staff-app/sw.js':
+                response.headers['Service-Worker-Allowed'] = '/'
+            return response
         if path.startswith('assets/'):
             return send_from_directory(ROOT/'assets',path[7:])
         if path=='favicon.ico':
@@ -107,7 +120,8 @@ def check_export_ui(dsn):
             archive=directory/str(organization)/job['filename']
             original=archive.read_bytes()
             assert sha256(original).hexdigest()==job['sha256']
-            assert b'12.25' in original and b'3.50' in original
+            assert b'12.25' in original and b'15.75' in original
+            assert b'Cash tips' not in original and b'Barback earnings' not in original
             assert not page.get_by_role('button',name='Retry Oct 26, 2026 to Nov 1, 2026 export').count()
             def download(page):
                 with page.expect_download() as pending:
@@ -131,6 +145,24 @@ def check_export_ui(dsn):
             desktop.locator('#owner-archive-status').scroll_into_view_if_needed()
             desktop.screenshot(path=str(evidence/'desktop-export-saved.png'))
             assert archive.read_bytes()==original
+            report = desktop.locator('#owner-timecard-filter')
+            for field in ('from', 'through'):
+                report.locator(f'[name={field}]').fill('2026-11-15')
+            report.locator('[name=role]').select_option('Manager')
+            for role in roles:
+                report.locator('[name=employee_id]').select_option(f'role:{role}')
+                assert report.locator('[name=role]').is_disabled()
+                with desktop.expect_response(lambda response: '/owner/timecards?' in response.url) as response:
+                    report.get_by_role('button',name='Apply filters').click()
+                payload = response.value.json()
+                assert [row['shift_role'] for row in payload['timecards']] == [role]
+                assert f'Synthetic {role}' in payload['csv']
+                assert all(f'Synthetic {other}' not in payload['csv'] for other in roles if other != role)
+                desktop.locator('#owner-report-status').get_by_text('1 timecard',exact=False).wait_for()
+                assert 'Managers' not in desktop.locator('#owner-report-status').inner_text()
+            report.locator('[name=employee_id]').select_option('')
+            assert report.locator('[name=role]').is_enabled()
+            assert report.locator('[name=role]').input_value() == ''
             assert not errors,errors
             unexpected=[line for line in console if '503 (SERVICE UNAVAILABLE)' not in line]
             assert not unexpected,unexpected
