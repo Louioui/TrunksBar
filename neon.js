@@ -59,7 +59,7 @@ const smooth=t=>t*t*(3-2*t);
 const clamp=t=>Math.max(0,Math.min(1,t));
 function play(trigger=null){
   if(running)finish();
-  if(reduce.matches || document.body.classList.contains("compact")){finish();return}
+  if(reduce.matches || root.classList.contains("a11y-motion") || document.body.classList.contains("compact")){finish();return}
   replayTrigger=trigger;
   watchdog=setTimeout(finish,7000);
   root.classList.add('js','intro-void');
@@ -142,12 +142,6 @@ document.querySelectorAll('.replay').forEach(btn=>btn.onclick=()=>{
 window.addEventListener('resize',()=>{if(running)finish()});
 reduce.addEventListener('change',()=>{if(running&&reduce.matches)finish()});
 window.addEventListener('keydown',e=>{if(running&&(e.key==='Escape'||e.key==='Tab'))finish()});
-root.classList.add('neon-ready');
-if(curtain) {
-  window.trunksIntroCleanup?.();
-  if(!root.classList.contains('intro-void') || location.hash || curtain.hidden) finish();
-  else play();
-}
 (() => {
   if (!document.body || document.querySelector('.a11y-widget')) return;
   const storageKey = 'trunks-a11y';
@@ -162,6 +156,7 @@ if(curtain) {
   try { state = JSON.parse(localStorage.getItem(storageKey) || '{}') || {}; } catch {}
   const apply = () => {
     for (const opt of options) root.classList.toggle(opt.cls, Boolean(state[opt.key]));
+    if (state.motion && running) finish();
     try { localStorage.setItem(storageKey, JSON.stringify(state)); } catch {}
   };
   apply();
@@ -260,3 +255,9 @@ if(curtain) {
     if (e.key === 'Escape' && !panel.hidden) setOpen(false);
   });
 })();
+root.classList.add('neon-ready');
+if(curtain) {
+  window.trunksIntroCleanup?.();
+  if(!root.classList.contains('intro-void') || location.hash || curtain.hidden) finish();
+  else play();
+}

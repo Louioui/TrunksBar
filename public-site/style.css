@@ -526,8 +526,10 @@ html:not(.neon-ready) .replay{visibility:hidden}
 html.a11y-text-lg{font-size:118%}
 html.a11y-contrast,html.a11y-contrast body{background:#000!important;color:#fff!important}
 html.a11y-contrast .band,html.a11y-contrast .groups-banner,html.a11y-contrast .desk form,html.a11y-contrast .featured-event{background:#000!important;border:2px solid #fff!important}
-html.a11y-contrast a,html.a11y-contrast button{color:#ffdf6b!important;border-color:#ffdf6b!important}
+html.a11y-contrast a,html.a11y-contrast button{background-color:#000!important;color:#ffdf6b!important;border-color:#ffdf6b!important}
 html.a11y-links a,html.a11y-links button{text-decoration:underline!important;text-underline-offset:3px!important;outline:2px solid #ffbd58!important;outline-offset:2px!important}
 html.a11y-font,html.a11y-font *{font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif!important;letter-spacing:.02em!important;line-height:1.55!important}
 html.a11y-motion *,html.a11y-motion *::before,html.a11y-motion *::after{animation-duration:0s!important;transition-duration:0s!important;scroll-behavior:auto!important}
 @media print{.a11y-widget{display:none!important}}
+/* Event HTML can still come from the previous staff service during rollout. */
+.subnav a[href="/menu"]{display:none!important}
