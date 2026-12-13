@@ -47,8 +47,8 @@ class GeneratedReportTests(unittest.TestCase):
         reader = csv.DictReader(io.StringIO(output.removeprefix("\ufeff")))
         self.assertEqual(tuple(reader.fieldnames), (
             "Employee", "Employee ID", "Role", "Clock in (Pacific)", "Clock out (Pacific)",
-            "Duration", "Duration hours", "Duration minutes", "POS tips", "Cash tips",
-            "Barback earnings", "Total reported", "Tip entry type", "Record status", "Corrected", "Elapsed seconds",
+            "Duration", "Duration hours", "Duration minutes", "POS tips",
+            "Total reported", "Tip entry type", "Record status", "Corrected", "Elapsed seconds",
         ))
         exported = list(reader)
         self.assertEqual(len(exported), len(rows))
@@ -80,8 +80,8 @@ class GeneratedReportTests(unittest.TestCase):
                     if exact_seconds % 60:
                         readable += f' {exact_seconds % 60:02d}s'
                     self.assertEqual(actual['Duration'], readable)
-                for key, column in (("pos_tips", "POS tips"), ("cash_tips", "Cash tips"),
-                                    ("barback_earnings", "Barback earnings"), ("total_reported", "Total reported")):
+                tip_key = "barback_earnings" if source["shift_role"] == "Barback" else "pos_tips"
+                for key, column in ((tip_key, "POS tips"), ("total_reported", "Total reported")):
                     self.assertEqual(actual[column], "" if source[key] is None else f"{source[key]:.2f}")
                 self.assertEqual(actual["Corrected"], "Yes" if source["corrected"] else "No")
                 self.assertEqual(actual["Record status"], "Corrected" if source["corrected"] else

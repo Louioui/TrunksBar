@@ -63,7 +63,9 @@ class StaffReportsTests(unittest.TestCase):
         self.assertEqual(row["Clock in (Pacific)"], "Nov 1, 2026, 1:30 AM PDT")
         self.assertEqual(row["Clock out (Pacific)"], "Nov 1, 2026, 1:30 AM PST")
         self.assertEqual((row["Duration"], row["Duration hours"], row["Duration minutes"]), ("1h 00m", "1", "0"))
-        self.assertEqual((row["POS tips"], row["Cash tips"], row["Barback earnings"]), ("123.45", "67.89", ""))
+        self.assertEqual(row["POS tips"], "123.45")
+        self.assertNotIn("Cash tips", row)
+        self.assertNotIn("Barback earnings", row)
 
     def test_report_roles_states_and_csv_literal_text(self):
         rows = parse_csv(timecards_csv([
@@ -75,7 +77,8 @@ class StaffReportsTests(unittest.TestCase):
             timecard(pos_tips=Decimal(0), cash_tips=Decimal(0), total_reported=Decimal(0)),
         ]))
         self.assertEqual(rows[0]["Employee"], "'   + Demo\nemployee")
-        self.assertEqual(rows[0]["Tip entry type"], "Reported barback earnings")
+        self.assertEqual(rows[0]["Tip entry type"], "POS tips")
+        self.assertEqual(rows[0]["POS tips"], "24.50")
         self.assertEqual(rows[0]["Corrected"], "Yes")
         self.assertEqual(rows[1]["Tip entry type"], "")
         self.assertEqual(rows[2]["Record status"], "Open")
@@ -89,7 +92,7 @@ class StaffReportsTests(unittest.TestCase):
         sample = timecard()
         rows = parse_csv(timecards_csv([sample] * 10_000))
         self.assertEqual(len(rows), 10_000)
-        self.assertEqual(sum(Decimal(row["Cash tips"]) for row in rows), Decimal("678900.00"))
+        self.assertEqual(sum(Decimal(row["POS tips"]) for row in rows), Decimal("1234500.00"))
 
     def test_weekly_job_uses_private_atomic_output_and_pacific_boundaries(self):
         owner, organization = uuid4(), uuid4()

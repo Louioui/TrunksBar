@@ -18,6 +18,8 @@ grant update on trunks_staff.employees, trunks_staff.employee_pin_credentials,
     trunks_staff.employee_sessions, trunks_staff.pin_attempt_windows, trunks_staff.timecards,
     trunks_staff.schedules, trunks_staff.coverage_requests, trunks_staff.notifications
     to trunks_staff_backend;
+-- Only the two role-specific POS amount columns are editable by the owner.
+grant update (pos_tips, barback_earnings) on trunks_staff.tip_reports to trunks_staff_backend;
 grant delete on trunks_staff.employee_sessions to trunks_staff_backend;
 -- PostgreSQL row locks need an UPDATE grant on at least one column.
 grant update (id) on trunks_staff.owner_users, trunks_staff.employee_credentials

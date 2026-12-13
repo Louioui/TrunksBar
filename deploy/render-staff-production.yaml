@@ -1,0 +1,49 @@
+# Inactive template for a separate paid service. Import only after cost approval.
+# Configure a fresh Supabase project and owner enrollment before domain cutover.
+# Do not use pilot data, credentials, or an administrator connection here.
+services:
+  - type: web
+    name: trunks-staff-production
+    runtime: python
+    repo: https://github.com/Louioui/TrunksBar
+    branch: Master
+    region: oregon
+    plan: starter
+    numInstances: 1
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn --config gunicorn_render.py server:app
+    healthCheckPath: /healthz
+    autoDeployTrigger: off
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.11
+      - key: TRUNKS_ENV
+        value: production
+      - key: TRUNKS_SUPABASE_API
+        value: '1'
+      - key: TRUNKS_STAFF_ONLY
+        value: '1'
+      - key: TRUNKS_ENABLE_SIMULATED_BADGES
+        value: '0'
+      - key: TRUNKS_STATE
+        value: /tmp/trunks-staff-production
+      - key: PGSSLROOTCERT
+        value: /opt/render/project/src/config/supabase-ca.crt
+      - key: TRUNKS_PUBLIC_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: TRUNKS_STAFF_PROJECT_REF
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: TRUNKS_STAFF_DATABASE_URL
+        sync: false
+      - key: TRUNKS_STAFF_PIN_LOOKUP_KEY
+        sync: false
+      - key: TRUNKS_STAFF_OWNER_ID
+        sync: false
+      - key: TRUNKS_STAFF_OWNER_EMAIL
+        sync: false
+      - key: TRUNKS_STAFF_OWNER_AUTH_PASSWORD
+        sync: false

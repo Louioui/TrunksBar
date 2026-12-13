@@ -117,3 +117,32 @@ to that computer. It does not run on the hosting service.
 For forgotten owner PINs use the documented `reset-owner-pin` command in the
 hosting shell. This writes a password hash on the persistent disk; changing
 the environment variable alone does not replace an existing reset PIN hash.
+
+## Separate production staff service (not provisioned)
+
+The inactive template in `deploy/render-staff-production.yaml` is for a separate
+paid service. The pilot continues to serve the staff domains. Keep guest
+inquiries phone-only and keep real staff records out of the pilot.
+
+1. Confirm pricing before provisioning the new Supabase project and Render
+   service. Use the new project reference, URL, public client key, verified
+   database CA, and a dedicated backend login. Keep private settings in the
+   hosting provider. Never copy test data or pilot credentials.
+2. Apply the empty-project baseline in `supabase/README.md` in the order
+   exercised by `scripts/check_staff_schema.sh`, without its test roles,
+   stub Auth schema or test records. Include the updated column-level POS
+   correction grant in `staff-backend-role.sql`. Apply the website content
+   and inquiry rate-limit migrations after the backend role exists.
+3. Configure the production organization and matching Supabase Auth owner
+   account. Enroll a fresh owner PIN privately with `reset-staff-owner-pin`
+   as described in the Supabase instructions. Only the PIN is entered in
+   the console. No admin database connection belongs in the web service.
+4. Validate the service on its own HTTPS URL with disposable records. Check
+   owner sign-in, employee setup, clock-in/out, both POS roles, corrections,
+   CSV and PDF output, restart persistence, and a backup restore. Verify the
+   weekly archive arrangement separately. This template has no persistent
+   filesystem or archive job.
+5. After acceptance, move the owner and team domains together, verify both
+   launch routes, and verify the customer content and event rewrites on
+   trunksbar.dev. Retain the previous routing information for rollback.
+   Enable the two inquiry flags only after testing the new guest data path.

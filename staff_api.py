@@ -13,11 +13,12 @@ from zoneinfo import ZoneInfo
 
 from flask import Blueprint, Response, current_app, g, jsonify, render_template, request
 from psycopg import Error as DatabaseError
+from psycopg.errors import UniqueViolation
 
 from staff_auth import OWNER_PIN, OWNER_SESSION, OwnerAuthRateLimited, OwnerAuthUnavailable
 from staff_repository import (
     ClockInSessionStale, EarningsReportUnconfirmed, EmployeeAccessChanged,
-    GroupInquiryConflict, GroupInquiryRateLimited, SETUP_ALPHABET,
+    GroupInquiryConflict, GroupInquiryRateLimited, ReportedTipsChanged, SETUP_ALPHABET,
 )
 from staff_reports import (
     PACIFIC, list_weekly_archives, list_weekly_export_jobs, previous_week, read_weekly_archive,
@@ -775,18 +776,18 @@ def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive
             except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
                 return jsonify(error="Enter valid punch times and a reason for the correction."), 400
             tips = {}
-            for name in ("pos_tips", "cash_tips", "barback_earnings"):
+            for name in ("pos_tips", "original_pos_tips"):
                 if name in data and data[name] is not None and data[name] != "":
                     value = str(data[name]).strip()
                     if not re.fullmatch(r"[0-9]{1,8}(?:\.[0-9]{1,2})?", value):
                         return jsonify(error="Enter valid tip amounts."), 400
                     tips[name] = Decimal(value)
-            if "pos_tips" in tips and "cash_tips" not in tips:
-                tips["cash_tips"] = Decimal("0")
             corrected = repository.correct_timecard(
                 owner[0], timecard_id, original_in, original_out, corrected_in, corrected_out, reason,
                 **tips,
             )
+        except ReportedTipsChanged:
+            return jsonify(error="Reported tips changed. Reload the timecard before correcting it."), 409
         except DatabaseError as error:
             if error.sqlstate == "P0002":
                 return jsonify(error="Timecard unavailable."), 404

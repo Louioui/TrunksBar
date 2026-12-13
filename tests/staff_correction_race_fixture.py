@@ -186,6 +186,34 @@ def check_correction_race(dsn):
     print("Worker-first conflict returned HTTP 409. A pending barback report left the new shift open. "
           "Two owners' identical correction produced one audit entry and different corrections returned 200 and 409.")
 
+    for target, old_amount, expected in ((card, "37.25", (Decimal("12.34"), Decimal("14.75"), None)),
+                                         (older, "24.50", (0, 0, Decimal("12.34")))):
+        with psycopg.connect(dsn) as connection:
+            start, end = connection.execute(
+                "select clock_in_at, clock_out_at from trunks_staff.timecards where id = %s", (target,),
+            ).fetchone()
+        values = dict(original_in=start.isoformat(), corrected_in=start.isoformat(),
+                      original_out=end.isoformat(), corrected_out=end.isoformat(),
+                      original_pos_tips=old_amount, pos_tips="12.34", reason="Synthetic POS correction")
+        assert correct(target, values).status_code == 200
+        assert correct(target, values).status_code == 200
+        assert correct(target, {**values, "pos_tips": "13.50"}, second_headers).status_code == 409
+        with psycopg.connect(dsn) as connection:
+            assert connection.execute(
+                "select pos_tips, cash_tips, barback_earnings from trunks_staff.tip_reports where timecard_id = %s",
+                (target,),
+            ).fetchone() == expected
+            assert connection.execute(
+                """select count(*) from trunks_staff.audit_events where entity_id = %s
+                   and metadata->>'reason' = 'Synthetic POS correction'""", (target,),
+            ).fetchone()[0] == 1
+            assert connection.execute(
+                """select count(*) from trunks_staff.notifications n join trunks_staff.timecards t
+                   on t.employee_id = n.employee_id where t.id = %s and n.type = 'timecard_corrected'
+                   and n.message like 'The owner updated the reported tips%%'""", (target,),
+            ).fetchone()[0] == 1
+    print("Bartender and barback POS corrections, replay, stale edits, historical cash, audits and notifications passed.")
+
     _, legacy_worker, legacy_card, legacy_correction = open_shift(4, "Bartender")
     assert correct(legacy_card, legacy_correction).status_code == 200
     # Model a database still running the previous checkout behavior for owner-closed shifts.

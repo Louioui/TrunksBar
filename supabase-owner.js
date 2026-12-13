@@ -592,6 +592,7 @@
       }
       await call('timecards/' + card.id + '/correction', {
         ...fields, original_in: card.clock_in_at, original_out: card.clock_out_at,
+        original_pos_tips: card.pos_tips ?? card.barback_earnings ?? null,
       });
       await loadTimecards();
       message.textContent = 'Timecard corrected. The original record remains in the audit history.';

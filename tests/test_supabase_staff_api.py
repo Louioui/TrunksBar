@@ -12,7 +12,7 @@ from psycopg.errors import ExclusionViolation, OperationalError, UniqueViolation
 
 from staff_api import staff_api
 from staff_auth import SupabaseOwnerAuth
-from staff_repository import CoverageOfferChanged, CoverageOfferUnavailable, EmployeeAccessChanged
+from staff_repository import EmployeeAccessChanged
 from staff_reports import run_scheduled_weekly_csv
 from test_staff_reports import parse_csv, timecard
 
@@ -57,70 +57,15 @@ class SupabaseStaffApiTests(unittest.TestCase):
         self.assertEqual(self.client.post(path, headers=self.headers).status_code, 401)
         self.repository.clear_owner_updates.assert_not_called()
 
-    def test_coverage_response_requires_employee_session_and_boolean_choice(self):
+    def test_retired_coverage_routes_are_unavailable(self):
         request_id = uuid4()
-        route = f"/api/staff/team/coverage/{request_id}/response"
-        for headers in ({}, self.headers):
-            self.assertEqual(self.client.post(route, headers=headers, json={"accept": True}).status_code, 401)
-        team_headers = {"Authorization": "Bearer " + "a" * 43}
-        for value in (None, "true", 1, []):
-            self.assertEqual(self.client.post(route, headers=team_headers, json={"accept": value}).status_code, 400)
-        self.repository.employee_coverage.assert_not_called()
-        self.repository.employee_coverage.return_value = None
-        self.assertEqual(self.client.post(route, headers=team_headers, json={"accept": True}).status_code, 401)
-        self.repository.employee_coverage.side_effect = RaiseException("private SQL detail")
-        response = self.client.post(route, headers=team_headers, json={"accept": True})
-        self.assertEqual(response.status_code, 409)
-        self.assertNotIn("private SQL detail", response.get_data(as_text=True))
-        self.assertEqual(response.headers["Cache-Control"], "private, no-store")
-
-    def test_coverage_decision_rejects_employee_token_and_invalid_choices(self):
-        route = f"/api/staff/owner/coverage/{uuid4()}/decision"
-        self.assertEqual(self.client.post(route, headers={"Authorization": "Bearer " + "a" * 43},
-                                          json={"approve": True}).status_code, 401)
-        for value in (None, "true", 1, []):
-            self.assertEqual(self.client.post(route, headers=self.headers, json={"approve": value}).status_code, 400)
-        self.repository.decide_coverage.assert_not_called()
-        self.repository.decide_coverage.side_effect = RaiseException("private SQL detail")
-        response = self.client.post(route, headers=self.headers, json={"approve": True})
-        self.assertEqual(response.status_code, 409)
-        self.assertNotIn("private SQL detail", response.get_data(as_text=True))
-        self.assertEqual(response.headers["Cache-Control"], "private, no-store")
-
-    def test_employee_withdrawal_requires_session_and_explicit_confirmation(self):
-        request_id=uuid4()
-        route=f"/api/staff/team/coverage/{request_id}/withdraw"
-        for headers in ({},self.headers):
-            self.assertEqual(self.client.post(route,headers=headers,json={"withdraw":True}).status_code,401)
-        headers={"Authorization":"Bearer "+"a"*43}
-        for body in (None,{}, {"withdraw":False},{"withdraw":"true"},{"withdraw":1}):
-            self.assertEqual(self.client.post(route,headers=headers,json=body).status_code,400)
+        for route in ("team/coverage", f"team/coverage/{request_id}/response",
+                      f"team/coverage/{request_id}/withdraw", f"owner/coverage/{request_id}/decision"):
+            for headers in ({}, self.headers, {"Authorization": "Bearer " + "a" * 43}):
+                with self.subTest(route=route):
+                    self.assertEqual(self.client.post("/api/staff/" + route, headers=headers, json={}).status_code, 404)
         self.repository.withdraw_coverage.assert_not_called()
-        self.repository.withdraw_coverage.return_value=None
-        self.assertEqual(self.client.post(route,headers=headers,json={"withdraw":True}).status_code,401)
-        self.repository.withdraw_coverage.return_value="Cancelled"
-        response=self.client.post(route,headers=headers,json={"withdraw":True})
-        self.assertEqual(response.json,{"request_id":str(request_id),"status":"Cancelled"})
-        self.assertEqual(response.headers["Cache-Control"],"private, no-store")
-
-    def test_employee_withdrawal_reports_unavailable_conflicting_and_unconfirmed_results_safely(self):
-        route=f"/api/staff/team/coverage/{uuid4()}/withdraw"
-        headers={"Authorization":"Bearer "+"a"*43}
-        for failure,status in ((CoverageOfferUnavailable(),404),(CoverageOfferChanged(),409),
-                               (OperationalError('private database details'),503)):
-            self.repository.withdraw_coverage.side_effect=failure
-            response=self.client.post(route,headers=headers,json={"withdraw":True})
-            self.assertEqual(response.status_code,status)
-            self.assertNotIn('private database details',response.get_data(as_text=True))
-            self.assertEqual(response.headers['Cache-Control'],'private, no-store')
-        self.repository.withdraw_coverage.side_effect=None
-        self.repository.withdraw_coverage.return_value='Accepted'
-        self.assertEqual(self.client.post(route,headers=headers,json={"withdraw":True}).status_code,503)
-        self.repository.employee_coverage.side_effect=CoverageOfferChanged()
-        response=self.client.post('/api/staff/team/coverage',headers=headers,
-            json={'request_id':str(uuid4()),'shift_id':str(uuid4()),'teammate_code':'TB-9001'})
-        self.assertEqual(response.status_code,409)
-        self.assertEqual(response.json['code'],'coverage_offer_closed')
+        self.repository.employee_coverage.assert_not_called()
 
     def test_owner_report_ignores_non_owner_session_formats(self):
         route = "/api/staff/owner/timecards?include_csv=1"

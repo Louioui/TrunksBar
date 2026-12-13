@@ -109,7 +109,7 @@ class StaffConfigurationTests(unittest.TestCase):
             validate_staff_configuration(settings)
         self.assertNotIn("private fixture", str(error.exception))
 
-    def test_flask_rejects_the_wrong_target_and_registers_demo_routes_for_test_only(self):
+    def test_flask_rejects_the_wrong_target_and_only_registers_pin_sign_in(self):
         with tempfile.TemporaryDirectory() as state:
             clean_environment = {
                 key: value for key, value in os.environ.items()
@@ -132,7 +132,8 @@ class StaffConfigurationTests(unittest.TestCase):
                 started = subprocess.run([sys.executable, "-c", routes], cwd=ROOT, env=test,
                                          capture_output=True, check=True, text=True)
                 self.assertIn("/api/staff/team/sign-in", started.stdout)
-                self.assertEqual("/api/staff/team/demo-sign-in" in started.stdout, simulation == "1")
+                self.assertNotIn("/api/staff/team/demo-sign-in", started.stdout)
+                self.assertNotIn("/api/staff/team/nfc-sign-in", started.stdout)
 
             production = {
                 **pilot, **hosted_settings(PRODUCTION_REF),
