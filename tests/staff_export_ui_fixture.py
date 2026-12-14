@@ -63,7 +63,7 @@ def check_export_ui(dsn):
     assert list_weekly_export_jobs(directory,organization)[0]['status']=='failed'
     app = Flask(__name__,template_folder=str(ROOT/'templates'))
     app.register_blueprint(staff_api(SupabaseOwnerAuth('https://export-ui.example.invalid','synthetic',repository),
-                                     repository,weekly_archive_dir=directory,owner_pin_only=True))
+                                     repository,weekly_archive_dir=directory,owner_pin_only=True,public_owner_id=owner))
     simulated_outages = [1]
     @app.before_request
     def one_api_failure():
@@ -145,6 +145,14 @@ def check_export_ui(dsn):
             with psycopg.connect(dsn) as connection:
                 connection.execute('update trunks_staff.tip_reports set pos_tips=99 where timecard_id=%s',(card,))
             desktop=open_console(1180)
+            happy = desktop.locator('#owner-website-happy')
+            assert happy.get_by_role('button').count() == 1
+            happy.locator('[name=opens]').fill('14:00')
+            happy.locator('[name=ends]').fill('19:00')
+            happy.get_by_role('button',name='Publish Happy Hour').click()
+            happy.get_by_text('Happy Hour published.',exact=True).wait_for()
+            live = desktop.request.get(f'http://127.0.0.1:{server.server_port}/api/staff/public/website/happy_hour').json()
+            assert live['content'] == {'opens':'14:00', 'ends':'19:00', 'mode':'schedule', 'override_until':None}
             desktop.get_by_role('button',name='Download Oct 26, 2026 to Nov 1, 2026 CSV').wait_for()
             desktop.locator('#owner-archive-refresh').click()
             download(desktop)

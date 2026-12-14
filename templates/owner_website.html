@@ -42,13 +42,9 @@
         <label>Ends <input name="ends" type="time" required></label>
         <label>Current mode <select name="mode"><option value="schedule">Follow schedule</option><option value="on">On</option><option value="off">Off</option></select></label>
         <label>Override ends (Pacific) <input name="override_until" type="datetime-local"></label>
-        <button class="btn" type="submit">Save Happy Hour draft</button>
+        <button class="btn owner-website-publish" type="submit" disabled>Publish Happy Hour</button>
+        <p id="owner-website-happy-status" role="status"></p>
       </form>
-      <p id="owner-website-happy-preview" class="owner-website-preview"></p>
-      <button class="btn owner-website-publish" type="button" data-publish-section="happy_hour">Publish Happy Hour</button>
-      <button class="btn" type="button" data-discard-section="happy_hour">Discard draft changes</button>
-      <button class="btn" type="button" data-restore-section="happy_hour">Restore previous publication</button>
-      <p class="owner-website-revision" data-revision-section="happy_hour"></p>
     </section>
     <section id="owner-website-inquiries" class="owner-website-card" aria-labelledby="owner-website-inquiries-heading">
       <h3 id="owner-website-inquiries-heading">Group inquiries</h3>

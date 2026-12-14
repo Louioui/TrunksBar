@@ -316,4 +316,4 @@
 .owner-website-card li p { margin-block: 6px; white-space: pre-wrap; }
 .owner-website-card li img { display: block; width: min(100%, 300px); max-height: 130px; object-fit: cover; border-radius: 8px; margin-block: 8px; }
 .owner-website-card .owner-website-publish { background: #ffbd58; color: #171113; }
-.owner-website-card .owner-website-revision, .owner-website-preview { color: #c5bdc9; }
+.owner-website-card .owner-website-revision { color: #c5bdc9; }

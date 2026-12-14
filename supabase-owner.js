@@ -985,6 +985,9 @@
     }
   }
   const websiteSections = ['events', 'happy_hour'];
+  const happyForm = document.querySelector('#owner-website-happy-form');
+  const happyPublish = happyForm.querySelector('button[type=submit]');
+  const happyStatus = document.querySelector('#owner-website-happy-status');
   const websiteState = Object.fromEntries(websiteSections.map(section => [section, {
     draft: {}, published: {}, draftVersion: 0, publishedVersion: 0,
   }]));
@@ -992,6 +995,8 @@
   async function refreshWebsite() {
     if (!token) return;
     const session = token;
+    happyPublish.disabled = true;
+    happyStatus.textContent = '';
     try {
       const results = await Promise.all(websiteSections.map(section => call('website/' + section)));
       if (session !== token) return;
@@ -1003,7 +1008,6 @@
         };
       }
       const happy = websiteState.happy_hour.draft;
-      const happyForm = document.querySelector('#owner-website-happy-form');
       happyForm.elements.opens.value = happy.opens || '';
       happyForm.elements.ends.value = happy.ends || '';
       happyForm.elements.mode.value = happy.mode || 'schedule';
@@ -1013,21 +1017,22 @@
       eventForm.querySelector('button[type=submit]').textContent = 'Add event to draft';
       updateArtworkPreview();
       renderWebsiteDrafts();
+      happyPublish.disabled = false;
       websiteStatus.textContent = 'Website drafts loaded. Changes here are not public until published.';
     } catch (error) {
       if (session === token) websiteStatus.textContent = error.message;
     }
   }
-  async function saveWebsiteDraft(section, content) {
+  async function saveWebsiteDraft(section, content, feedback = websiteStatus) {
     const result = await call('website/' + section, {
       content, expected_version: websiteState[section].draftVersion,
     }, 'PUT');
     websiteState[section] = {...websiteState[section], draft: content,
       draftVersion: result.draft_version};
     renderWebsiteDrafts();
-    websiteStatus.textContent = 'Draft saved. Guests cannot see this change yet.';
+    if (feedback) feedback.textContent = 'Draft saved. Guests cannot see this change yet.';
   }
-  async function publishWebsiteDraft(section) {
+  async function publishWebsiteDraft(section, feedback = websiteStatus) {
     const state = websiteState[section];
     if (!state.draftVersion) throw new Error('Save this section as a draft first.');
     const result = await call('website/' + section + '/publish', {
@@ -1045,8 +1050,8 @@
     }
     websiteState[section] = {...websiteState[section], published: live.content};
     renderWebsiteDrafts();
-    websiteStatus.textContent = 'Published revision ' + result.published_version +
-      '. Open trunksbar.dev to review the guest view.';
+    feedback.textContent = section === 'happy_hour' ? 'Happy Hour published.' :
+      'Published revision ' + result.published_version + '. Open trunksbar.dev to review the guest view.';
   }
   function renderWebsiteDrafts() {
     for (const section of websiteSections) {
@@ -1113,14 +1118,6 @@
     }
     if (!list.childElementCount) list.textContent = 'No items in the draft yet.';
 
-    const happy = websiteState.happy_hour.draft;
-    const happyPreview = document.querySelector('#owner-website-happy-preview');
-    if (happyPreview && happy.opens && happy.ends) {
-      happyPreview.textContent = 'Draft guest hours: ' + happy.opens + '–' + happy.ends +
-        ' Pacific · ' + (happy.mode === 'schedule' ? 'Follow schedule' :
-          (happy.mode === 'on' ? 'Temporarily on' : 'Temporarily off') +
-          ' until ' + (happy.override_until || 'an end time is set'));
-    }
   }
   const eventForm = document.querySelector('#owner-website-event-form');
   const artworkSelect = eventForm.elements.art;
@@ -1157,14 +1154,21 @@
       updateArtworkPreview();
     }, websiteStatus);
   });
-  document.querySelector('#owner-website-happy-form').addEventListener('submit', event => {
+  happyForm.addEventListener('submit', event => {
     event.preventDefault();
-    const form = event.currentTarget;
-    run(event.submitter, () => saveWebsiteDraft('happy_hour', {
-      opens: form.elements.opens.value, ends: form.elements.ends.value,
-      mode: form.elements.mode.value,
-      override_until: form.elements.mode.value === 'schedule' ? null : form.elements.override_until.value,
-    }), websiteStatus);
+    if (!token || happyPublish.disabled) return;
+    const {opens, ends, mode, override_until: overrideUntil} = happyForm.elements;
+    const content = {
+      opens: opens.value, ends: ends.value, mode: mode.value,
+      override_until: mode.value === 'schedule' ? null : overrideUntil.value,
+    };
+    run(happyPublish, async () => {
+      const {draft, draftVersion} = websiteState.happy_hour;
+      const sameDraft = draft.opens === content.opens && draft.ends === content.ends &&
+        draft.mode === content.mode && (draft.override_until?.slice(0, 16) ?? null) === content.override_until;
+      if (!draftVersion || !sameDraft) await saveWebsiteDraft('happy_hour', content, null);
+      await publishWebsiteDraft('happy_hour', happyStatus);
+    }, happyStatus);
   });
   document.querySelectorAll('[data-publish-section]').forEach(button => {
     button.addEventListener('click', () => run(button,
