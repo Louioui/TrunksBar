@@ -133,7 +133,7 @@
     if (path === 'setup') confirmed &&= result.updated === true;
     if (path === 'status') confirmed &&= uuid.test(result.employee_id) && typeof result.full_name === 'string' &&
       ['Bartender', 'Barback', 'Security', 'DJ', 'Manager'].includes(result.role) &&
-      ['schedules', 'notifications', 'recent_timecards'].every(key => Array.isArray(result[key]));
+      ['notifications', 'recent_timecards'].every(key => Array.isArray(result[key]));
     if (!confirmed) throw new Error('Team Clock could not confirm the server response. Check your connection and try again.');
     return result;
   }
@@ -189,7 +189,7 @@
     setupDetails.hidden = setupDetails.open = false;
     setupForm.reset();
     punchForm.reset();
-    for (const id of ['#clock-schedule', '#clock-updates', '#clock-timecards']) {
+    for (const id of ['#clock-updates', '#clock-timecards']) {
       document.querySelector(id).replaceChildren();
     }
     document.querySelector('#employee-name').textContent = '';
@@ -229,22 +229,15 @@
     } else if (mostRecentCheckout) {
       punchStatus.textContent = 'Already clocked out · ' + pacific.format(new Date(mostRecentCheckout.clock_out_at)) + ' Pacific.';
     } else {
-      punchStatus.textContent = status.scheduled_for_punch
-        ? 'Ready to clock in.'
-        : 'No scheduled shift. If you’re working, you can still clock in.';
+      punchStatus.textContent = 'Ready to clock in.';
     }
     shiftRole = status.shift_role;
     pendingEarnings = status.pending_earnings;
     if (earningReport) earningReport = earningReport.id === pendingEarnings?.id ? pendingEarnings : null;
     if (previousTarget !== (earningReport?.id ?? openTimecard)) punchForm.reset();
     renderPunchForm();
-    renderSchedule(status);
+    renderEmployeeHistory(status);
     return status;
-  }
-
-  function shiftLabel(shift) {
-    return shift.role + ' · ' + pacific.format(new Date(shift.starts_at)) + ' to ' +
-      pacific.format(new Date(shift.ends_at)) + ' Pacific';
   }
 
   function fillList(selector, items, empty) {
@@ -258,9 +251,7 @@
     return list;
   }
 
-  function renderSchedule(status) {
-    const shifts = status.schedules ?? [];
-    fillList('#clock-schedule', shifts.map(shiftLabel), 'No upcoming shifts.');
+  function renderEmployeeHistory(status) {
     fillList('#clock-updates', (status.notifications ?? []).map(
       item => item.title + ' · ' + item.message
     ), 'No updates.');
@@ -456,7 +447,7 @@
     message.textContent = '';
     try {
       await refreshStatus();
-      if (token && !pendingPunch) message.textContent = 'Schedule and updates refreshed.';
+      if (token && !pendingPunch) message.textContent = 'Team Clock refreshed.';
     } catch (error) {
       if (!pendingPunch) message.textContent = error.message;
     } finally {

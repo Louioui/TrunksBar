@@ -118,7 +118,7 @@ test('a stale kiosk returns to sign-in and a fresh session shows the completed s
     })};
   });
   await submit(kiosk('#pin-form'));
-  assert.match(kiosk('#clock-punch-status').textContent, /No scheduled shift/);
+  assert.equal(kiosk('#clock-punch-status').textContent, 'Ready to clock in.');
   assert.equal(kiosk('#punch-action').textContent, 'Clock in');
   await submit(kiosk('#punch-form'));
   assert.match(kiosk('#clock-message').textContent, /A shift ended after you signed in/);
