@@ -3,7 +3,7 @@ import json
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 from uuid import uuid4
 
@@ -28,6 +28,19 @@ class SupabaseStaffApiTests(unittest.TestCase):
         self.client = app.test_client()
         self.token = "own_" + "a" * 43
         self.headers = {"Authorization": "Bearer " + self.token}
+
+    def test_name_and_role_creation_retries_generated_code_collision(self):
+        employee = uuid4()
+        self.repository.create_employee.side_effect = [UniqueViolation(), employee]
+        with patch("staff_api.secrets.randbelow", side_effect=[123, 456]):
+            response = self.client.post("/api/staff/owner/employees", headers=self.headers,
+                                        json={"full_name": " Casey Lee ", "role": "DJ"})
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.get_json(), {"employee_id": str(employee)})
+        self.assertEqual([call.args for call in self.repository.create_employee.call_args_list], [
+            (self.owner, "TB-00000123", "Casey Lee", "DJ"),
+            (self.owner, "TB-00000456", "Casey Lee", "DJ"),
+        ])
 
     def test_owner_sign_in_distinguishes_provider_rate_limit_from_an_outage(self):
         auth = SupabaseOwnerAuth("https://synthetic.example", "publishable", self.repository)
@@ -231,7 +244,9 @@ class SupabaseStaffApiTests(unittest.TestCase):
             self.client.post(path, headers=self.headers, json=payload).status_code, 404
         )
         self.repository.reset_employee_pin.side_effect = UniqueViolation()
-        self.assertEqual(self.client.post(path, headers=self.headers, json=payload).status_code, 409)
+        conflict = self.client.post(path, headers=self.headers, json=payload)
+        self.assertEqual(conflict.status_code, 409)
+        self.assertEqual(conflict.get_json()["code"], "pin_unavailable")
         self.repository.reset_employee_pin.side_effect = EmployeeAccessChanged()
         response = self.client.post(path, headers=self.headers, json=payload)
         self.assertEqual(response.status_code, 409)
@@ -262,4 +277,6 @@ class SupabaseStaffApiTests(unittest.TestCase):
         self.repository.redeem_employee_setup.return_value = False
         self.assertEqual(self.client.post(redeem, json=payload).status_code, 401)
         self.repository.redeem_employee_setup.side_effect = UniqueViolation()
-        self.assertEqual(self.client.post(redeem, json=payload).status_code, 409)
+        conflict = self.client.post(redeem, json=payload)
+        self.assertEqual(conflict.status_code, 409)
+        self.assertEqual(conflict.get_json()["code"], "pin_unavailable")

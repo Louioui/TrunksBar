@@ -42,7 +42,8 @@
       </form>
     </details>
     <section id="clock-session" hidden>
-      <h2 id="employee-name"></h2>
+      <h2 id="employee-name" tabindex="-1"></h2>
+      <button type="button" class="btn" id="clock-signout">That’s not me · Sign out</button>
       <p id="clock-punch-status"></p>
       <section id="clock-recovery" aria-labelledby="clock-recovery-title" hidden>
         <h3 id="clock-recovery-title">Check your last punch</h3>
@@ -61,9 +62,8 @@
           <legend>Report tips</legend>
           <label>POS-reported tips <input name="pos_tips" inputmode="decimal" required></label>
         </fieldset>
-        <button class="btn primary" id="punch-action" aria-describedby="clock-punch-status">Clock in</button>
+        <button class="btn primary" id="punch-action" aria-describedby="employee-name clock-punch-status">Clock in</button>
       </form>
-      <button type="button" class="btn" id="clock-signout">Sign out</button>
       <button type="button" class="btn" id="clock-refresh">Refresh Team Clock</button>
       <h2>My updates</h2>
       <ul id="clock-updates"></ul>

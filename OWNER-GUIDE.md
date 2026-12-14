@@ -8,15 +8,15 @@ The release test decision and remaining launch work are recorded in [RELEASE-REA
 
 Use the owner PIN supplied privately by Trunks IT. Owner PINs have 7–12 digits; employee personal PINs have 6–12 digits. Staff never need the owner's PIN.
 
-Under **Employees**, enter the employee's name, ID and role, then select **Add employee**. A personal PIN can be set directly or the owner can give the employee a private setup code. On Team Clock, the employee opens **Set up your PIN** and chooses their PIN before the code expires. A setup code lasts 24 hours and can be used once.
+Under **Employees**, enter the employee's name and role, then select **Add employee**. The system assigns an ID automatically. If two employees share a name and role, use a middle initial or preferred name to tell them apart. A personal PIN can be set directly or the owner can give the employee a private setup code. On Team Clock, the employee opens **Set up your PIN** and chooses their PIN before the code expires. A setup code lasts 24 hours and can be used once.
 
-To replace a forgotten employee PIN, select that employee in the access form. **Create setup code** lets the employee choose their own replacement. **Set PIN directly** asks for confirmation before replacing the PIN and ending that employee's active sessions. Cancelling the confirmation keeps their current access. Give PINs and setup codes privately.
+To replace a forgotten employee PIN, select that employee in the access form. **Create setup code** lets the employee choose their own replacement. **Set PIN directly** asks for confirmation before replacing the PIN and ending that employee's active sessions. Cancelling the confirmation keeps their current access. Give PINs and setup codes privately. If a PIN is unavailable, choose another one. The same unexpired setup code can be used to retry.
 
 **Deactivate selected employee** also asks for confirmation. Their existing timecards remain available for reporting. Contact Trunks IT about badge issuance, replacement or loss. The pilot screen currently uses personal PINs; NFC/QR simulation checks do not establish physical reader readiness.
 
 ## Team Clock
 
-1. Enter a personal PIN. Check the displayed employee name and ID.
+1. Enter a personal PIN. Check the displayed name and role before punching. If they belong to someone else, choose **That’s not me · Sign out** and start over.
 2. Choose **Clock in** when arriving. The station confirms the save and returns to sign-in.
 3. At the end of the shift, enter the PIN again and choose **Clock out**.
 4. A bartender enters **POS-reported tips** and **Cash tips** separately. A barback enters **Reported earnings**. Security has no earnings boxes. Enter `0` when the amount is zero; blank required fields are incomplete.

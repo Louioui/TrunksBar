@@ -213,7 +213,7 @@
     const revision = ++statusRevision;
     const status = await call('status');
     if (!token || requestToken !== token || revision !== statusRevision || pendingPunch) return;
-    document.querySelector('#employee-name').textContent = status.full_name;
+    document.querySelector('#employee-name').textContent = status.full_name + ' · ' + status.role;
     const previousTarget = earningReport?.id ?? openTimecard;
     openTimecard = status.open_timecard_id;
     breakStarted = status.break_started_at;
@@ -291,7 +291,7 @@
       setupDetails.open = false;
       setupForm.reset();
       session.hidden = false;
-      (showPunchRecovery(status) ? recoveryContinue : action.disabled ? breakAction : action).focus();
+      (showPunchRecovery(status) ? recoveryContinue : document.querySelector('#employee-name')).focus();
     } catch (error) {
       if (token) await endSession();
       throw error;

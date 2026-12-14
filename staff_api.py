@@ -487,6 +487,7 @@ def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive
 
     @api.post("/owner/employees")
     def create_employee():
+        generated = True
         token = owner_bearer()
         if token is None:
             return jsonify(error="Owner sign-in required."), 401
@@ -498,18 +499,25 @@ def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive
             if not isinstance(data, dict):
                 return jsonify(error="Enter the employee name and role."), 400
             code, name, role = (data.get(key) for key in ("employee_code", "full_name", "role"))
-            if code is None or (isinstance(code, str) and not code.strip()):
-                code = f"TB-{secrets.randbelow(10**8):08d}"
-            if (not isinstance(code, str) or not re.fullmatch(r"TB-[0-9]{4,12}", code)
+            generated = code is None or (isinstance(code, str) and not code.strip())
+            if ((not generated and (not isinstance(code, str) or not re.fullmatch(r"TB-[0-9]{4,12}", code)))
                     or not isinstance(name, str) or not 1 <= len(name.strip()) <= 120
                     or not all(char.isprintable() for char in name)
                     or role not in ("Bartender", "Barback", "Security", "DJ", "Manager")):
                 return jsonify(error="Enter a valid employee name and role."), 400
-            employee = repository.create_employee(owner[0], code, name.strip(), role)
+            for attempt in range(3):
+                if generated:
+                    code = f"TB-{secrets.randbelow(10**8):08d}"
+                try:
+                    employee = repository.create_employee(owner[0], code, name.strip(), role)
+                    break
+                except UniqueViolation:
+                    if not generated or attempt == 2:
+                        raise
             if employee is None:
                 return jsonify(error="Owner sign-in required."), 401
         except DatabaseError as error:
-            if error.sqlstate == "23505":
+            if error.sqlstate == "23505" and not generated:
                 return jsonify(error="That employee code is already in use."), 409
             return jsonify(error="We could not add the employee yet. Try again."), 503
         except OwnerAuthUnavailable:
@@ -552,7 +560,7 @@ def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive
         except EmployeeAccessChanged:
             return jsonify(error="Employee sign-in access changed in another window. Refresh overview and review it before trying again."), 409
         except UniqueViolation:
-            return jsonify(error="That PIN is already in use. Choose a different PIN."), 409
+            return jsonify(error="That PIN is unavailable. Choose a different PIN.", code="pin_unavailable"), 409
         except (OwnerAuthUnavailable, DatabaseError):
             return jsonify(error="We could not reset the PIN yet. Try again."), 503
         return jsonify(updated=True)
@@ -595,7 +603,7 @@ def staff_api(owner_auth, repository, *, enable_simulation=False, weekly_archive
         try:
             completed = repository.redeem_employee_setup(code, pin)
         except UniqueViolation:
-            return jsonify(error="That PIN is already in use. Choose a different PIN."), 409
+            return jsonify(error="That PIN is unavailable. Choose a different PIN.", code="pin_unavailable"), 409
         except DatabaseError:
             return jsonify(error="We could not set up your PIN yet. Try again."), 503
         if not completed:

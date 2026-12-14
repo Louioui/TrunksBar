@@ -250,7 +250,7 @@
     if (!response.ok) {
       const reference = response.headers.get('X-Request-ID');
       const suffix = response.status >= 500 && reference ? ' Support reference ' + reference : '';
-      throw Object.assign(new Error((result.error || 'Try again shortly.') + suffix), {status: response.status});
+      throw Object.assign(new Error((result.error || 'Try again shortly.') + suffix), {status: response.status, code: result.code});
     }
     if (body ? !confirmsAction(path, result) : !confirmsRead(path, result)) {
       throw new Error('The server response could not confirm the result. Refresh overview to check saved records before trying again.');
@@ -359,11 +359,15 @@
       await task();
     } catch (error) {
       feedback.textContent = error.message || 'Try again shortly.';
-      if (feedback === accessMessage && error.status === 409) accessRefresh.hidden = false;
+      if (feedback === accessMessage && error.status === 409) accessRefresh.hidden = error.code === 'pin_unavailable';
     } finally {
       button.disabled = false;
     }
   }
+
+  const employeeLabel = worker => worker.full_name + ' · ' + worker.role;
+  const normalizedLabel = worker => employeeLabel(worker).normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+  let activeLabels = new Set();
 
   async function refresh() {
     const requestToken = token;
@@ -371,14 +375,13 @@
     if (!token || requestToken !== token) return;
     ownerIdentity = status.owner?.id && status.owner?.organization_id
       ? status.owner.id + ':' + status.owner.organization_id : null;
-    fillList('#owner-employees', status.employees.map(
-      worker => worker.full_name + ' · ' + worker.role
-    ), 'No active employees.');
+    activeLabels = new Set(status.employees.map(normalizedLabel));
+    fillList('#owner-employees', status.employees.map(employeeLabel), 'No active employees.');
     const previousAccessEmployee = resetPin.elements.employee_id.value;
     resetPin.elements.employee_id.replaceChildren(
       new Option('Choose an employee', ''),
       ...status.employees.map(worker => {
-        const option = new Option(worker.full_name, worker.id);
+        const option = new Option(employeeLabel(worker), worker.id);
         option.dataset.accessVersion = worker.access_version ?? '';
         return option;
       }),
@@ -395,13 +398,13 @@
     employeeFilter.replaceChildren(new Option('All employees', ''), ...Object.entries(roleLabels).map(
       ([role, label]) => new Option(label, 'role:' + role)
     ), ...reportEmployees.map(
-      worker => new Option(worker.full_name + (worker.active === false ? ' · Inactive' : ''), worker.id)
+      worker => new Option(employeeLabel(worker) + (worker.active === false ? ' · Inactive' : ''), worker.id)
     ));
     if (selectedEmployee.startsWith('role:') || reportEmployees.some(worker => worker.id === selectedEmployee)) employeeFilter.value = selectedEmployee;
     const missedEmployee = missedTimecard.elements.employee_id;
     const selectedMissedEmployee = missedEmployee.value;
     missedEmployee.replaceChildren(new Option('Choose an employee', ''), ...reportEmployees.map(
-      worker => new Option(worker.full_name + (worker.active === false ? ' · Inactive' : ''), worker.id)
+      worker => new Option(employeeLabel(worker) + (worker.active === false ? ' · Inactive' : ''), worker.id)
     ));
     if (reportEmployees.some(worker => worker.id === selectedMissedEmployee)) missedEmployee.value = selectedMissedEmployee;
     fillList('#owner-updates', status.updates.map(
@@ -616,7 +619,13 @@
   addEmployee.addEventListener('submit', event => {
     event.preventDefault();
     run(addEmployee.querySelector('button'), async () => {
-      const added = await call('employees', Object.fromEntries(new FormData(addEmployee)));
+      const details = Object.fromEntries(new FormData(addEmployee));
+      if (activeLabels.has(normalizedLabel(details))) {
+        message.textContent = 'An active employee already has this name and role. Select them below or add a middle initial or preferred name for a different person.';
+        addEmployee.elements.full_name.focus();
+        return;
+      }
+      const added = await call('employees', details);
       addEmployee.reset();
       clearSetupCode();
       await refresh();
