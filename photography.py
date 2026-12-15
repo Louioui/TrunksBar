@@ -11,6 +11,16 @@ PHOTOS = [
     ('dec2026-09', 'A night of pool', 'Guests enjoying pool and conversation beside the bar'),
     ('dec2026-10', 'Holiday at the bar', 'Guests and bartenders chatting beneath holiday decorations'),
 
+    ('dec2026-11', 'Holiday smiles', 'Two bartenders smiling behind the bar, one wearing a festive elf hat'),
+    ('dec2026-12', 'A warm welcome', 'A bartender in a festive hat serving a guest at the bar'),
+    ('dec2026-13', 'Good conversation', 'Guests laughing and talking together at the bar'),
+    ('dec2026-14', 'Freshly poured', 'A bartender pouring a cocktail for guests beneath holiday garlands'),
+    ('dec2026-15', 'Cheers to good company', 'Two guests smiling and clinking beer bottles'),
+    ('dec2026-16', 'Trunks holiday spirit', 'Two bartenders posing behind the bar in Trunks shirts'),
+    ('dec2026-17', 'Your friendly bar crew', 'Two smiling bartenders posing in front of the bottle shelves'),
+    ('dec2026-18', 'Made with care', 'A bartender measuring spirits while preparing a drink'),
+    ('dec2026-19', 'The night together', 'Guests chatting around the bar beneath festive decorations'),
+
     ('mtg3967', 'Behind the bar', 'A bartender pouring drinks behind the Trunks bar'),
     ('mtg4163', 'Good company', 'Three friends laughing together at Trunks'),
     ('mtg3971', 'Here’s to tonight', 'Fresh drinks held together over the bar'),
