@@ -50,7 +50,7 @@
     if (!Array.isArray(content.ids)) return;
     const order = new Map(content.ids.map((id, index) => [id, index]));
     for (const grid of document.querySelectorAll('.night-gallery-grid, .night-photo-grid')) {
-      const links = [...grid.querySelectorAll('[data-night-photo]')];
+      const links = [...grid.querySelectorAll('[data-night-photo]:not([data-gallery-addition])')];
       for (const link of links) {
         const id = /\/(mtg\d+)-(?:large|small)\.webp$/.exec(new URL(link.href).pathname)?.[1];
         link.hidden = !order.has(id);

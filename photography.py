@@ -1,5 +1,16 @@
 """Curated public photographs; similar frames stay out of the main selection."""
 PHOTOS = [
+    ('dec2026-01', 'Poolside company', 'Guests chatting beside the pool table at Trunks'),
+    ('dec2026-02', 'Around the table', 'Guests gathering around the blue pool table'),
+    ('dec2026-03', 'Between shots', 'A guest holding a pool cue beneath holiday decorations'),
+    ('dec2026-04', 'Holiday reflections', 'A pool game reflected in a mirror beside Christmas decorations'),
+    ('dec2026-05', 'Eyes on the shot', 'A guest lining up a shot across the blue pool table'),
+    ('dec2026-06', 'Next up', 'Guests waiting for their turn at the pool table'),
+    ('dec2026-07', 'Make your shot', 'A guest aiming a pool cue beneath the table light'),
+    ('dec2026-08', 'Celebrate together', 'Two guests raising their arms beneath holiday garlands'),
+    ('dec2026-09', 'A night of pool', 'Guests enjoying pool and conversation beside the bar'),
+    ('dec2026-10', 'Holiday at the bar', 'Guests and bartenders chatting beneath holiday decorations'),
+
     ('mtg3967', 'Behind the bar', 'A bartender pouring drinks behind the Trunks bar'),
     ('mtg4163', 'Good company', 'Three friends laughing together at Trunks'),
     ('mtg3971', 'Here’s to tonight', 'Fresh drinks held together over the bar'),

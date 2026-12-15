@@ -1,5 +1,5 @@
 {% macro photo(item, sizes='(max-width: 600px) 50vw, 33vw', caption=false) -%}
-<a class="night-photo" href="/assets/photography/{{item[0]}}-large.webp" data-night-photo data-caption="{{item[1]}}">
+<a class="night-photo" href="/assets/photography/{{item[0]}}-large.webp" data-night-photo{% if item[0].startswith("dec2026-") %} data-gallery-addition{% endif %} data-caption="{{item[1]}}">
   <img src="/assets/photography/{{item[0]}}-small.webp" srcset="/assets/photography/{{item[0]}}-small.webp 427w, /assets/photography/{{item[0]}}-large.webp 1067w" sizes="{{sizes}}" width="1067" height="1600" alt="{{item[2]}}" loading="lazy" decoding="async">
   {% if caption %}<span class="night-photo-caption">{{item[1]}}<span aria-hidden="true">↗</span></span>{% endif %}
 </a>
